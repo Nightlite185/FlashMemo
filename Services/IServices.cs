@@ -160,6 +160,7 @@ public interface IDialogService
     DialogResult ShowError(string message, string title = "Error", DialogButtons buttons = DialogButtons.OK);
     DialogResult ShowInfo(string message, string title = "Info", DialogButtons buttons = DialogButtons.OK);
     void ShowNoCardsFoundToExport();
+    void ShowInvalidPath();
 }
 
 public interface IExportService

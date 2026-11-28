@@ -382,6 +382,21 @@
                             </ItemsControl.GroupStyle>
                         </ItemsControl>
 
+                        <TextBlock x:Name="MissingStateWarning" Margin="0,10,0,0"
+                                   Foreground="#E5BE7A"
+                                   Text="Without State, this CSV can still be imported into FlashMemo, but cards will lose their scheduling data and become new cards.">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock" BasedOn="{StaticResource ExportHintStyle}">
+                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding StateColumn.IsSelected}" Value="False">
+                                            <Setter Property="Visibility" Value="Visible"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+
                     </StackPanel>
                 </Border>
 

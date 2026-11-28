@@ -16,6 +16,9 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     #region public methods
     public async Task<bool> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck)
     {
+        if (!AssertValidPath(path))
+            return false;
+
         var read = await net.TryUnsafe(
             action: () => File.ReadAllTextAsync(path),
             actionTried: "read the file at given path",
@@ -49,22 +52,26 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
     public async Task<bool> TryImportCsvAsync(string path, IDeckMeta deck)
     {
+        if (!AssertValidPath(path))
+            return false;
+
         using var reader = new StreamReader(path);
         using var csv = new CsvReader(reader, CultureInfo.InvariantCulture);
         csv.Context.RegisterClassMap<CsvImportMap>();
         
         var dtos = csv.GetRecords<CsvImportDTO>().ToArray();
 
-        var cards = await net.TryUnsafe(
-            action: () => MapCsvToCards(dtos, deck),
-            actionTried: "map csv rows to cards",
+        var process = await net.TryUnsafe(
+            action: () => ProcessDTOs(dtos, deck),
+            actionTried: "process the csv rows given in the file.",
             retry: true);
 
-        if (!cards.Success) return false;
+        if (!process.Success) return false;
 
-        // TODO: create & persist tags that didnt exist before, but were on cards.
+        if (!await TryAddTags(process.Value.NewTagsFound))
+            return false; // TODO: maybe add a dialog asking if they wanna proceed without tags instead of giving cards up.
 
-        if (!await TryAddCards(cards.Value))
+        if (!await TryAddCards(process.Value.NewCards))
             return false;
 
         return true;
@@ -72,6 +79,9 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
     public async Task<bool> TryImportFlameAsync(string path, long deckId)
     {
+        if (!AssertValidPath(path))
+            return false;
+
         throw new NotImplementedException();
     }
     #endregion
@@ -81,6 +91,17 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     {
         dialogs.ShowError(
             "content at given path has invalid format. Make sure it matches the separators given.");
+    }
+
+    private bool AssertValidPath(string path)
+    {
+        if (!Path.Exists(path))
+        {
+            dialogs.ShowInvalidPath();
+            return false;
+        }
+
+        return true;
     }
 
     private async Task<bool> TryAddCards(IEnumerable<CardEntity> cards)
@@ -98,46 +119,128 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             actionTried: "save the imported cards to database.",
             retry: false);
     }
-
-    private async Task<IReadOnlyList<CardEntity>> MapCsvToCards(CsvImportDTO[] csvDtos, IDeckMeta targetDeck)
+    private async Task<bool> TryAddTags(IEnumerable<Tag> tags)
     {
+        async Task save()
+        {
+            await using var db = GetDb;
+
+            await db.Tags.AddRangeAsync(tags);
+            await db.SaveChangesAsync();
+        }
+
+        return await net.TryUnsafe(
+            action: save,
+            actionTried: "add new tags (found on cards from import) to the database.",
+            retry: false);
+    }
+    private async Task<ProcessedCsvResult> ProcessDTOs(CsvImportDTO[] csvDtos, IDeckMeta targetDeck)
+    {
+        #region variables & setup
         var userId = targetDeck.UserId;
-        await using var db = GetDb;
-
-        var allTags = await db.Tags
-            .Where(t => t.UserId == userId)
-            .AsNoTracking()
-            .ToHashSetAsync();
-        
-        HashSet<string> foundTags = [];
-
+        var newTagsFound = new HashSet<Tag>();
         var cards = new List<CardEntity>(csvDtos.Length);
 
+        await using var db = GetDb;
+
+        var existingTags = await db.Tags
+            .Where(t => t.UserId == userId)
+            .ToDictionaryAsync(t => t.Name);
+
+        var opt = await db.DeckOptions
+            .SingleAsync(o => o.Id == targetDeck.OptionsId);
+        #endregion
+        
         foreach (var dto in csvDtos)
         {
-            foundTags.AddRange(dto.Tags);
-
-            // TODO: use tags that already existed,
-            // and for the rest: create new and add to the db, so they get their ids. 
-            // Then when adding cards, relations set correctly.
-            // But all this needs to be revertable; if one write fails, return.
-            // so need to use a db transaction.
-
-            // maybe even return tags that didnt exist so the caller can write them.
-            // this method shouldnt mutate db since its just a helper for mapping
+            var cardTags = ProcessTags(
+                dto.Tags, existingTags,
+                userId, newTagsFound);
 
             var note = StandardNote.Create(
                 dto.FrontContent, dto.BackContent);
 
             var card = CardEntity.CreateNew(
-                note, targetDeck, tags);
+                note, targetDeck, cardTags);
 
-            // TODO: map the properties from dto to card, now it only sets basic properties from deck and note.
+            DtoToCard(dto, card, opt.Scheduling);
 
             cards.Add(card);
         }
 
-        return cards;
+        // returning tags that didnt exist so the caller can write them.
+        // this method shouldnt write to db, for clarity and responsibility separation.
+        return new(cards, newTagsFound);
+    }
+    private static List<Tag> ProcessTags(string[] dtoTags, Dictionary<string, Tag> existingTags, long userId, HashSet<Tag> newTagsFound)
+    {
+        var tags = new List<Tag>(dtoTags.Length);
+
+        foreach(string tag in dtoTags)
+        {
+            //* add tags that already were in the db
+            if (existingTags.TryGetValue(tag, out var exists))
+                tags.Add(exists);
+
+            else //* for those that weren't - create new and add it.
+            {
+                var newTag = Tag.CreateNew(
+                    tag, userId);
+
+                tags.Add(newTag);
+
+                //* adding to a set that caller will use to write them to db.
+                newTagsFound.Add(newTag);
+            }
+        }
+
+        return tags;
+    }
+    private static void DtoToCard(CsvImportDTO dto, CardEntity card, DeckOptionsEntity.SchedulingOpt opt)
+    {
+        var now = DateTime.Now;
+
+        card.IsBuried = dto.IsBuried is true;
+        card.IsSuspended = dto.IsSuspended is true;
+        card.Created = dto.Created ?? DateTime.Now;
+        card.LastModified = dto.LastModified;
+        card.LastReviewed = dto.LastReviewed;
+        
+        // !!! === review state sensitive mapping === !!!
+        switch (dto.State)
+        {
+            //! Missing state discards scheduling metadata and keeps the factory defaults.
+            case null or CardState.New:
+                return;
+
+            case CardState.Learning:
+                var stage = dto.LearningStage ?? LearningStage.I;
+                if (!Enum.IsDefined(stage))
+                    throw new ArgumentException("Invalid learning stage.", nameof(dto));
+
+                card.State = CardState.Learning;
+                card.LearningStage = stage;
+                card.Due = dto.Due ?? now;
+                card.Interval = dto.Interval ?? opt.LearningStages[stage];
+                break;
+
+            case CardState.Review:
+                card.State = CardState.Review;
+                card.LearningStage = null;
+                card.Due = dto.Due ?? now;
+
+                card.Interval = (dto.Interval is TimeSpan ts && ts > TimeSpan.Zero)
+                    ? ts : TimeSpan.FromDays(opt.GraduateDayCount);
+
+                break;
+
+            default: throw new ArgumentException(
+                "Invalid card state.", nameof(dto));
+        }
     }
     #endregion
+
+    private readonly record struct ProcessedCsvResult(
+        IReadOnlyList<CardEntity> NewCards,
+        IReadOnlySet<Tag> NewTagsFound);
 }

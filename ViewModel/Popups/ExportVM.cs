@@ -39,6 +39,8 @@ public partial class ExportVM(long userId, ICardQueryService cardQService, IExpo
         new("Last modified", x => x.LastModifiedDate),
         new("Last reviewed", x => x.LastReviewedDate),
     ];
+
+    public CsvColumnOptionVM StateColumn => CsvColumns.Single(c => c.Name == "State");
     #endregion
 
     #region validation stuff

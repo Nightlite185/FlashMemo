@@ -7,29 +7,29 @@ namespace FlashMemo.Model.Persistence;
 public class CardEntity: ICard
 {
     #region Properties
-    public long Id { get; set; }
-    public long UserId { get; set; }
-    public Note Note { get; set; } = null!;
-    public long NoteId { get; set; }
-    public long DeckId { get; set; }
-    public ICollection<Tag> Tags { get; set; } = [];
-    public ICollection<CardLog> CardLogs { get; set; } = [];
-    public Deck Deck { get; set; } = null!;
-    public bool IsBuried { get; set; }
-    public bool IsSuspended { get; set; }
-    public DateTime Created { get; set; }
-    public DateTime? LastModified { get; set; }
-    public DateTime? Due { get; set; }
-    public DateTime? BuriedDate { get; set; }
-    public bool IsDueToday => Due?.Date <= DateTime.Today;
-    public bool IsDueNow => Due <= DateTime.Now;
-    public int? DaysOverdue => (Due is not null && IsDueToday)
+    public long Id { get; set; } // * set by db
+    public long NoteId { get; set; } // * set by db
+    public long UserId { get; set; } //
+    public Note Note { get; set; } = null!; //
+    public long DeckId { get; set; } //
+    public ICollection<Tag> Tags { get; set; } = []; //
+    public ICollection<CardLog> CardLogs { get; set; } = []; //
+    public Deck Deck { get; set; } = null!; //
+    public bool IsBuried { get; set; } //
+    public bool IsSuspended { get; set; } //
+    public DateTime Created { get; set; } //
+    public DateTime? LastModified { get; set; } //
+    public DateTime? BuriedDate { get; set; } //
+    public bool IsDueToday => Due?.Date <= DateTime.Today; //
+    public bool IsDueNow => Due <= DateTime.Now; //
+    public int? DaysOverdue => (Due is not null && IsDueToday) // 
         ? (DateTime.Today - Due.Value.Date).Days
         : null;
-    public DateTime? LastReviewed { get; set; }
-    public TimeSpan Interval { get; set; }
-    public CardState State { get; set; }
-    public LearningStage? LearningStage { get; set; }
+    public DateTime? LastReviewed { get; set; } //
+    public DateTime? Due { get; set; } //!
+    public TimeSpan Interval { get; set; } //!
+    public CardState State { get; set; } //!
+    public LearningStage? LearningStage { get; set; } //!
     #endregion
 
     #region methods

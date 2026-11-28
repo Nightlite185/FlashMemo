@@ -134,7 +134,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             actionTried: "add new tags (found on cards from import) to the database.",
             retry: false);
     }
-    private async Task<ProcessedCsvResult> ProcessDTOs(CsvImportDTO[] csvDtos, IDeckMeta targetDeck)
+    internal async Task<ProcessedCsvResult> ProcessDTOs(CsvImportDTO[] csvDtos, IDeckMeta targetDeck)
     {
         #region variables & setup
         var userId = targetDeck.UserId;
@@ -143,9 +143,9 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
         await using var db = GetDb;
 
-        var existingTags = await db.Tags
+        var tagsByName = await db.Tags
             .Where(t => t.UserId == userId)
-            .ToDictionaryAsync(t => t.Name);
+            .ToDictionaryAsync(t => GetTagKey(t.Name), StringComparer.Ordinal);
 
         var opt = await db.DeckOptions
             .SingleAsync(o => o.Id == targetDeck.OptionsId);
@@ -154,7 +154,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         foreach (var dto in csvDtos)
         {
             var cardTags = ProcessTags(
-                dto.Tags, existingTags,
+                dto.Tags, tagsByName,
                 userId, newTagsFound);
 
             var note = serializer.Deserialize(
@@ -172,29 +172,48 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         // this method shouldnt write to db, for clarity and responsibility separation.
         return new(cards, newTagsFound);
     }
-    private static List<Tag> ProcessTags(string[] dtoTags, Dictionary<string, Tag> existingTags, long userId, HashSet<Tag> newTagsFound)
+    private static IReadOnlySet<Tag> ProcessTags(string[] dtoTags, Dictionary<string, Tag> tagsByName,
+                                                 long userId, HashSet<Tag> newTagsFound)
     {
-        var tags = new List<Tag>(dtoTags.Length);
+        var tags = new HashSet<Tag>();
 
-        foreach(string tag in dtoTags)
+        foreach (string name in dtoTags)
         {
-            //* add tags that already were in the db
-            if (existingTags.TryGetValue(tag, out var exists))
-                tags.Add(exists);
+            string key = GetTagKey(name);
 
-            else //* for those that weren't - create new and add it.
+            if (!tagsByName.TryGetValue(key, out var tag))
             {
-                var newTag = Tag.CreateNew(
-                    tag, userId);
-
-                tags.Add(newTag);
-
-                //* adding to a set that caller will use to write them to db.
-                newTagsFound.Add(newTag);
+                tag = Tag.CreateNew(name, userId);
+                tagsByName.Add(key, tag);
+                newTagsFound.Add(tag);
             }
+
+            tags.Add(tag);
         }
 
         return tags;
+    }
+    /// <summary>
+    /// Creates a lookup key matching SQLite NOCASE, while preserving the original tag name.
+    /// </summary>
+    private static string GetTagKey(string name)
+    {
+        char[] chars = name.ToCharArray();
+
+        for (int i = 0; i < chars.Length; i++)
+        {
+            ref char c = ref chars[i];
+
+            // SQLite NOCASE ignores case only for ASCII letters (A-Z/a-z). Convert uppercase
+            // A-Z to lowercase so "Study" and "STUDY" share the dictionary key "study".
+            // Lowercase a-z already have the desired form. Leave digits, punctuation and all
+            // non-ASCII characters unchanged: SQLite treats 'Ż' and 'ż' as distinct letters.
+            // Lowercasing the whole name would incorrectly merge those non-ASCII names.
+            if (c >= 'A' && c <= 'Z')
+                c = char.ToLowerInvariant(c);
+        }
+
+        return new string(chars);
     }
     private static void DtoToCard(CsvImportDTO dto, CardEntity card, DeckOptionsEntity.SchedulingOpt opt)
     {
@@ -240,7 +259,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     }
     #endregion
 
-    private readonly record struct ProcessedCsvResult(
+    internal readonly record struct ProcessedCsvResult(
         IReadOnlyList<CardEntity> NewCards,
         IReadOnlySet<Tag> NewTagsFound);
 }

@@ -1,3 +1,5 @@
+using System.Globalization;
+using CsvHelper;
 using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
@@ -11,6 +13,7 @@ namespace FlashMemo.Tests.ServiceTests;
 public sealed class CsvImportTagTests : IDisposable
 {
     private readonly FakeDbFactory factory = new();
+    private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("FlashMemo-TagImportTests-");
 
     [Fact]
     public async Task ExistingCaseVariants_ReuseCanonicalTagAndKeepUsersSeparate()
@@ -119,15 +122,102 @@ public sealed class CsvImportTagTests : IDisposable
         return seeder.SeedDeck();
     }
 
-    // Verify read-only tag resolution separately from the outstanding card-save issue.
-    private Task<ImportService.ProcessedCsvResult> Process(Deck deck, params string[][] tagRows)
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Import_PersistsSharedTagsAndRelationshipsWithoutReinsertingTags(bool seedExistingTag)
     {
+        var deck = await SeedDeck();
+        var existing = Tag.CreateNew("Study", deck.UserId);
+        if (seedExistingTag)
+        {
+            await using var db = factory.CreateDbContext();
+            db.Tags.Add(existing);
+            await db.SaveChangesAsync();
+        }
+        string path = await WriteCsv(["study", "STUDY", "Fresh", "fresh"], ["Study", "FRESH"]);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        (await service.TryImportCsvAsync(path, deck)).Should().BeTrue();
+
+        dialogs.VerifyNoOtherCalls();
+        await using var verificationDb = factory.CreateDbContext();
+        var tags = await verificationDb.Tags.ToArrayAsync();
+        tags.Should().HaveCount(2);
+        if (seedExistingTag)
+            tags.Should().ContainSingle(tag => tag.Id == existing.Id && tag.Name == "Study");
+        var cards = await verificationDb.Cards.Include(card => card.Tags).ToArrayAsync();
+        cards.Should().HaveCount(2);
+        foreach (var card in cards)
+            card.Tags.Select(tag => tag.Id).Should().BeEquivalentTo(tags.Select(tag => tag.Id));
+        (await verificationDb.Set<Note>().CountAsync()).Should().Be(2);
+    }
+
+    [Fact]
+    public async Task Import_WhenCardSaveFails_RollsBackNewTagsNotesAndRelationships()
+    {
+        var deck = await SeedDeck();
+        var existing = Tag.CreateNew("Study", deck.UserId);
+        await using (var db = factory.CreateDbContext())
+        {
+            db.Tags.Add(existing);
+            await db.SaveChangesAsync();
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE TRIGGER RejectImportedCards BEFORE INSERT ON Cards
+                BEGIN
+                    SELECT RAISE(ABORT, 'Card save rejected by regression test');
+                END;
+                """);
+        }
+        string path = await WriteCsv(["Study", "Fresh"]);
+        var dialogs = new Mock<IDialogService>();
+        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        (await service.TryImportCsvAsync(path, deck)).Should().BeFalse();
+
+        dialogs.Verify(value => value.ShowError(It.IsAny<string>(), It.IsAny<string>(), DialogButtons.OK), Times.Once);
+        await using var verificationDb = factory.CreateDbContext();
+        (await verificationDb.Tags.ToArrayAsync()).Should().ContainSingle().Which.Id.Should().Be(existing.Id);
+        (await verificationDb.Cards.AnyAsync()).Should().BeFalse();
+        (await verificationDb.Set<Note>().AnyAsync()).Should().BeFalse();
+        (await verificationDb.Set<Dictionary<string, object>>("CardEntityTag").AnyAsync()).Should().BeFalse();
+    }
+
+    private async Task<string> WriteCsv(params string[][] tagRows)
+    {
+        string path = Path.Combine(directory.FullName, "cards.csv");
+        using var writer = new StringWriter();
+        using var csv = new CsvWriter(writer, CultureInfo.InvariantCulture);
+        csv.WriteField("Front content");
+        csv.WriteField("Back content");
+        csv.WriteField("Tags");
+        csv.NextRecord();
+        foreach (var tags in tagRows)
+        {
+            csv.WriteField("front");
+            csv.WriteField("back");
+            csv.WriteField(string.Join(",", tags));
+            csv.NextRecord();
+        }
+        csv.Flush();
+        await File.WriteAllTextAsync(path, writer.ToString());
+        return path;
+    }
+
+    private async Task<ImportService.ProcessedCsvResult> Process(Deck deck, params string[][] tagRows)
+    {
+        await using var db = factory.CreateDbContext();
         var service = new ImportService(factory, Mock.Of<IDialogService>(), Helpers.GetSafetyNet(), new XamlNoteSerializer());
-        return service.ProcessDTOs(tagRows.Select(tags => new CsvImportDTO
+        return await service.ProcessDTOs(db, tagRows.Select(tags => new CsvImportDTO
         {
             FrontContent = "front", BackContent = "back", Tags = tags
         }).ToArray(), deck);
     }
 
-    public void Dispose() => factory.Dispose();
+    public void Dispose()
+    {
+        factory.Dispose();
+        directory.Delete(recursive: true);
+    }
 }

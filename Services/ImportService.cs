@@ -47,7 +47,8 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             ));
         }
 
-        return await TryAddCards(cards);
+        await using var db = GetDb;
+        return await TryAddCards(db, cards);
     }
 
     public async Task<bool> TryImportCsvAsync(string path, IDeckMeta deck)
@@ -60,18 +61,19 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         csv.Context.RegisterClassMap<CsvImportMap>();
         
         var dtos = csv.GetRecords<CsvImportDTO>().ToArray();
+        await using var db = GetDb;
 
         var process = await net.TryUnsafe(
-            action: () => ProcessDTOs(dtos, deck),
+            action: () => ProcessDTOs(db, dtos, deck),
             actionTried: "process the csv rows given in the file.",
             retry: true);
 
         if (!process.Success) return false;
 
-        if (!await TryAddTags(process.Value.NewTagsFound))
-            return false; // TODO: maybe add a dialog asking if they wanna proceed without tags instead of giving cards up.
+        if (!await TryAddTags(db, process.Value.NewTagsFound))
+            return false;
 
-        if (!await TryAddCards(process.Value.NewCards))
+        if (!await TryAddCards(db, process.Value.NewCards))
             return false;
 
         return true;
@@ -104,13 +106,12 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         return true;
     }
 
-    private async Task<bool> TryAddCards(IEnumerable<CardEntity> cards)
+    private async Task<bool> TryAddCards(AppDbContext db, IEnumerable<CardEntity> cards)
     {
         async Task save()
         {
-            await using var db = GetDb;
-
             await db.Cards.AddRangeAsync(cards);
+            // Commit tags, notes, cards and their relationships in one transaction.
             await db.SaveChangesAsync();
         }
 
@@ -119,29 +120,20 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             actionTried: "save the imported cards to database.",
             retry: false);
     }
-    private async Task<bool> TryAddTags(IEnumerable<Tag> tags)
+    private async Task<bool> TryAddTags(AppDbContext db, IEnumerable<Tag> tags)
     {
-        async Task save()
-        {
-            await using var db = GetDb;
-
-            await db.Tags.AddRangeAsync(tags);
-            await db.SaveChangesAsync();
-        }
-
+        // Stage new tags in the shared context; TryAddCards commits the whole import.
         return await net.TryUnsafe(
-            action: save,
-            actionTried: "add new tags (found on cards from import) to the database.",
+            action: () => db.Tags.AddRangeAsync(tags),
+            actionTried: "prepare new tags found on the imported cards.",
             retry: false);
     }
-    internal async Task<ProcessedCsvResult> ProcessDTOs(CsvImportDTO[] csvDtos, IDeckMeta targetDeck)
+    internal async Task<ProcessedCsvResult> ProcessDTOs(AppDbContext db, CsvImportDTO[] csvDtos, IDeckMeta targetDeck)
     {
         #region variables & setup
         var userId = targetDeck.UserId;
         var newTagsFound = new HashSet<Tag>();
         var cards = new List<CardEntity>(csvDtos.Length);
-
-        await using var db = GetDb;
 
         var tagsByName = await db.Tags
             .Where(t => t.UserId == userId)

@@ -1,7 +1,12 @@
+using System.Globalization;
+using System.Windows.Documents;
+using CsvHelper;
+using FlashMemo.Helpers;
 using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
 using FlashMemo.Tests.Fakes.Model;
+using FlashMemo.ViewModel.Bases;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
@@ -18,7 +23,8 @@ public sealed class ImportServiceTests : IDisposable
     [InlineData("")]
     [InlineData("N/A")]
     [InlineData("New")]
-    public async Task MissingOrNewState_IgnoresOtherSchedulingFieldsAndPreservesMetadata(string? state)
+    public Task MissingOrNewState_IgnoresOtherSchedulingFieldsAndPreservesMetadata(string? state)
+        => Helpers.RunOnSta(async () =>
     {
         var columns = new List<(string, string)>
         {
@@ -40,16 +46,17 @@ public sealed class ImportServiceTests : IDisposable
         card.Created.Should().Be(new DateTime(2026, 9, 1));
         card.LastModified.Should().Be(new DateTime(2026, 10, 1));
         card.LastReviewed.Should().Be(new DateTime(2026, 11, 25));
-        ((StandardNote)card.Note).FrontContent.Should().Be("front");
-        ((StandardNote)card.Note).BackContent.Should().Be("back");
-    }
+        XamlSerializer.GetPlainText(((StandardNote)card.Note).FrontContent).Should().Be("front");
+        XamlSerializer.GetPlainText(((StandardNote)card.Note).BackContent).Should().Be("back");
+    });
 
     [Theory]
     [InlineData("", LearningStage.I, 7)]
     [InlineData("I", LearningStage.I, 7)]
     [InlineData("II", LearningStage.II, 13)]
     [InlineData("III", LearningStage.III, 29)]
-    public async Task Learning_UsesStageAndTargetDeckInterval(string stage, LearningStage expectedStage, int minutes)
+    public Task Learning_UsesStageAndTargetDeckInterval(string stage, LearningStage expectedStage, int minutes)
+        => Helpers.RunOnSta(async () =>
     {
         var card = await Import(("State", "Learning"), ("Learning stage", stage),
             ("Interval days", "12"), ("Due date", "29/11/2026"));
@@ -58,10 +65,11 @@ public sealed class ImportServiceTests : IDisposable
         card.LearningStage.Should().Be(expectedStage);
         card.Interval.Should().Be(TimeSpan.FromMinutes(minutes));
         card.Due.Should().Be(new DateTime(2026, 11, 29));
-    }
+    });
 
     [Fact]
-    public async Task Review_PreservesPositiveIntervalAndDueDateAndIgnoresLearningStage()
+    public Task Review_PreservesPositiveIntervalAndDueDateAndIgnoresLearningStage()
+        => Helpers.RunOnSta(async () =>
     {
         var card = await Import(("State", "Review"), ("Learning stage", "II"),
             ("Interval days", "12"), ("Due date", "25/11/2026"));
@@ -70,14 +78,15 @@ public sealed class ImportServiceTests : IDisposable
         card.LearningStage.Should().BeNull();
         card.Interval.Should().Be(TimeSpan.FromDays(12));
         card.Due.Should().Be(new DateTime(2026, 11, 25));
-    }
+    });
 
     [Theory]
     [InlineData(null)]
     [InlineData("")]
     [InlineData("0")]
     [InlineData("-2")]
-    public async Task Review_WithoutPositiveInterval_UsesTargetDeckGraduationInterval(string? interval)
+    public Task Review_WithoutPositiveInterval_UsesTargetDeckGraduationInterval(string? interval)
+        => Helpers.RunOnSta(async () =>
     {
         var columns = new List<(string, string)> { ("State", "Review") };
         if (interval is not null)
@@ -88,12 +97,13 @@ public sealed class ImportServiceTests : IDisposable
         card.State.Should().Be(CardState.Review);
         card.LearningStage.Should().BeNull();
         card.Interval.Should().Be(TimeSpan.FromDays(4));
-    }
+    });
 
     [Theory]
     [InlineData("Learning", CardState.Learning)]
     [InlineData("Review", CardState.Review)]
-    public async Task NonNewState_WithoutSchedulingColumns_IsDueNowAndCanBeReviewed(string state, CardState expectedState)
+    public Task NonNewState_WithoutSchedulingColumns_IsDueNowAndCanBeReviewed(string state, CardState expectedState)
+        => Helpers.RunOnSta(async () =>
     {
         var before = DateTime.Now;
 
@@ -107,10 +117,10 @@ public sealed class ImportServiceTests : IDisposable
         var schedule = new ScheduleInfo(TimeSpan.FromDays(1), CardState.Review, null);
         Action review = () => reviewCard.Review(schedule);
         review.Should().NotThrow();
-    }
+    });
 
     [Fact]
-    public async Task ContentOnly_UsesNewCardDefaults()
+    public Task ContentOnly_UsesNewCardDefaults() => Helpers.RunOnSta(async () =>
     {
         var card = await Import();
 
@@ -118,9 +128,29 @@ public sealed class ImportServiceTests : IDisposable
         card.LearningStage.Should().BeNull();
         card.Due.Should().BeNull();
         card.Interval.Should().Be(TimeSpan.Zero);
-    }
+    });
 
-    private async Task<CardEntity> Import(params (string Header, string Value)[] columns)
+    [Theory]
+    [InlineData(FileFormat.csv)]
+    [InlineData(FileFormat.txt)]
+    public Task Import_PersistsXamlThatReviewAndEditorCanLoad(FileFormat format)
+        => Helpers.RunOnSta(async () =>
+    {
+        const string front = "  Żółw 🐢, \"quoted\" & <Bold>literal</Bold>\r\nsecond line\n\nlast line  ";
+        const string back = "<FlowDocument xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Paragraph>literal XAML</Paragraph></FlowDocument>\n日本語\tanswer";
+
+        var card = await ImportFile(format, front, back);
+
+        var note = card.Note.Should().BeOfType<StandardNote>().Subject;
+        AssertLoadableContent(note.FrontContent, front);
+        AssertLoadableContent(note.BackContent, back);
+    });
+
+    private Task<CardEntity> Import(params (string Header, string Value)[] columns)
+        => ImportFile(FileFormat.csv, "front", "back", columns);
+
+    private async Task<CardEntity> ImportFile(FileFormat format, string front, string back,
+        params (string Header, string Value)[] columns)
     {
         await new TestsDbSeeder(factory).SeedDefault();
         var user = new TestsDbSeeder(factory).SeedUser();
@@ -140,16 +170,41 @@ public sealed class ImportServiceTests : IDisposable
             await db.SaveChangesAsync();
         }
 
-        string path = Path.Combine(importDirectory.FullName, "cards.csv");
-        string headers = string.Join(",", new[] { "Front content", "Back content" }.Concat(columns.Select(c => c.Header)));
-        string values = string.Join(",", new[] { "front", "back" }.Concat(columns.Select(c => c.Value)));
-        await File.WriteAllTextAsync(path, headers + "\r\n" + values + "\r\n");
-        var service = new ImportService(factory, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
+        string path = Path.Combine(importDirectory.FullName, $"cards.{format}");
+        if (format == FileFormat.csv)
+        {
+            using var writer = new StringWriter();
+            using var csv = new CsvWriter(writer, CultureInfo.InvariantCulture);
+            foreach (string header in new[] { "Front content", "Back content" }.Concat(columns.Select(c => c.Header)))
+                csv.WriteField(header);
+            csv.NextRecord();
+            foreach (string value in new[] { front, back }.Concat(columns.Select(c => c.Value)))
+                csv.WriteField(value);
+            csv.NextRecord();
+            csv.Flush();
+            await File.WriteAllTextAsync(path, writer.ToString());
+        }
+        else
+        {
+            await File.WriteAllTextAsync(path, front + " - " + back);
+        }
 
-        (await service.TryImportCsvAsync(path, deck)).Should().BeTrue();
+        var service = new ImportService(factory, Mock.Of<IDialogService>(), Helpers.GetSafetyNet(), new XamlNoteSerializer());
+
+        bool success = format == FileFormat.csv
+            ? await service.TryImportCsvAsync(path, deck)
+            : await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, deck);
+        success.Should().BeTrue();
 
         await using var verificationDb = factory.CreateDbContext();
         return await verificationDb.Cards.Include(c => c.Note).SingleAsync();
+    }
+
+    private static void AssertLoadableContent(string xaml, string expected)
+    {
+        var document = XamlSerializer.FromXaml(xaml);
+        new TextRange(document.ContentStart, document.ContentEnd).Text
+            .Should().Be(expected.ReplaceLineEndings(Environment.NewLine) + Environment.NewLine);
     }
 
     public void Dispose()

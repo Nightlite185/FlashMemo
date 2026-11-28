@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace FlashMemo.Services;
 
 /// <summary>Provides methods for importing cards. Those methods handle their own exceptions and shouldnt be wrapped in another layer of net from the VM.</summary>
-public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogService dialogs, SafetyNet net) : DbDependentClass(dbFactory)
+public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogService dialogs, SafetyNet net, INoteSerializer serializer) : DbDependentClass(dbFactory)
 {
     #region public methods
     public async Task<bool> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck)
@@ -42,7 +42,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             }
             
             cards.Add(CardEntity.CreateNew(
-                note: StandardNote.Create(note[0], note[1]),
+                note: serializer.Deserialize(note[0], note[1]),
                 deck, tags: []
             ));
         }
@@ -157,7 +157,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
                 dto.Tags, existingTags,
                 userId, newTagsFound);
 
-            var note = StandardNote.Create(
+            var note = serializer.Deserialize(
                 dto.FrontContent, dto.BackContent);
 
             var card = CardEntity.CreateNew(

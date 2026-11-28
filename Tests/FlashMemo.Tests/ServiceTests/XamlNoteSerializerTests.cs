@@ -1,3 +1,5 @@
+using System.Windows.Documents;
+using FlashMemo.Helpers;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
 using FluentAssertions;
@@ -6,6 +8,24 @@ namespace FlashMemo.Tests.ServiceTests;
 
 public class XamlNoteSerializerTests
 {
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("front", "back")]
+    [InlineData("  leading and trailing  ", "\tindented\t")]
+    [InlineData("first\r\nsecond\n\nlast\n", "\nanswer\rnext")]
+    [InlineData("Żółw 🐢 & \"quotes\"", "<Bold>日本語</Bold>")]
+    [InlineData("<FlowDocument xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Paragraph>literal</Paragraph></FlowDocument>", "{Binding Value}")]
+    public Task Deserialize_CreatesLoadableXamlAndPreservesLiteralText(string front, string back)
+        => Helpers.RunOnSta(() =>
+    {
+        INoteSerializer serializer = new XamlNoteSerializer();
+
+        var note = serializer.Deserialize(front, back);
+
+        AssertContent(note.FrontContent, front);
+        AssertContent(note.BackContent, back);
+    });
+
     [Fact]
     public Task Serialize_ConvertsFormattedMultilineUnicodeNotesWithoutMutatingCards() => Helpers.RunOnSta(() =>
     {
@@ -68,6 +88,13 @@ public class XamlNoteSerializerTests
 
         serialize.Should().Throw<NotSupportedException>();
     });
+
+    private static void AssertContent(string xaml, string expected)
+    {
+        var document = XamlSerializer.FromXaml(xaml);
+        new TextRange(document.ContentStart, document.ContentEnd).Text
+            .Should().Be(expected.ReplaceLineEndings(Environment.NewLine) + Environment.NewLine);
+    }
 
     private sealed class UnsupportedNote : Note { }
 }

@@ -228,12 +228,17 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     {
         var now = DateTime.Now;
 
-        card.IsBuried = dto.IsBuried is true;
+        if (dto.IsBuried is true)
+        {
+            card.IsBuried = true;
+            card.BuriedDate = now; //* this needs setting since automatic unburial would ignore cards without that date.
+        }
+
         card.IsSuspended = dto.IsSuspended is true;
         card.Created = dto.Created ?? DateTime.Now;
         card.LastModified = dto.LastModified;
         card.LastReviewed = dto.LastReviewed;
-        
+
         // !!! === review state sensitive mapping === !!!
         switch (dto.State)
         {

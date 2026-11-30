@@ -114,7 +114,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
     private bool AssertValidPath(string path)
     {
-        if (!Path.Exists(path))
+        if (!File.Exists(path))
         {
             dialogs.ShowInvalidPath();
             return false;

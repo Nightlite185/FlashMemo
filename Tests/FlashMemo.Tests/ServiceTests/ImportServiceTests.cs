@@ -197,6 +197,39 @@ public sealed class ImportServiceTests : IDisposable
         (await db.Tags.CountAsync()).Should().Be(1);
     }
 
+    [Theory]
+    [InlineData(FileFormat.csv, false)]
+    [InlineData(FileFormat.csv, true)]
+    [InlineData(FileFormat.txt, false)]
+    [InlineData(FileFormat.txt, true)]
+    [InlineData(FileFormat.flamePkg, false)]
+    [InlineData(FileFormat.flamePkg, true)]
+    public async Task Import_WhenPathIsMissingOrADirectory_ShowsInvalidPath(FileFormat format, bool isDirectory)
+    {
+        string path = Path.Combine(importDirectory.FullName, $"cards.{format}");
+        if (isDirectory)
+            Directory.CreateDirectory(path);
+
+        var dbFactory = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(dialog => dialog.ShowInvalidPath());
+        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var deck = new Deck();
+
+        bool success = format switch
+        {
+            FileFormat.csv => await service.TryImportCsvAsync(path, deck),
+            FileFormat.txt => await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, deck),
+            FileFormat.flamePkg => await service.TryImportFlameAsync(path, deck.Id),
+            _ => throw new ArgumentOutOfRangeException(nameof(format))
+        };
+
+        success.Should().BeFalse();
+        dialogs.Verify(dialog => dialog.ShowInvalidPath(), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+        dbFactory.VerifyNoOtherCalls();
+    }
+
     private async Task AssertCsvImportCanceled(string path)
     {
         var deck = await CreateImportDeck();

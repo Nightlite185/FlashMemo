@@ -23,7 +23,7 @@ public sealed class CsvImportMap : ClassMap<CsvImportDTO>
 
         // CsvHelper's TimeSpan converter reads a whole number as a day count.
         Map(dto => dto.Interval).Name("Interval days").Optional()
-            .TypeConverterOption.NullValues("N/A");
+            .TypeConverterOption.NullValues("N/A", CsvExportDTO.LearningIntervalPlaceholder);
 
         Map(dto => dto.State).Name("State").Optional()
             .TypeConverterOption.NullValues("N/A");

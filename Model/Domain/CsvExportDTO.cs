@@ -4,6 +4,8 @@ namespace FlashMemo.Model.Domain;
 
 public record CsvExportDTO
 {
+    internal const string LearningIntervalPlaceholder = "N/A (learning)";
+
     public CsvExportDTO(CardEntity card, Note note, string fullDeckPath)
     {
         if (note is not StandardNote sn)
@@ -15,7 +17,10 @@ public record CsvExportDTO
 
         Tags = string.Join(separator: ',', card.Tags);
         
-        IntervalDays = card.Interval.Days.ToString();
+        IntervalDays = (card.State == CardState.Learning)
+            ? LearningIntervalPlaceholder 
+            : card.Interval.Days.ToString();
+
         State = card.State.ToString();
         IsSuspended = card.IsSuspended.ToString();
         IsBuried = card.IsBuried.ToString();

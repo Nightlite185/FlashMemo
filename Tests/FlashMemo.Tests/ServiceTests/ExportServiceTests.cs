@@ -93,7 +93,7 @@ public class ExportServiceTests : IDisposable
             Deck = new Deck { Id = 2, Name = "Child" },
             Note = StandardNote.Create("front", "back"),
             Tags = [new Tag { Name = "żółw" }, new Tag { Name = "tag, with comma" }],
-            Interval = TimeSpan.FromDays(12),
+            Interval = TimeSpan.FromMinutes(12),
             State = CardState.Learning,
             IsSuspended = true,
             IsBuried = false,
@@ -129,7 +129,7 @@ public class ExportServiceTests : IDisposable
         reader.GetField("Back").Should().Be("back");
         reader.GetField("Deck").Should().Be("Root/Child");
         reader.GetField("Tags").Should().Be("żółw,tag, with comma");
-        reader.GetField("Interval").Should().Be("12");
+        reader.GetField("Interval").Should().Be("N/A (learning)");
         reader.GetField("State").Should().Be("Learning");
         reader.GetField("Suspended").Should().Be("True");
         reader.GetField("Buried").Should().Be("False");

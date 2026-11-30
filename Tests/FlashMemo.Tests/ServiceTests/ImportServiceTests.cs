@@ -55,7 +55,7 @@ public sealed class ImportServiceTests : IDisposable
     [InlineData("I", LearningStage.I, 7)]
     [InlineData("II", LearningStage.II, 13)]
     [InlineData("III", LearningStage.III, 29)]
-    public Task Learning_UsesStageAndTargetDeckInterval(string stage, LearningStage expectedStage, int minutes)
+    public Task Learning_WithLegacyPositiveInterval_UsesTargetDeckStageInterval(string stage, LearningStage expectedStage, int minutes)
         => Helpers.RunOnSta(async () =>
     {
         var card = await Import(("State", "Learning"), ("Learning stage", stage),
@@ -65,6 +65,65 @@ public sealed class ImportServiceTests : IDisposable
         card.LearningStage.Should().Be(expectedStage);
         card.Interval.Should().Be(TimeSpan.FromMinutes(minutes));
         card.Due.Should().Be(new DateTime(2026, 11, 29));
+    });
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("0")]
+    [InlineData("-2")]
+    public Task Learning_WithoutPositiveInterval_UsesTargetDeckStageInterval(string? interval)
+        => Helpers.RunOnSta(async () =>
+    {
+        var columns = new List<(string, string)>
+        {
+            ("State", "Learning"), ("Learning stage", "II"), ("Due date", "29/11/2026")
+        };
+        if (interval is not null)
+            columns.Add(("Interval days", interval));
+
+        var card = await Import(columns.ToArray());
+
+        card.State.Should().Be(CardState.Learning);
+        card.LearningStage.Should().Be(LearningStage.II);
+        card.Interval.Should().Be(TimeSpan.FromMinutes(13));
+        card.Due.Should().Be(new DateTime(2026, 11, 29));
+    });
+
+    [Theory]
+    [InlineData(LearningStage.II, LearningStage.II, 13)]
+    [InlineData(null, LearningStage.I, 7)]
+    public Task Learning_CsvRoundTrip_UsesTargetDeckStageInterval(LearningStage? stage, LearningStage expectedStage, int minutes)
+        => Helpers.RunOnSta(async () =>
+    {
+        var deck = await CreateImportDeck();
+        var serializer = new XamlNoteSerializer();
+        var source = CardEntity.CreateNew(serializer.Deserialize("front", "back"), deck, []);
+        source.Deck = deck;
+        source.State = CardState.Learning;
+        source.LearningStage = stage;
+        source.Interval = TimeSpan.FromMinutes(45);
+        source.Due = new DateTime(2026, 11, 29);
+        CsvExportColumn[] columns =
+        [
+            new("Front content", dto => dto.FrontContent), new("Back content", dto => dto.BackContent),
+            new("State", dto => dto.State), new("Learning stage", dto => dto.LearningStage),
+            new("Interval days", dto => dto.IntervalDays), new("Due date", dto => dto.DueDate)
+        ];
+        string csv = new ExportService(serializer).PrepareCsv([source], new Dictionary<long, string>(), columns);
+        string path = Path.Combine(importDirectory.FullName, "cards.csv");
+        await File.WriteAllTextAsync(path, csv);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), serializer);
+
+        (await service.TryImportCsvAsync(path, deck)).Should().BeTrue();
+
+        await using var db = factory.CreateDbContext();
+        var imported = await db.Cards.SingleAsync();
+        imported.State.Should().Be(source.State);
+        imported.LearningStage.Should().Be(expectedStage);
+        imported.Interval.Should().Be(TimeSpan.FromMinutes(minutes));
+        imported.Due.Should().Be(source.Due);
     });
 
     [Fact]

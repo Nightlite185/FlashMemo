@@ -29,7 +29,7 @@ public class CsvImportMapTests
                 Note = StandardNote.Create("Quoted \"front\", text\nnext line", "N/A"),
                 Tags = [new Tag { Name = "first" }, new Tag { Name = "second" }],
                 Due = hasHistory ? new DateTime(2026, 10, 29) : null,
-                Interval = TimeSpan.FromDays(12),
+                Interval = hasHistory ? TimeSpan.FromMinutes(12) : TimeSpan.FromDays(12),
                 State = hasHistory ? CardState.Learning : CardState.New,
                 IsSuspended = true,
                 IsBuried = false,
@@ -61,7 +61,7 @@ public class CsvImportMapTests
             row.DeckPath.Should().Be("Root/Child");
             row.Tags.Should().Equal("first", "second");
             row.Due.Should().Be(card.Due);
-            row.Interval.Should().Be(card.Interval);
+            row.Interval.Should().Be(card.State == CardState.Learning ? null : card.Interval);
             row.State.Should().Be(card.State);
             row.IsSuspended.Should().BeTrue();
             row.IsBuried.Should().BeFalse();

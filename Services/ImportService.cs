@@ -254,7 +254,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
                 card.State = CardState.Learning;
                 card.LearningStage = stage;
                 card.Due = dto.Due ?? now;
-                card.Interval = dto.Interval ?? opt.LearningStages[stage];
+                card.Interval = opt.LearningStages[stage];
                 break;
 
             case CardState.Review:

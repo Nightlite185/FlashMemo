@@ -58,7 +58,6 @@ public class CsvImportMapTests
 
             row.FrontContent.Should().Be(((StandardNote)card.Note).FrontContent);
             row.BackContent.Should().Be("N/A");
-            row.DeckPath.Should().Be("Root/Child");
             row.Tags.Should().Equal("first", "second");
             row.Due.Should().Be(card.Due);
             row.Interval.Should().Be(card.State == CardState.Learning ? null : card.Interval);

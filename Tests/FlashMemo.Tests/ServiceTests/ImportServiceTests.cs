@@ -289,6 +289,26 @@ public sealed class ImportServiceTests : IDisposable
         dbFactory.VerifyNoOtherCalls();
     }
 
+    [Fact]
+    public async Task Csv_WithDeckColumn_ImportsIntoSelectedDeck()
+    {
+        var targetDeck = await CreateImportDeck();
+        await using var db = factory.CreateDbContext();
+        db.Decks.Add(Deck.CreateNew("Source deck", targetDeck.UserId, parentId: null));
+        await db.SaveChangesAsync();
+
+        string path = Path.Combine(importDirectory.FullName, "cards.csv");
+        await File.WriteAllTextAsync(path, "Front content,Deck,Back content\r\nfront,Source deck,back\r\n");
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        (await service.TryImportCsvAsync(path, targetDeck)).Should().BeTrue();
+
+        var imported = await db.Cards.SingleAsync();
+        imported.DeckId.Should().Be(targetDeck.Id);
+        (await db.Decks.CountAsync()).Should().Be(2);
+    }
+
     private async Task AssertCsvImportCanceled(string path)
     {
         var deck = await CreateImportDeck();

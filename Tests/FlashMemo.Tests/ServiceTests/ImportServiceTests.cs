@@ -146,14 +146,81 @@ public sealed class ImportServiceTests : IDisposable
         AssertLoadableContent(note.BackContent, back);
     });
 
-    private Task<CardEntity> Import(params (string Header, string Value)[] columns)
-        => ImportFile(FileFormat.csv, "front", "back", columns);
-
-    private async Task<CardEntity> ImportFile(FileFormat format, string front, string back,
-        params (string Header, string Value)[] columns)
+    [Theory]
+    [InlineData("Front content,Tags\r\nfront,first-tag\r\n")]
+    [InlineData("Front content,Back content\r\nfront\r\n")]
+    [InlineData("Front content,Back content\r\nfront,invalid\"quote\r\n")]
+    [InlineData("Front content,Back content,Tags,Due date\r\nfront,back,first-tag,29/11/2026\r\nother,back,second-tag,31/02/2026\r\n")]
+    public async Task Csv_WithInvalidContent_CanCancelWithoutSavingAnyRows(string content)
     {
-        await new TestsDbSeeder(factory).SeedDefault();
-        var user = new TestsDbSeeder(factory).SeedUser();
+        string path = Path.Combine(importDirectory.FullName, "cards.csv");
+        await File.WriteAllTextAsync(path, content);
+
+        await AssertCsvImportCanceled(path);
+    }
+
+    [Fact]
+    public async Task Csv_WhenFileIsLocked_CanCancelWithoutSavingAnyRows()
+    {
+        string path = Path.Combine(importDirectory.FullName, "cards.csv");
+        await File.WriteAllTextAsync(path, "Front content,Back content\r\nfront,back\r\n");
+        using var lockStream = File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+
+        await AssertCsvImportCanceled(path);
+    }
+
+    [Fact]
+    public async Task Csv_WhenContentIsCorrectedOnRetry_RereadsTheFileAndSavesOnce()
+    {
+        var deck = await CreateImportDeck();
+        string path = Path.Combine(importDirectory.FullName, "cards.csv");
+        const string validContent = "Front content,Back content,Tags,Due date\r\nfront,back,first-tag,29/11/2026\r\n";
+        await File.WriteAllTextAsync(path, validContent + "other,back,second-tag,31/02/2026\r\n");
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.SetupSequence(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
+            .Returns(() =>
+            {
+                File.WriteAllText(path, validContent);
+                return DialogResult.Retry;
+            })
+            .Returns(DialogResult.Cancel);
+        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        (await service.TryImportCsvAsync(path, deck)).Should().BeTrue();
+
+        dialogs.Verify(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+        await using var db = factory.CreateDbContext();
+        var card = (await db.Cards.Include(card => card.Tags).ToArrayAsync()).Should().ContainSingle().Subject;
+        card.Tags.Should().ContainSingle().Which.Name.Should().Be("first-tag");
+        (await db.Set<Note>().CountAsync()).Should().Be(1);
+        (await db.Tags.CountAsync()).Should().Be(1);
+    }
+
+    private async Task AssertCsvImportCanceled(string path)
+    {
+        var deck = await CreateImportDeck();
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
+            .Returns(DialogResult.Cancel);
+        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        (await service.TryImportCsvAsync(path, deck)).Should().BeFalse();
+
+        dialogs.Verify(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+        await using var db = factory.CreateDbContext();
+        (await db.Cards.AnyAsync()).Should().BeFalse();
+        (await db.Set<Note>().AnyAsync()).Should().BeFalse();
+        (await db.Tags.AnyAsync()).Should().BeFalse();
+        (await db.Set<Dictionary<string, object>>("CardEntityTag").AnyAsync()).Should().BeFalse();
+    }
+
+    private async Task<Deck> CreateImportDeck()
+    {
+        var seeder = new TestsDbSeeder(factory);
+        await seeder.SeedDefault();
+        var user = seeder.SeedUser();
         var preset = DeckOptions.CreateNew("Import preset", user.Id) with
         {
             Scheduling = DeckOptions.SchedulingOpt.Default with
@@ -164,11 +231,19 @@ public sealed class ImportServiceTests : IDisposable
         };
         var options = Helpers.GetMapper().Map<DeckOptionsEntity>(preset);
         var deck = new Deck { Name = "Import deck", UserId = user.Id, Options = options };
-        await using (var db = factory.CreateDbContext())
-        {
-            db.Decks.Add(deck);
-            await db.SaveChangesAsync();
-        }
+        await using var db = factory.CreateDbContext();
+        db.Decks.Add(deck);
+        await db.SaveChangesAsync();
+        return deck;
+    }
+
+    private Task<CardEntity> Import(params (string Header, string Value)[] columns)
+        => ImportFile(FileFormat.csv, "front", "back", columns);
+
+    private async Task<CardEntity> ImportFile(FileFormat format, string front, string back,
+        params (string Header, string Value)[] columns)
+    {
+        var deck = await CreateImportDeck();
 
         string path = Path.Combine(importDirectory.FullName, $"cards.{format}");
         if (format == FileFormat.csv)

@@ -10,7 +10,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace FlashMemo.Services;
 
-/// <summary>Provides methods for importing cards. Those methods handle their own exceptions and shouldnt be wrapped in another layer of net from the VM.</summary>
+/// <summary>Provides methods for importing cards. Those methods handle their own exceptions and shouldn't be wrapped in another layer of net from the VM.</summary>
 public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogService dialogs, SafetyNet net, INoteSerializer serializer) : DbDependentClass(dbFactory)
 {
     #region public methods
@@ -51,21 +51,38 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         return await TryAddCards(db, cards);
     }
 
+    /// <summary>
+    /// Offers retry or cancel if opening, reading, or parsing the CSV fails.
+    /// Canceling at this stage returns 'false' before any database writes.
+    /// </summary>
     public async Task<bool> TryImportCsvAsync(string path, IDeckMeta deck)
     {
         if (!AssertValidPath(path))
             return false;
 
-        using var reader = new StreamReader(path);
-        using var csv = new CsvReader(reader, CultureInfo.InvariantCulture);
-        csv.Context.RegisterClassMap<CsvImportMap>();
+        var read = await net.TryUnsafe(
+            action: async () =>
+            {
+                using var reader = new StreamReader(path);
+                using var csv = new CsvReader(reader, CultureInfo.InvariantCulture);
+
+                csv.Context.RegisterClassMap<CsvImportMap>();
+
+                return await csv.GetRecordsAsync<CsvImportDTO>()
+                    .ToArrayAsync();
+            },
+
+            actionTried: "process the csv file; it may have been corrupted, or has invalid formatting.",
+            retry: true
+        );
         
-        var dtos = csv.GetRecords<CsvImportDTO>().ToArray();
+        if (!read.Success) return false;
+
         await using var db = GetDb;
 
         var process = await net.TryUnsafe(
-            action: () => ProcessDTOs(db, dtos, deck),
-            actionTried: "process the csv rows given in the file.",
+            action: () => ProcessDTOs(db, read.Value, deck),
+            actionTried: "convert csv rows into cards and tags.",
             retry: true);
 
         if (!process.Success) return false;

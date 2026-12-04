@@ -110,10 +110,10 @@ public sealed class ImportServiceTests : IDisposable
             new("State", dto => dto.State), new("Learning stage", dto => dto.LearningStage),
             new("Interval days", dto => dto.IntervalDays), new("Due date", dto => dto.DueDate)
         ];
-        string csv = new ExportService(serializer).PrepareCsv([source], new Dictionary<long, string>(), columns);
         string path = Path.Combine(importDirectory.FullName, "cards.csv");
-        await File.WriteAllTextAsync(path, csv);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var exporter = Helpers.CreateExportService(serializer, [source], dialogs.Object);
+        (await exporter.TryExportCsvAsync(path, deck.UserId, [], [], columns)).Should().Be(1);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), serializer);
 
         (await service.TryImportCsvAsync(path, deck)).Should().BeTrue();

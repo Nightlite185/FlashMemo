@@ -8,7 +8,6 @@ using FlashMemo.View;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Popups;
 using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace FlashMemo.Tests.ViewTests;
@@ -25,8 +24,7 @@ public class ExportUCTests(WpfTestHost host)
         foreach (string key in new[] { "NavTextBrush", "NavPressedBrush", "NavHoverBrush" })
             resources[key] = Brushes.White;
 
-        var vm = new ExportVM(7, Mock.Of<ICardQueryService>(), Mock.Of<IExportService>(),
-            Mock.Of<IDialogService>(), () => { }, [], [], NullLogger<ExportVM>.Instance, Helpers.GetSafetyNet())
+        var vm = new ExportVM(7, Mock.Of<IExportService>(), () => { }, [], [])
         {
             Format = FileFormat.csv
         };

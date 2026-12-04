@@ -163,13 +163,22 @@ public interface IDialogService
     void ShowInvalidPath();
 }
 
+/// <summary>Exports cards to a file. Handles preparation and save failures internally.</summary>
 public interface IExportService
 {
-    string PrepareTxt(IEnumerable<CardEntity> cards, string fieldSeparator, char noteSeparator);
-    string PrepareCsv(IEnumerable<CardEntity> cards,
-                    IReadOnlyDictionary<long, string> deckPaths,
-                    IEnumerable<CsvExportColumn> columns);
-    Task SaveAsync(string content, string path);
+    /// <summary>Exports the selected cards as text using the supplied separators.</summary>
+    /// <returns>The number of cards saved, zero if there were no cards, or <see langword="null"/> if the export failed or was canceled.</returns>
+    Task<int?> TryExportTxtAsync(string path, long userId, ICollection<long> deckIds,
+        string fieldSeparator, char noteSeparator);
+
+    /// <summary>Exports the selected cards as CSV using the supplied columns and deck tree.</summary>
+    /// <returns>The number of cards saved, zero if there were no cards, or <see langword="null"/> if the export failed or was canceled.</returns>
+    Task<int?> TryExportCsvAsync(string path, long userId, ICollection<long> deckIds,
+        ICollection<DeckNode> deckTree, IEnumerable<CsvExportColumn> columns);
+
+    /// <summary>Reports that Flame export is currently unsupported.</summary> // TODO update this doc when done
+    /// <returns><see langword="null"/> because no Flame file can be exported yet.</returns>
+    Task<int?> TryExportFlameAsync(string path, long userId, ICollection<long> deckIds);
 }
 
 public interface IImportService

@@ -3,6 +3,7 @@ using CsvHelper;
 using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
+using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
 using Moq;
 
@@ -17,7 +18,7 @@ public class ExportServiceTests : IDisposable
     [InlineData('\n')]
     [InlineData(' ')]
     [InlineData(';')]
-    public void PrepareTxt_UsesSerializedNotesAndRequestedSeparators(char noteSeparator)
+    public async Task TryExportTxtAsync_UsesSerializedNotesAndRequestedSeparators(char noteSeparator)
     {
         CardEntity[] cards = [new(), new()];
         var serializer = new Mock<INoteSerializer>(MockBehavior.Strict);
@@ -26,17 +27,19 @@ public class ExportServiceTests : IDisposable
             (cards[0], StandardNote.Create("żółw", "turtle")),
             (cards[1], StandardNote.Create("", "empty front"))
         });
-        var service = new ExportService(serializer.Object);
+        var service = Helpers.CreateExportService(serializer.Object, cards);
+        string path = Path.Combine(directory.FullName, "export.txt");
 
-        string content = service.PrepareTxt(cards, " | ", noteSeparator);
+        (await service.TryExportTxtAsync(path, 7, [], " | ", noteSeparator)).Should().Be(2);
 
+        string content = await File.ReadAllTextAsync(path);
         content.Should().Be($"żółw | turtle{noteSeparator} | empty front{noteSeparator}");
         serializer.Verify(s => s.Serialize(cards), Times.Once);
         serializer.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public void PrepareCsv_MapsSelectedMetadataAndEscapesSerializedContent()
+    public async Task TryExportCsvAsync_MapsSelectedMetadataAndEscapesSerializedContent()
     {
         var card = new CardEntity
         {
@@ -54,9 +57,10 @@ public class ExportServiceTests : IDisposable
         {
             (card, StandardNote.Create("Quoted \"front\", żółw\nnext line", "back"))
         });
-        var service = new ExportService(serializer.Object);
+        var service = Helpers.CreateExportService(serializer.Object, cards);
+        string path = Path.Combine(directory.FullName, "export.csv");
 
-        string content = service.PrepareCsv(cards, new Dictionary<long, string> { [2] = "Root/Child" },
+        var count = await service.TryExportCsvAsync(path, 7, [1, 2], CreateDeckTree(card.Deck),
         [
             new("Front", dto => dto.FrontContent), new("Deck", dto => dto.Deck),
             new("Tags", dto => dto.Tags), new("Interval", dto => dto.IntervalDays),
@@ -64,7 +68,8 @@ public class ExportServiceTests : IDisposable
             new("Last reviewed", dto => dto.LastReviewedDate)
         ]);
 
-        using var reader = new CsvReader(new StringReader(content), CultureInfo.InvariantCulture);
+        count.Should().Be(1);
+        using var reader = new CsvReader(new StreamReader(path), CultureInfo.InvariantCulture);
         reader.Read().Should().BeTrue();
         reader.ReadHeader();
         reader.HeaderRecord.Should().Equal("Front", "Deck", "Tags", "Interval", "Due", "Suspended", "Last reviewed");
@@ -85,7 +90,7 @@ public class ExportServiceTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void PrepareCsv_MapsAllColumnsIncludingNullableMetadata(bool hasReviewHistory)
+    public async Task TryExportCsvAsync_MapsAllColumnsIncludingNullableMetadata(bool hasReviewHistory)
     {
         var card = new CardEntity
         {
@@ -117,10 +122,11 @@ public class ExportServiceTests : IDisposable
             new("Reviewed", dto => dto.LastReviewedDate)
         ];
 
-        string content = new ExportService(serializer.Object).PrepareCsv(
-            cards, new Dictionary<long, string> { [2] = "Root/Child" }, columns);
+        var service = Helpers.CreateExportService(serializer.Object, cards);
+        string path = Path.Combine(directory.FullName, "export.csv");
+        (await service.TryExportCsvAsync(path, 7, [1, 2], CreateDeckTree(card.Deck), columns)).Should().Be(1);
 
-        using var reader = new CsvReader(new StringReader(content), CultureInfo.InvariantCulture);
+        using var reader = new CsvReader(new StreamReader(path), CultureInfo.InvariantCulture);
         reader.Read().Should().BeTrue();
         reader.ReadHeader();
         reader.HeaderRecord.Should().Equal(columns.Select(column => column.Name));
@@ -150,52 +156,86 @@ public class ExportServiceTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task SaveAsync_WritesCompleteContentAndLeavesNoTemporaryFile(bool destinationExists)
+    public async Task TryExportTxtAsync_WritesCompleteContentAndLeavesNoTemporaryFile(bool destinationExists)
     {
         string path = Path.Combine(directory.FullName, "export.txt");
         if (destinationExists)
             await File.WriteAllTextAsync(path, "previous export");
-        var service = new ExportService(Mock.Of<INoteSerializer>());
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), "Overwrite?", DialogButtons.YesNo))
+            .Returns(DialogResult.Yes);
+        var service = CreateTextExporter("żółw\ncomplete export", dialogs.Object);
 
-        await service.SaveAsync("żółw\ncomplete export", path);
+        (await service.TryExportTxtAsync(path, 7, [], " - ", '\n')).Should().Be(1);
 
-        (await File.ReadAllTextAsync(path)).Should().Be("żółw\ncomplete export");
+        (await File.ReadAllTextAsync(path)).Should().Be("żółw\ncomplete export - answer\n");
         directory.GetFiles().Should().ContainSingle(file => file.FullName == path);
     }
 
     [Fact]
-    public async Task SaveAsync_LockedDestinationPreservesOriginalAndCleansTemporaryFile_ThenCanBeRetried()
+    public async Task TryExportTxtAsync_LockedDestinationCanBeCanceledAndPreservesOriginal()
     {
         string path = Path.Combine(directory.FullName, "export.txt");
         await File.WriteAllTextAsync(path, "original content");
-        var service = new ExportService(Mock.Of<INoteSerializer>());
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), "Overwrite?", DialogButtons.YesNo))
+            .Returns(DialogResult.Yes);
+        dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
+            .Returns(DialogResult.Cancel);
+        var service = CreateTextExporter("replacement", dialogs.Object);
         using (File.Open(path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
         {
-            Func<Task> save = () => service.SaveAsync("replacement", path);
-
-            var failure = await save.Should().ThrowAsync<Exception>();
-            Assert.True(failure.Which is IOException or UnauthorizedAccessException);
+            (await service.TryExportTxtAsync(path, 7, [], " - ", '\n')).Should().BeNull();
 
             directory.GetFiles().Should().ContainSingle(file => file.FullName == path);
         }
         (await File.ReadAllTextAsync(path)).Should().Be("original content");
+        dialogs.Verify(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel), Times.Once);
 
-        await service.SaveAsync("replacement", path);
+        (await service.TryExportTxtAsync(path, 7, [], " - ", '\n')).Should().Be(1);
 
-        (await File.ReadAllTextAsync(path)).Should().Be("replacement");
+        (await File.ReadAllTextAsync(path)).Should().Be("replacement - answer\n");
         directory.GetFiles().Should().ContainSingle(file => file.FullName == path);
     }
 
     [Fact]
-    public async Task SaveAsync_MissingDirectoryPropagatesFailureWithoutCreatingOutput()
+    public async Task TryExportTxtAsync_MissingDirectoryReturnsNullWithoutCreatingOutput()
     {
         string path = Path.Combine(directory.FullName, "missing", "export.txt");
-        var service = new ExportService(Mock.Of<INoteSerializer>());
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
+            .Returns(DialogResult.Cancel);
+        var service = CreateTextExporter("content", dialogs.Object);
 
-        Func<Task> save = () => service.SaveAsync("content", path);
-
-        await save.Should().ThrowAsync<DirectoryNotFoundException>();
+        (await service.TryExportTxtAsync(path, 7, [], " - ", '\n')).Should().BeNull();
         directory.GetFileSystemInfos().Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task TryExportTxtAsync_NoCardsReturnsZeroWithoutCreatingOutput()
+    {
+        string path = Path.Combine(directory.FullName, "export.txt");
+        var serializer = new Mock<INoteSerializer>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(service => service.ShowNoCardsFoundToExport());
+        var service = Helpers.CreateExportService(serializer.Object, [], dialogs.Object);
+
+        (await service.TryExportTxtAsync(path, 7, [], " - ", '\n')).Should().Be(0);
+
+        dialogs.Verify(service => service.ShowNoCardsFoundToExport(), Times.Once);
+        serializer.VerifyNoOtherCalls();
+        directory.GetFileSystemInfos().Should().BeEmpty();
+    }
+
+    private static DeckNode[] CreateDeckTree(Deck child)
+        => [new DeckNode(new Deck { Id = 1, Name = "Root" }, [new DeckNode(child, [])])];
+
+    private static ExportService CreateTextExporter(string front, IDialogService dialogs)
+    {
+        CardEntity[] cards = [new() { Note = StandardNote.Create(front, "answer") }];
+        var serializer = new Mock<INoteSerializer>(MockBehavior.Strict);
+        serializer.Setup(service => service.Serialize(cards)).Returns(new[] { (cards[0], cards[0].Note) });
+        return Helpers.CreateExportService(serializer.Object, cards, dialogs);
     }
 
     public void Dispose() => directory.Delete(recursive: true);

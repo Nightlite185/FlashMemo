@@ -10,13 +10,15 @@ using Moq;
 
 namespace FlashMemo.Tests.ModelTests;
 
-public class CsvImportMapTests
+public class CsvImportMapTests : IDisposable
 {
+    private DirectoryInfo? exportDirectory;
+
     [Theory]
     [InlineData("en-US", false)]
     [InlineData("en-US", true)]
     [InlineData("pl-PL", true)]
-    public void ExportedColumns_AreReadIntoTypedProperties(string cultureName, bool hasHistory)
+    public async Task ExportedColumns_AreReadIntoTypedProperties(string cultureName, bool hasHistory)
     {
         var originalCulture = CultureInfo.CurrentCulture;
         try
@@ -51,10 +53,12 @@ public class CsvImportMapTests
                 new("Created date", dto => dto.CreatedDate), new("Last modified", dto => dto.LastModifiedDate),
                 new("Last reviewed", dto => dto.LastReviewedDate)
             ];
-            string content = new ExportService(serializer.Object).PrepareCsv(
-                cards, new Dictionary<long, string> { [2] = "Root/Child" }, columns);
+            exportDirectory = Directory.CreateTempSubdirectory("FlashMemo-CsvImportMapTests-");
+            string path = Path.Combine(exportDirectory.FullName, "cards.csv");
+            var exporter = Helpers.CreateExportService(serializer.Object, cards);
+            (await exporter.TryExportCsvAsync(path, 7, [], [], columns)).Should().Be(1);
 
-            var row = Read(content).Should().ContainSingle().Subject;
+            var row = Read(await File.ReadAllTextAsync(path)).Should().ContainSingle().Subject;
 
             row.FrontContent.Should().Be(((StandardNote)card.Note).FrontContent);
             row.BackContent.Should().Be("N/A");
@@ -143,6 +147,8 @@ public class CsvImportMapTests
 
         row.Tags.Should().BeEmpty();
     }
+
+    public void Dispose() => exportDirectory?.Delete(recursive: true);
 
     private static List<CsvImportDTO> Read(string content)
     {

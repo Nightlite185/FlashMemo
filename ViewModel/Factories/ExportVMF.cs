@@ -2,13 +2,11 @@ using FlashMemo.Helpers;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Wrappers;
-using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Factories;
 
-public class ExportVMF(ICardQueryService cardQService, IExportService exporter,
-                        ICountingService counter, IDialogService dialogs,
-                        ILogger<ExportVM> logger, SafetyNet net)
+public class ExportVMF(IExportService exporter, ICountingService counter,
+                        IDialogService dialogs, SafetyNet net)
 {
     public async Task<ExportVM?> TryCreateAsync(long userId, IEnumerable<DeckNode> deckTree, Action cancel)
     {
@@ -29,10 +27,8 @@ public class ExportVMF(ICardQueryService cardQService, IExportService exporter,
                 }
 
                 var vm = new ExportVM(
-                    userId, cardQService,
-                    exporter, dialogs, cancel,
-                    flatIds, selectedRoots,
-                    logger, net);
+                    userId, exporter, cancel,
+                    flatIds, selectedRoots);
 
                 vm.ErrorsChanged += (_, _) => vm.ConfirmCommand.NotifyCanExecuteChanged();
                 

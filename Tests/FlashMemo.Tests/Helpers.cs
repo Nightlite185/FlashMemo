@@ -2,6 +2,7 @@ using System.Reflection;
 using System.Windows.Threading;
 using AutoMapper;
 using FlashMemo.Model;
+using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;
 using Microsoft.Extensions.Logging;
@@ -14,6 +15,18 @@ public static class Helpers
 {
     public static SafetyNet GetSafetyNet(IDialogService? dialogs = null)
         => new(NullLogger<SafetyNet>.Instance, dialogs ?? Mock.Of<IDialogService>());
+
+    public static ExportService CreateExportService(INoteSerializer serializer, IList<CardEntity> cards,
+        IDialogService? dialogs = null)
+    {
+        var query = new Mock<ICardQueryService>(MockBehavior.Strict);
+        query.Setup(service => service.GetAllFromUser(It.IsAny<long>())).ReturnsAsync(cards);
+        query.Setup(service => service.GetCardsWhere(It.IsAny<Filters>(), CardsOrder.Created, SortingDirection.Ascending))
+            .ReturnsAsync(cards);
+
+        dialogs ??= Mock.Of<IDialogService>();
+        return new ExportService(serializer, query.Object, dialogs, GetSafetyNet(dialogs));
+    }
 
     // FlowDocument conversion needs an STA thread, but no Application or window.
     public static Task RunOnSta(Action action)

@@ -1,10 +1,8 @@
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Factories;
-using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace FlashMemo.Tests.VMTests;
@@ -16,19 +14,16 @@ public class ExportVMFTests
     {
         var counter = new Mock<ICountingService>(MockBehavior.Strict);
         counter.Setup(service => service.AllCardsInDecks(It.IsAny<IEnumerable<long>>())).ReturnsAsync(0);
-        var query = new Mock<ICardQueryService>(MockBehavior.Strict);
         var exporter = new Mock<IExportService>(MockBehavior.Strict);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         dialogs.Setup(service => service.ShowNoCardsFoundToExport());
-        var factory = new ExportVMF(query.Object, exporter.Object, counter.Object, dialogs.Object,
-            NullLogger<ExportVM>.Instance, Helpers.GetSafetyNet(dialogs.Object));
+        var factory = new ExportVMF(exporter.Object, counter.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
 
         var vm = await factory.TryCreateAsync(7, [CreateDeck(1)], () => { });
 
         vm.Should().BeNull();
         dialogs.Verify(service => service.ShowNoCardsFoundToExport(), Times.Once);
         dialogs.VerifyNoOtherCalls();
-        query.VerifyNoOtherCalls();
         exporter.VerifyNoOtherCalls();
     }
 
@@ -50,9 +45,7 @@ public class ExportVMFTests
         counter.Setup(service => service.AllCardsInDecks(It.IsAny<IEnumerable<long>>()))
             .Callback<IEnumerable<long>>(ids => countedIds = ids.ToArray())
             .ReturnsAsync(1);
-        var factory = new ExportVMF(
-            Mock.Of<ICardQueryService>(), Mock.Of<IExportService>(), counter.Object, Mock.Of<IDialogService>(),
-            NullLogger<ExportVM>.Instance, Helpers.GetSafetyNet());
+        var factory = new ExportVMF(Mock.Of<IExportService>(), counter.Object, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
 
         var vm = await factory.TryCreateAsync(7, selection, () => { });
 
@@ -77,8 +70,7 @@ public class ExportVMFTests
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
             .Returns(retry ? DialogResult.Retry : DialogResult.Cancel);
-        var factory = new ExportVMF(Mock.Of<ICardQueryService>(), Mock.Of<IExportService>(),
-            counter.Object, dialogs.Object, NullLogger<ExportVM>.Instance, Helpers.GetSafetyNet(dialogs.Object));
+        var factory = new ExportVMF(Mock.Of<IExportService>(), counter.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
 
         var vm = await factory.TryCreateAsync(7, [CreateDeck(1)], () => { });
 

@@ -7,11 +7,9 @@ using FlashMemo.Services;
 using FlashMemo.Tests.Fakes.Model;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Factories;
-using FlashMemo.ViewModel.Popups;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FlashMemo.Tests.ServiceTests;
 
@@ -52,10 +50,9 @@ public class ExportIntegrationTests : IDisposable
         var root = tree.Single(deck => deck.Id == 10);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         bool closed = false;
-        var vm = await new ExportVMF(
-            new CardQueryService(factory, counter, options), new ExportService(new XamlNoteSerializer()),
-            counter, dialogs.Object,
-            NullLogger<ExportVM>.Instance, Helpers.GetSafetyNet(dialogs.Object))
+        var net = Helpers.GetSafetyNet(dialogs.Object);
+        var exporter = new ExportService(new XamlNoteSerializer(), new CardQueryService(factory, counter, options), dialogs.Object, net);
+        var vm = await new ExportVMF(exporter, counter, dialogs.Object, net)
             .TryCreateAsync(7, [root], () => closed = true);
         vm.Should().NotBeNull();
         vm!.Format = format;

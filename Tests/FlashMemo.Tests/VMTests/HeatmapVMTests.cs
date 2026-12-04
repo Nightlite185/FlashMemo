@@ -88,7 +88,7 @@ public class HeatmapVMTests
         var deck = new DeckNode(new Deck { Id = 1, UserId = 7, Name = "Deck" }, []);
         tree.Setup(service => service.BuildCountedAsync(7)).ReturnsAsync(new[] { deck });
         var factory = new DecksVMF(null!, tree.Object, bus, heatmapFactory, null!, options.Object,
-            null!, NullLogger<DecksVM>.Instance, dialogs.Object, null!, net, null!);
+            null!, NullLogger<DecksVM>.Instance, dialogs.Object, null!, net, null!, null!);
 
         var vm = await factory.CreateAsync(7);
         var originalHeatmap = vm.Heatmap;
@@ -230,7 +230,7 @@ public class HeatmapVMTests
         var tree = new Mock<IDeckTreeBuilder>(MockBehavior.Strict);
         tree.Setup(service => service.BuildCountedAsync(7)).ThrowsAsync(new IOException());
         var factory = new DecksVMF(null!, tree.Object, bus.Object, heatmap, null!, options.Object,
-            null!, NullLogger<DecksVM>.Instance, dialogs.Object, null!, net, null!);
+            null!, NullLogger<DecksVM>.Instance, dialogs.Object, null!, net, null!, null!);
 
         Func<Task> create = () => factory.CreateAsync(7);
         await create.Should().ThrowAsync<IOException>();

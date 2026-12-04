@@ -62,7 +62,11 @@
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type popups:ExportVM}">
-            <view:ExportUC/>
+            <view:ImportExportUC/>
+        </DataTemplate>
+
+        <DataTemplate DataType="{x:Type popups:ImportVM}">
+            <view:ImportExportUC IsImport="True"/>
         </DataTemplate>
 
         <DataTemplate DataType="{x:Type vm:ReviewVM}">

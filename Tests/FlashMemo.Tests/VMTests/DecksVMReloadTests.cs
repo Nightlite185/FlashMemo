@@ -31,7 +31,7 @@ public class DecksVMReloadTests
                 .Returns(DialogResult.Cancel);
         }
         var vm = new DecksVM(null!, builder.Object, null!, null!, null!, 7, new VMEventBus(), null!,
-            NullLogger<DecksVM>.Instance, dialogs.Object, null!, Helpers.GetSafetyNet(dialogs.Object), null!);
+            NullLogger<DecksVM>.Instance, dialogs.Object, null!, Helpers.GetSafetyNet(dialogs.Object), null!, null!);
         vm.DeckTree.Add(oldDeck);
         vm.SelectedDecks.Add(selectedChild);
         int collectionChanges = 0;

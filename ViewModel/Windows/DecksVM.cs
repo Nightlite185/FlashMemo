@@ -17,7 +17,8 @@ namespace FlashMemo.ViewModel.Windows;
 public partial class DecksVM(IDeckRepo deckRepo, IDeckTreeBuilder decksBuilder, HeatmapVM heatmapVM,
                             ILastSessionService lastSession, IUserOptionsService userOptionsService,
                             long userId, IVMEventBus bus, ExportVMF exportVMF, ILogger<DecksVM> logger,
-                            IDialogService dialogs, CreateDeckVMF createDeckVMF, SafetyNet net, IMapper mapper)
+                            IDialogService dialogs, CreateDeckVMF createDeckVMF, SafetyNet net, IMapper mapper,
+                            ImportVMF importVMF)
                             : BaseVM(bus, logger, dialogs, net), IPopupHost
 {
     public sealed record DeckReparentRequest(DeckNode Deck, DeckNode? NewParent);
@@ -32,6 +33,12 @@ public partial class DecksVM(IDeckRepo deckRepo, IDeckTreeBuilder decksBuilder, 
         await ReloadDomainAsync();
     }
     private void PopupCancel() => CurrentPopup = null;
+
+    private async Task RefreshAfterImport()
+    {
+        eventBus.NotifyDomain();
+        await TryReloadDomain();
+    }
     
     //! Popup confirmation callback: let failures propagate to the popup's SafetyNet.
     //! Do not handle failures here; the popup closes only when this callback succeeds.
@@ -78,7 +85,7 @@ public partial class DecksVM(IDeckRepo deckRepo, IDeckTreeBuilder decksBuilder, 
     #region ICommands
 
     [RelayCommand]
-    private async Task ReloadDomain() => await net.TryUnsafe(
+    private async Task TryReloadDomain() => await net.TryUnsafe(
         action: ReloadDomainAsync,
         actionTried: "reload available decks",
         retry: true);
@@ -122,6 +129,13 @@ public partial class DecksVM(IDeckRepo deckRepo, IDeckTreeBuilder decksBuilder, 
                 () => NavigateTo(new DeckOptionsNavRequest(deck.Id)),
                 actionTried: "open the deck options",
                 retry: false);
+    }
+
+    [RelayCommand]
+    private void ShowImportMenu()
+    {
+        if (SelectedDecks.Count == 1 && SelectedDecks[0] is DeckNode deck)
+            CurrentPopup = importVMF.Create(deck, PopupCancel, RefreshAfterImport);
     }
 
     [RelayCommand]

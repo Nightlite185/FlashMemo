@@ -41,6 +41,10 @@ public class DecksUCTests(WpfTestHost host)
     {
         var shown = new List<ToastOptions>();
         var closed = new List<string>();
+        var importer = new Mock<IImportService>(MockBehavior.Strict);
+        var builder = new Mock<IDeckTreeBuilder>(MockBehavior.Strict);
+        var refreshedDeck = new DeckNode(new Deck { Id = 1, UserId = 1, Name = "First" }, []);
+        builder.Setup(service => service.BuildCountedAsync(1)).ReturnsAsync(new[] { refreshedDeck });
         var view = new DecksUC((sender, options) =>
         {
             var content = (ContentControl)((DecksUC)sender).FindName("PopupContent");
@@ -52,20 +56,25 @@ public class DecksUCTests(WpfTestHost host)
             closed.Add(id);
             return true;
         });
-        var (_, vm, _) = CreateView(view: view);
+        var (_, vm, _) = CreateView(view: view, importVMF: new ImportVMF(importer.Object), decksBuilder: builder.Object);
         view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
         try
         {
             PopupVMBase popup;
             if (import)
             {
-                var importer = new Mock<IImportService>(MockBehavior.Strict);
-                var deck = new Deck();
-                var importPopup = new ImportVM(() => vm.CurrentPopup = null, Helpers.GetSafetyNet(), importer.Object, deck)
-                {
-                    Format = FileFormat.csv,
-                    MyPath = "cards.csv"
-                };
+                var deck = vm.DeckTree[0];
+                vm.SelectedDecks.Add(deck);
+                var row = Descendants(Tree(view)).OfType<Grid>()
+                    .Single(grid => ReferenceEquals(grid.DataContext, deck) && grid.ContextMenu is not null);
+                var importMenu = row.ContextMenu.Items.OfType<MenuItem>().Single(item => Equals(item.Header, "Import"));
+                BindingOperations.GetBinding(importMenu, MenuItem.CommandProperty).Path.Path
+                    .Should().Be($"DataContext.{nameof(vm.ShowImportMenuCommand)}");
+                vm.ShowImportMenuCommand.Execute(null);
+                var importPopup = vm.CurrentPopup.Should().BeOfType<ImportVM>().Subject;
+                importPopup.TargetDeckName.Should().Be(deck.Name);
+                importPopup.Format = FileFormat.csv;
+                importPopup.MyPath = "cards.csv";
                 importer.Setup(service => service.TryImportCsvAsync(importPopup.MyPath, deck)).ReturnsAsync(count);
                 popup = importPopup;
             }
@@ -75,12 +84,15 @@ public class DecksUCTests(WpfTestHost host)
                 var exportPopup = new ExportVM(1, exporter.Object, () => vm.CurrentPopup = null, [], []);
                 exporter.Setup(service => service.TryExportTxtAsync(exportPopup.MyPath, 1, It.IsAny<ICollection<long>>(), " - ", '\n'))
                     .ReturnsAsync(count);
+                vm.CurrentPopup = exportPopup;
                 popup = exportPopup;
             }
-            vm.CurrentPopup = popup;
             view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
 
             popup.ConfirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+            builder.Verify(service => service.BuildCountedAsync(1), import && count > 0 ? Times.Once() : Times.Never());
+            if (import && count > 0)
+                vm.DeckTree.Should().Equal(refreshedDeck);
             shown.Should().BeEmpty();
             var pendingToast = (DispatcherOperation?)typeof(DecksUC)
                 .GetField("pendingToast", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view);
@@ -433,14 +445,15 @@ public class DecksUCTests(WpfTestHost host)
         heatmap.OnClosed();
     });
 
-    private static (DecksUC View, DecksVM VM, Mock<IDeckRepo> Repo) CreateView(HeatmapVM? heatmap = null, DecksUC? view = null)
+    private static (DecksUC View, DecksVM VM, Mock<IDeckRepo> Repo) CreateView(HeatmapVM? heatmap = null,
+        DecksUC? view = null, ImportVMF? importVMF = null, IDeckTreeBuilder? decksBuilder = null)
     {
         var repo = new Mock<IDeckRepo>(MockBehavior.Strict);
         repo.Setup(r => r.SaveEditedDeck(It.IsAny<Deck>())).Returns(Task.CompletedTask);
         heatmap ??= new HeatmapVM(null!, null!, new VMEventBus(), 1,
             NullLogger<HeatmapVM>.Instance, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
-        var vm = new DecksVM(repo.Object, null!, heatmap, null!, null!, 1, null!, null!,
-            NullLogger<DecksVM>.Instance, Mock.Of<IDialogService>(), null!, Helpers.GetSafetyNet(), Helpers.GetMapper());
+        var vm = new DecksVM(repo.Object, decksBuilder!, heatmap, null!, null!, 1, new VMEventBus(), null!,
+            NullLogger<DecksVM>.Instance, Mock.Of<IDialogService>(), null!, Helpers.GetSafetyNet(), Helpers.GetMapper(), importVMF!);
         vm.DeckTree.Add(new(new Deck { Id = 1, UserId = 1, Name = "First" }, []));
         vm.DeckTree.Add(new(new Deck { Id = 2, UserId = 1, Name = "Second" }, []));
         view ??= new DecksUC();

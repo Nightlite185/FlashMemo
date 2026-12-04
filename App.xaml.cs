@@ -196,6 +196,7 @@ public partial class App : Application
         
         #region VM FACTORIES
         sc.AddSingleton<ExportVMF>();
+        sc.AddSingleton<ImportVMF>();
         sc.AddSingleton<RescheduleVMF>();
         sc.AddSingleton<DeckOptionsMenuVMF>();
         sc.AddSingleton<DeckSelectVMF>();
@@ -222,6 +223,7 @@ public partial class App : Application
         sc.AddSingleton<INoteComparer, XamlNoteComparer>();
         sc.AddSingleton<INoteSerializer, XamlNoteSerializer>();
         sc.AddSingleton<IExportService, ExportService>();
+        sc.AddSingleton<IImportService, ImportService>();
         sc.AddSingleton<IDialogService, WpfDialogService>();
         sc.AddSingleton<SafetyNet>();
         sc.AddSingleton<ILoginService, LoginService>();

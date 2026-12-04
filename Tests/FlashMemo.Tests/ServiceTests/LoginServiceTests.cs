@@ -210,7 +210,7 @@ public class LoginServiceTests
             var heatmap = new HeatmapVMF(Activity.Object, Options.Object, bus.Object, NullLogger<HeatmapVM>.Instance,
                 Dialogs.Object, net);
             var decks = new DecksVMF(null!, Tree.Object, bus.Object, heatmap, Session.Object, Options.Object, null!,
-                NullLogger<DecksVM>.Instance, Dialogs.Object, null!, net, null!);
+                NullLogger<DecksVM>.Instance, Dialogs.Object, null!, net, null!, null!);
             var main = new MainVMF(new DisplayControlFactory(decks, null!, null!), null!, Session.Object,
                 bus.Object, NullLogger<MainVM>.Instance, Dialogs.Object, net);
             Boot.Setup(boot => boot.ActivateMainVM(It.IsAny<MainVM>())).Callback<MainVM>(vm =>

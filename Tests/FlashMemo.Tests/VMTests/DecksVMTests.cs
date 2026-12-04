@@ -35,7 +35,7 @@ public class DecksVMTests
         var net = Helpers.GetSafetyNet(dialogs.Object);
         var factory = new CreateDeckVMF(NullLogger<CreateDeckVM>.Instance, dialogs.Object, net);
         var vm = new DecksVM(repo.Object, null!, null!, null!, null!, 1, new VMEventBus(), null!,
-            NullLogger<DecksVM>.Instance, dialogs.Object, factory, net, Helpers.GetMapper());
+            NullLogger<DecksVM>.Instance, dialogs.Object, factory, net, Helpers.GetMapper(), null!);
         vm.DeckTree.Add(root);
         vm.SelectedDecks.Add(existingChild);
         vm.ShowCreateDeckCommand.Execute(parent);
@@ -111,7 +111,7 @@ public class DecksVMTests
         dialogs.Setup(service => service.ShowInfo(It.IsAny<string>(), "Choose decks first.", DialogButtons.OK))
             .Returns(DialogResult.OK);
         var vm = new DecksVM(null!, null!, null!, null!, null!, 1, null!, factory,
-            NullLogger<DecksVM>.Instance, dialogs.Object, null!, Helpers.GetSafetyNet(dialogs.Object), Helpers.GetMapper());
+            NullLogger<DecksVM>.Instance, dialogs.Object, null!, Helpers.GetSafetyNet(dialogs.Object), Helpers.GetMapper(), null!);
 
         await vm.ShowExportMenuCommand.ExecuteAsync(null);
 
@@ -140,7 +140,7 @@ public class DecksVMTests
         dialogs.Setup(service => service.ShowInfo(It.IsAny<string>(), "Choose decks first.", DialogButtons.OK))
             .Returns(DialogResult.OK);
         var vm = new DecksVM(null!, null!, null!, null!, null!, 1, null!, factory,
-            NullLogger<DecksVM>.Instance, dialogs.Object, null!, Helpers.GetSafetyNet(dialogs.Object), Helpers.GetMapper());
+            NullLogger<DecksVM>.Instance, dialogs.Object, null!, Helpers.GetSafetyNet(dialogs.Object), Helpers.GetMapper(), null!);
         vm.DeckTree.Add(parent);
         vm.DeckTree.Add(unselected);
         vm.SelectedDecks.Add(parent);
@@ -169,7 +169,7 @@ public class DecksVMTests
         builder.Setup(service => service.BuildCountedAsync(1))
             .ReturnsAsync(new[] { newDeck });
         var vm = new DecksVM(null!, builder.Object, null!, null!, null!, 1, null!, null!,
-            NullLogger<DecksVM>.Instance, Mock.Of<IDialogService>(), null!, Helpers.GetSafetyNet(), Helpers.GetMapper());
+            NullLogger<DecksVM>.Instance, Mock.Of<IDialogService>(), null!, Helpers.GetSafetyNet(), Helpers.GetMapper(), null!);
         vm.DeckTree.Add(oldDeck);
         vm.SelectedDecks.Add(oldDeck);
 
@@ -184,7 +184,7 @@ public class DecksVMTests
     {
         var repo = new Mock<IDeckRepo>(MockBehavior.Strict);
         var vm = new DecksVM(repo.Object, null!, null!, null!, null!, 1, null!, null!,
-            NullLogger<DecksVM>.Instance, Mock.Of<IDialogService>(), null!, Helpers.GetSafetyNet(), Helpers.GetMapper());
+            NullLogger<DecksVM>.Instance, Mock.Of<IDialogService>(), null!, Helpers.GetSafetyNet(), Helpers.GetMapper(), null!);
 
         await vm.RemoveDeckCommand.ExecuteAsync(null);
 
@@ -207,7 +207,7 @@ public class DecksVMTests
             .Returns(answer);
         var vm = new DecksVM(repo.Object, null!, null!, Mock.Of<ILastSessionService>(), preferences.Object,
             1, null!, null!, logger.Object, dialogs.Object, null!, Helpers.GetSafetyNet(dialogs.Object),
-            Helpers.GetMapper());
+            Helpers.GetMapper(), null!);
         var deck = CreateDeck(1);
         vm.DeckTree.Add(deck);
         vm.SelectedDecks.Add(deck);
@@ -261,7 +261,7 @@ public class DecksVMTests
             1,
             null!,
             null!,
-            NullLogger<DecksVM>.Instance, Mock.Of<IDialogService>(), null!, Helpers.GetSafetyNet(), Helpers.GetMapper());
+            NullLogger<DecksVM>.Instance, Mock.Of<IDialogService>(), null!, Helpers.GetSafetyNet(), Helpers.GetMapper(), null!);
 
         DeckNode parent = CreateDeck(1);
         DeckNode child = CreateDeck(2);
@@ -303,7 +303,7 @@ public class DecksVMTests
         dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK))
             .Returns(DialogResult.OK);
         var vm = new DecksVM(deckRepo.Object, null!, null!, lastSession.Object, userOptions.Object,
-            1, null!, null!, NullLogger<DecksVM>.Instance, dialogs.Object, null!, Helpers.GetSafetyNet(dialogs.Object), Helpers.GetMapper());
+            1, null!, null!, NullLogger<DecksVM>.Instance, dialogs.Object, null!, Helpers.GetSafetyNet(dialogs.Object), Helpers.GetMapper(), null!);
         DeckNode[] decks = [CreateDeck(1), CreateDeck(2), CreateDeck(3)];
         foreach (var deck in decks)
         {
@@ -334,7 +334,7 @@ public class DecksVMTests
         repo.Setup(service => service.RenameDeck(1, "New name")).Returns(completion.Task);
         var dialogs = new Mock<IDialogService>();
         var vm = new DecksVM(repo.Object, null!, null!, null!, null!, 1, null!, null!,
-            NullLogger<DecksVM>.Instance, dialogs.Object, null!, Helpers.GetSafetyNet(dialogs.Object), Helpers.GetMapper());
+            NullLogger<DecksVM>.Instance, dialogs.Object, null!, Helpers.GetSafetyNet(dialogs.Object), Helpers.GetMapper(), null!);
         var deck = CreateDeck(1);
         deck.BeginRenameCommand.Execute(null);
         deck.TempName = "New name";
@@ -406,7 +406,7 @@ public class DecksVMTests
         var dialogs = new Mock<IDialogService>();
         var vm = new DecksVM(repo.Object, null!, null!, null!, null!, 7, null!, null!,
             NullLogger<DecksVM>.Instance, dialogs.Object, null!, Helpers.GetSafetyNet(dialogs.Object),
-            Helpers.GetMapper());
+            Helpers.GetMapper(), null!);
         vm.DeckTree.Add(oldParent ?? deck);
         if (newParent is not null)
             vm.DeckTree.Add(newParent);

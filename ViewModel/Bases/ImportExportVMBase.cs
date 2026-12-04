@@ -96,7 +96,7 @@ public abstract partial class ImportExportVMBase(Action cancel, string path = ""
             ? new ValidationResult("Field and note separators must be different.")
             : ValidationResult.Success;
 
-    protected virtual ValidationResult? ValidatePath(string? value)
+    private ValidationResult? ValidatePath(string? value)
     {
         if (string.IsNullOrWhiteSpace(value))
             return ValidationResult.Success; // Empty paths are handled by [Required].
@@ -109,9 +109,16 @@ public abstract partial class ImportExportVMBase(Action cancel, string path = ""
             || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             return new ValidationResult("Choose a filename, not a folder, with valid characters.");
 
-        if (Format == FileFormat.txt
-            && !string.Equals(Path.GetExtension(value), ".txt", StringComparison.OrdinalIgnoreCase))
-            return new ValidationResult("The text filename must end in .txt.");
+        string? expectedExtension = Format switch
+        {
+            FileFormat.txt => ".txt",
+            FileFormat.csv => ".csv",
+            _ => null
+        };
+
+        if (expectedExtension is not null
+            && !string.Equals(Path.GetExtension(fileName), expectedExtension, StringComparison.OrdinalIgnoreCase))
+            return new ValidationResult($"The filename must end in {expectedExtension}.");
 
         return ValidationResult.Success;
     }

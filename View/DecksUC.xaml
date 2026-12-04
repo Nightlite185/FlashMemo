@@ -316,6 +316,12 @@
                                     </Separator>
 
                                     <MenuItem
+                                        Header="Import"
+                                        Style="{StaticResource SingleDeckMenuItemStyle}"
+                                        Command="{Binding DataContext.ShowImportMenuCommand,
+                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+
+                                    <MenuItem
                                         Header="Export"
                                         IsEnabled="True"
                                         Command="{Binding ShowExportMenuCommand}"/>

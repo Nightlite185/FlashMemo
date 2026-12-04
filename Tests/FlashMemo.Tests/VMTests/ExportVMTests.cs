@@ -28,17 +28,23 @@ public class ExportVMTests : IDisposable
     }
 
     [Theory]
-    [InlineData("", false)]
-    [InlineData("   ", false)]
-    [InlineData("export", false)]
-    [InlineData("export.csv", false)]
-    [InlineData("export.txt.csv", false)]
-    [InlineData("invalid?.txt", false)]
-    [InlineData("export.txt", true)]
-    [InlineData("export.TXT", true)]
-    public async Task ExportPath_ReportsErrorsAndControlsConfirmation(string fileName, bool valid)
+    [InlineData(FileFormat.txt, "", false)]
+    [InlineData(FileFormat.txt, "   ", false)]
+    [InlineData(FileFormat.txt, "export", false)]
+    [InlineData(FileFormat.txt, "export.csv", false)]
+    [InlineData(FileFormat.txt, "export.txt.csv", false)]
+    [InlineData(FileFormat.txt, "invalid?.txt", false)]
+    [InlineData(FileFormat.txt, "export.txt", true)]
+    [InlineData(FileFormat.txt, "export.TXT", true)]
+    [InlineData(FileFormat.csv, "export", false)]
+    [InlineData(FileFormat.csv, "export.txt", false)]
+    [InlineData(FileFormat.csv, "export.csv.txt", false)]
+    [InlineData(FileFormat.csv, "export.csv", true)]
+    [InlineData(FileFormat.csv, "export.CSV", true)]
+    public async Task ExportPath_ReportsErrorsAndControlsConfirmation(FileFormat format, string fileName, bool valid)
     {
         var vm = await CreateViewModel();
+        vm.Format = format;
         vm.MyPath = string.IsNullOrWhiteSpace(fileName)
             ? fileName
             : Path.Combine(Path.GetTempPath(), fileName);

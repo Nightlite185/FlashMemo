@@ -139,7 +139,7 @@ public sealed class CsvImportTagTests : IDisposable
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
-        (await service.TryImportCsvAsync(path, deck)).Should().BeTrue();
+        (await service.TryImportCsvAsync(path, deck)).Should().Be(2);
 
         dialogs.VerifyNoOtherCalls();
         await using var verificationDb = factory.CreateDbContext();
@@ -174,7 +174,7 @@ public sealed class CsvImportTagTests : IDisposable
         var dialogs = new Mock<IDialogService>();
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
-        (await service.TryImportCsvAsync(path, deck)).Should().BeFalse();
+        (await service.TryImportCsvAsync(path, deck)).Should().BeNull();
 
         dialogs.Verify(value => value.ShowError(It.IsAny<string>(), It.IsAny<string>(), DialogButtons.OK), Times.Once);
         await using var verificationDb = factory.CreateDbContext();

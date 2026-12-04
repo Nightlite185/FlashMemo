@@ -183,7 +183,7 @@ public interface IExportService
 
 public interface IImportService
 {
-    Task<bool> ImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck);
-    Task<bool> ImportCsvAsync(string path, long deckId);
-    Task<bool> ImportFlameAsync(string path, long deckId);
+    Task<int?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck);
+    Task<int?> TryImportCsvAsync(string path, IDeckMeta deck);
+    Task<int?> TryImportFlameAsync(string path, IDeckMeta deck);
 }

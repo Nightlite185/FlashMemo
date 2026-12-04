@@ -10,13 +10,16 @@ using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.View;
+using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Factories;
 using FlashMemo.ViewModel.Other;
+using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Syncfusion.UI.Xaml.SfToastNotification;
 using Syncfusion.UI.Xaml.TreeView;
 using Syncfusion.UI.Xaml.TreeView.Engine;
 using SfTreeViewItem = Syncfusion.UI.Xaml.TreeView.TreeViewItem;
@@ -26,6 +29,95 @@ namespace FlashMemo.Tests.ViewTests;
 [Collection("WPF")]
 public class DecksUCTests(WpfTestHost host)
 {
+    [Theory]
+    [InlineData(false, 2, "Successfully exported 2 cards.")]
+    [InlineData(true, 1, "Successfully imported 1 card.")]
+    [InlineData(false, 0, null)]
+    [InlineData(true, 0, null)]
+    [InlineData(false, null, null)]
+    [InlineData(true, null, null)]
+    public Task TransferCompletion_ShowsToastOnlyAfterSuccessfulDismissal(bool import, int? count, string? message)
+        => host.Run(() =>
+    {
+        var shown = new List<ToastOptions>();
+        var closed = new List<string>();
+        var view = new DecksUC((sender, options) =>
+        {
+            var content = (ContentControl)((DecksUC)sender).FindName("PopupContent");
+            content.Content.Should().BeNull();
+            ((Grid)content.Parent).Visibility.Should().Be(Visibility.Collapsed);
+            shown.Add(options);
+        }, id =>
+        {
+            closed.Add(id);
+            return true;
+        });
+        var (_, vm, _) = CreateView(view: view);
+        view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        try
+        {
+            PopupVMBase popup;
+            if (import)
+            {
+                var importer = new Mock<IImportService>(MockBehavior.Strict);
+                var deck = new Deck();
+                var importPopup = new ImportVM(() => vm.CurrentPopup = null, Helpers.GetSafetyNet(), importer.Object, deck)
+                {
+                    Format = FileFormat.csv,
+                    MyPath = "cards.csv"
+                };
+                importer.Setup(service => service.TryImportCsvAsync(importPopup.MyPath, deck)).ReturnsAsync(count);
+                popup = importPopup;
+            }
+            else
+            {
+                var exporter = new Mock<IExportService>(MockBehavior.Strict);
+                var exportPopup = new ExportVM(1, exporter.Object, () => vm.CurrentPopup = null, [], []);
+                exporter.Setup(service => service.TryExportTxtAsync(exportPopup.MyPath, 1, It.IsAny<ICollection<long>>(), " - ", '\n'))
+                    .ReturnsAsync(count);
+                popup = exportPopup;
+            }
+            vm.CurrentPopup = popup;
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+
+            popup.ConfirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+            shown.Should().BeEmpty();
+            var pendingToast = (DispatcherOperation?)typeof(DecksUC)
+                .GetField("pendingToast", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view);
+
+            if (message is null)
+            {
+                vm.CurrentPopup.Should().BeSameAs(popup);
+                pendingToast.Should().BeNull();
+                return;
+            }
+
+            vm.CurrentPopup.Should().BeNull();
+            // Run the queued callback before rendering in the headless test host.
+            pendingToast.Should().NotBeNull();
+            pendingToast!.Priority.Should().Be(DispatcherPriority.Loaded);
+            pendingToast.Priority = DispatcherPriority.DataBind;
+            pendingToast.Wait(TimeSpan.FromSeconds(1)).Should().Be(DispatcherOperationStatus.Completed);
+            pendingToast.Task.GetAwaiter().GetResult();
+
+            var toast = shown.Should().ContainSingle().Subject;
+            toast.Message.Should().Be(message);
+            toast.Mode.Should().Be(ToastMode.Window);
+            toast.Placement.Should().Be(ToastPlacement.BottomRight);
+            toast.Duration.Should().Be(TimeSpan.FromSeconds(3));
+            toast.CloseAnimationType.Should().Be(ToastAnimation.FadeOut);
+            toast.ShowCloseButton.Should().BeFalse();
+            toast.ShowActionButtons.Should().BeFalse();
+
+            view.DataContext = null;
+            closed.Should().ContainSingle().Which.Should().Be(toast.Id);
+        }
+        finally
+        {
+            view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+        }
+    });
+
     [Fact]
     public Task Tree_AllowsDraggingAndReceivingDrops() => host.Run(() =>
     {
@@ -341,7 +433,7 @@ public class DecksUCTests(WpfTestHost host)
         heatmap.OnClosed();
     });
 
-    private static (DecksUC View, DecksVM VM, Mock<IDeckRepo> Repo) CreateView(HeatmapVM? heatmap = null)
+    private static (DecksUC View, DecksVM VM, Mock<IDeckRepo> Repo) CreateView(HeatmapVM? heatmap = null, DecksUC? view = null)
     {
         var repo = new Mock<IDeckRepo>(MockBehavior.Strict);
         repo.Setup(r => r.SaveEditedDeck(It.IsAny<Deck>())).Returns(Task.CompletedTask);
@@ -351,7 +443,8 @@ public class DecksUCTests(WpfTestHost host)
             NullLogger<DecksVM>.Instance, Mock.Of<IDialogService>(), null!, Helpers.GetSafetyNet(), Helpers.GetMapper());
         vm.DeckTree.Add(new(new Deck { Id = 1, UserId = 1, Name = "First" }, []));
         vm.DeckTree.Add(new(new Deck { Id = 2, UserId = 1, Name = "Second" }, []));
-        var view = new DecksUC { DataContext = vm };
+        view ??= new DecksUC();
+        view.DataContext = vm;
         Layout(view);
         return (view, vm, repo);
     }

@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="FlashMemo.View.DecksUC"
+<UserControl x:Class="FlashMemo.View.DecksUC"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
@@ -645,7 +645,8 @@
 
             <!-- Popup content -->
             <ContentControl
-            Content="{Binding CurrentPopup}"
+            x:Name="PopupContent"
+            Content="{Binding CurrentPopup, NotifyOnTargetUpdated=True}"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"/>
         </Grid>

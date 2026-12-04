@@ -11,20 +11,25 @@ using Microsoft.EntityFrameworkCore;
 namespace FlashMemo.Services;
 
 /// <summary>Provides methods for importing cards. Those methods handle their own exceptions and shouldn't be wrapped in another layer of net from the VM.</summary>
-public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogService dialogs, SafetyNet net, INoteSerializer serializer) : DbDependentClass(dbFactory)
+public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogService dialogs, SafetyNet net, INoteSerializer serializer) : DbDependentClass(dbFactory), IImportService
 {
     #region public methods
-    public async Task<bool> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck)
+    public async Task<int?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck)
     {
         if (!AssertValidPath(path))
-            return false;
+            return null;
 
         var read = await net.TryUnsafe(
             action: () => File.ReadAllTextAsync(path),
             actionTried: "read the file at given path",
             retry: true);
 
-        if (!read.Success) return false;
+        if (!read.Success) return null;
+        if (read.Value.Length == 0)
+        {
+            NoCardsFoundDialog();
+            return 0;
+        }
 
         var notes = read.Value
             .Split(noteSep.ToChar())
@@ -38,7 +43,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             if (note.Length != 2)
             {
                 InvalidContentDialog();
-                return false;
+                return null;
             }
             
             cards.Add(CardEntity.CreateNew(
@@ -48,17 +53,19 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         }
 
         await using var db = GetDb;
-        return await TryAddCards(db, cards);
+        var saveSuccess = await TryAddCards(db, cards);
+
+        return saveSuccess ? cards.Count : null; 
     }
 
     /// <summary>
     /// Offers retry or cancel if opening, reading, or parsing the CSV fails.
-    /// Canceling at this stage returns 'false' before any database writes.
+    /// Canceling at this stage returns <see langword="null"/> before any database writes.
     /// </summary>
-    public async Task<bool> TryImportCsvAsync(string path, IDeckMeta deck)
+    public async Task<int?> TryImportCsvAsync(string path, IDeckMeta deck)
     {
         if (!AssertValidPath(path))
-            return false;
+            return null;
 
         var read = await net.TryUnsafe(
             action: async () =>
@@ -76,7 +83,12 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             retry: true
         );
         
-        if (!read.Success) return false;
+        if (!read.Success) return null;
+        if (read.Value.Length == 0)
+        {
+            NoCardsFoundDialog();
+            return 0;
+        }
 
         await using var db = GetDb;
 
@@ -85,32 +97,32 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             actionTried: "convert csv rows into cards and tags.",
             retry: true);
 
-        if (!process.Success) return false;
+        if (!process.Success) return null;
 
-        if (!await TryAddTags(db, process.Value.NewTagsFound))
-            return false;
+        var tags = process.Value.NewTagsFound;
+        var cards = process.Value.NewCards;
 
-        if (!await TryAddCards(db, process.Value.NewCards))
-            return false;
+        if (!await TryAddTags(db, tags)
+        || !await TryAddCards(db, cards))
+            return null;
 
-        return true;
+        return cards.Count;
     }
 
-    public async Task<bool> TryImportFlameAsync(string path, long deckId)
+    public async Task<int?> TryImportFlameAsync(string path, IDeckMeta deck)
     {
         if (!AssertValidPath(path))
-            return false;
+            return null;
 
         throw new NotImplementedException();
     }
     #endregion
     
     #region private helpers
-    private void InvalidContentDialog()
-    {
-        dialogs.ShowError(
-            "content at given path has invalid format. Make sure it matches the separators given.");
-    }
+    private void InvalidContentDialog() => dialogs.ShowError(
+        "content at given path has invalid format. Make sure it matches the separators given.");
+    private void NoCardsFoundDialog() => dialogs.ShowInfo(
+        "File at given path doesn't have any cards to import.");
 
     private bool AssertValidPath(string path)
     {
@@ -128,7 +140,10 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         async Task save()
         {
             await db.Cards.AddRangeAsync(cards);
+            
             // Commit tags, notes, cards and their relationships in one transaction.
+            // Notice that tags saving doesnt include db.SaveChangesAsync();
+            // Only this since its called as 2nd.
             await db.SaveChangesAsync();
         }
 

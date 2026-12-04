@@ -9,10 +9,17 @@ public abstract partial class PopupVMBase
     private readonly Action cancel = cancel;
 
     [RelayCommand]
-    protected void Close() => cancel();
+    protected void Close(string? output = null)
+    {
+        if (output is not null)
+            ToastRequested?.Invoke(output);
+
+        cancel();
+    }
 
     [RelayCommand(CanExecute = nameof(CanConfirm))]
     protected abstract Task Confirm();
 
     protected virtual bool CanConfirm => !this.HasErrors;
+    public event Action<string>? ToastRequested;
 }

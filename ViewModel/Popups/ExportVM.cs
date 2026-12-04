@@ -96,7 +96,10 @@ public partial class ExportVM(long userId, IExportService exporter, Action cance
         if (count is null or <= 0)
             return;
 
-        Close();
+        string noun = (count == 1)
+            ? "card" : "cards";
+
+        Close($"Successfully exported {count} {noun}.");
     }
     #endregion
 

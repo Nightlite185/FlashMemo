@@ -218,6 +218,25 @@ public sealed class ImportServiceTests : IDisposable
         await AssertCsvImportCanceled(path);
     }
 
+    [Theory]
+    [InlineData(NoteSeparator.Enter, "\n")]
+    [InlineData(NoteSeparator.Enter, "\r\n")]
+    [InlineData(NoteSeparator.SemiColon, ";")]
+    public async Task Txt_WithTrailingNoteSeparator_ImportsAllCards(NoteSeparator noteSeparator, string delimiter)
+    {
+        var deck = await CreateImportDeck();
+        string path = Path.Combine(importDirectory.FullName, "cards.txt");
+        await File.WriteAllTextAsync(path, $"first - back one{delimiter}second - back two{delimiter}");
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        (await service.TryImportTxtAsync(path, " - ", noteSeparator, deck)).Should().Be(2);
+
+        await using var db = factory.CreateDbContext();
+        (await db.Cards.CountAsync(card => card.DeckId == deck.Id)).Should().Be(2);
+        dialogs.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task Csv_WhenFileIsLocked_CanCancelWithoutSavingAnyRows()
     {

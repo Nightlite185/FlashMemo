@@ -25,37 +25,44 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             retry: true);
 
         if (!read.Success) return null;
-        if (read.Value.Length == 0)
+        char delimiter = noteSep.ToChar();
+        string text = noteSep == NoteSeparator.Enter
+            ? read.Value.ReplaceLineEndings("\n")
+            : read.Value;
+
+        // TXT export writes a separator after the last note as well.
+        if (text.EndsWith(delimiter))
+            text = text[..^1];
+
+        if (text.Length == 0)
         {
             NoCardsFoundDialog();
             return 0;
         }
 
-        var notes = read.Value
-            .Split(noteSep.ToChar())
+        var notes = text
+            .Split(delimiter)
             .Select(c => c.Split(fieldSep))
             .ToArray();
 
-        var cards = new List<CardEntity>(capacity: notes.Length);
-
-        foreach(var note in notes)
+        if (notes.Any(note => note.Length != 2))
         {
-            if (note.Length != 2)
-            {
-                InvalidContentDialog();
-                return null;
-            }
-            
-            cards.Add(CardEntity.CreateNew(
-                note: serializer.Deserialize(note[0], note[1]),
-                deck, tags: []
-            ));
+            InvalidContentDialog();
+            return null;
         }
 
-        await using var db = GetDb;
-        var saveSuccess = await TryAddCards(db, cards);
+        var prepared = net.TryUnsafeSync(
+            action: () => notes.Select(note => CardEntity.CreateNew(
+                serializer.Deserialize(note[0], note[1]), deck, tags: [])).ToArray(),
+            actionTried: "convert the text file into cards",
+            retry: false);
 
-        return saveSuccess ? cards.Count : null; 
+        if (!prepared.Success) return null;
+
+        await using var db = GetDb;
+        var saveSuccess = await TryAddCards(db, prepared.Value);
+
+        return saveSuccess ? prepared.Value.Length : null;
     }
 
     /// <summary>

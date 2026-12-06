@@ -240,10 +240,12 @@ public sealed class CsvImportTagTests : IDisposable
     {
         await using var db = factory.CreateDbContext();
         var service = new ImportService(factory, Mock.Of<IDialogService>(), Helpers.GetSafetyNet(), new XamlNoteSerializer());
-        return await service.ProcessDTOs(db, tagRows.Select(tags => new CsvImportDTO
+        var result = await service.TryProcessDTOs(db, tagRows.Select(tags => new CsvImportDTO
         {
             FrontContent = "front", BackContent = "back", Tags = tags
         }).ToArray(), deck);
+
+        return result ?? throw new InvalidOperationException("CSV test rows failed to process.");
     }
 
     public void Dispose()

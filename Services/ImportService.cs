@@ -102,21 +102,14 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
         await using var db = GetDb;
 
-        var process = await net.TryUnsafe(
-            action: () => ProcessDTOs(db, rows, deck),
-            actionTried: "convert csv rows into cards and tags.",
-            retry: true);
-
-        if (!process.Success) return null;
-
-        var tags = process.Value.NewTagsFound;
-        var cards = process.Value.NewCards;
-
-        if (!await TryAddTags(db, tags)
-        || !await TryAddCards(db, cards, retrySave: true))
+        if (await TryProcessDTOs(db, rows, deck) is not { } processed)
             return null;
 
-        return cards.Count;
+        if (!await TryAddTags(db, processed.NewTagsFound)
+        || !await TryAddCards(db, processed.NewCards, retrySave: true))
+            return null;
+
+        return processed.NewCards.Count;
     }
 
     public async Task<int?> TryImportFlameAsync(string path, IDeckMeta deck)
@@ -200,21 +193,42 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             actionTried: "prepare new tags found on the imported cards.",
             retry: false);
     }
-    internal async Task<ProcessedCsvResult> ProcessDTOs(AppDbContext db, IReadOnlyCollection<CsvImportDTO> csvDtos, IDeckMeta targetDeck)
+    internal async Task<ProcessedCsvResult?> TryProcessDTOs(AppDbContext db, IReadOnlyCollection<CsvImportDTO> csvDtos, IDeckMeta targetDeck)
     {
-        #region variables & setup
+        var lookup = await net.TryUnsafe(
+            action: async () =>
+            {
+                var tagsByName = await db.Tags
+                    .Where(tag => tag.UserId == targetDeck.UserId)
+                    .ToDictionaryAsync(tag => GetTagKey(tag.Name), StringComparer.Ordinal);
+
+                var opt = await db.DeckOptions.SingleAsync(
+                    o => o.Id == targetDeck.OptionsId);
+
+                return (tagsByName, opt.Scheduling);
+            },
+            actionTried: "load tags and deck settings for CSV import.",
+            retry: true);
+
+        if (!lookup.Success) return null;
+
+        var (existingTags, scheduling) = lookup.Value;
+
+        var conversion = net.TryUnsafeSync(
+            action: () => ConvertCsvRows(csvDtos, targetDeck, existingTags, scheduling),
+            actionTried: "convert CSV rows into cards and tags.",
+            retry: false);
+
+        return conversion.Success ? conversion.Value : null;
+    }
+
+    private ProcessedCsvResult ConvertCsvRows(IReadOnlyCollection<CsvImportDTO> csvDtos, IDeckMeta targetDeck,
+        Dictionary<string, Tag> tagsByName, DeckOptionsEntity.SchedulingOpt scheduling)
+    {
         var userId = targetDeck.UserId;
         var newTagsFound = new HashSet<Tag>();
         var cards = new List<CardEntity>(csvDtos.Count);
 
-        var tagsByName = await db.Tags
-            .Where(t => t.UserId == userId)
-            .ToDictionaryAsync(t => GetTagKey(t.Name), StringComparer.Ordinal);
-
-        var opt = await db.DeckOptions
-            .SingleAsync(o => o.Id == targetDeck.OptionsId);
-        #endregion
-        
         foreach (var dto in csvDtos)
         {
             var cardTags = ProcessTags(
@@ -227,13 +241,11 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             var card = CardEntity.CreateNew(
                 note, targetDeck, cardTags);
 
-            DtoToCard(dto, card, opt.Scheduling);
+            DtoToCard(dto, card, scheduling);
 
             cards.Add(card);
         }
 
-        // returning tags that didnt exist so the caller can write them.
-        // this method shouldnt write to db, for clarity and responsibility separation.
         return new(cards, newTagsFound);
     }
     private static IReadOnlySet<Tag> ProcessTags(string[] dtoTags, Dictionary<string, Tag> tagsByName,

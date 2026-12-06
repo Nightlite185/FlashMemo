@@ -245,6 +245,28 @@ public sealed class ImportServiceTests : IDisposable
         await AssertCsvImportCanceled(path);
     }
 
+    [Fact]
+    public async Task Csv_WhenSecondNoteCannotBeConverted_ShowsOkAndDoesNotSave()
+    {
+        var deck = await CreateImportDeck();
+        string path = Path.Combine(importDirectory.FullName, "cards.csv");
+        await File.WriteAllTextAsync(path, "Front content,Back content,Tags\r\n"
+            + "first,back,first-tag\r\nsecond,invalid\u0001,second-tag\r\n");
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        const string message = "Something went wrong while trying to convert CSV rows into cards and tags.";
+        dialogs.Setup(dialog => dialog.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        (await service.TryImportCsvAsync(path, deck)).Should().BeNull();
+
+        dialogs.Verify(dialog => dialog.ShowError(message, "Error", DialogButtons.OK), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+        await using var db = factory.CreateDbContext();
+        (await db.Cards.AnyAsync()).Should().BeFalse();
+        (await db.Set<Note>().AnyAsync()).Should().BeFalse();
+        (await db.Tags.AnyAsync()).Should().BeFalse();
+    }
+
     [Theory]
     [InlineData("99", "", "State")]
     [InlineData("unknown", "", "State")]

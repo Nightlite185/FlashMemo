@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using CsvHelper;
+using CsvHelper.TypeConversion;
 using FlashMemo.Helpers;
 using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
@@ -60,14 +61,14 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         if (!prepared.Success) return null;
 
         await using var db = GetDb;
-        var saveSuccess = await TryAddCards(db, prepared.Value);
+        var saveSuccess = await TryAddCards(db, prepared.Value, retrySave: true);
 
         return saveSuccess ? prepared.Value.Length : null;
     }
 
     /// <summary>
-    /// Offers retry or cancel if opening, reading, or parsing the CSV fails.
-    /// Canceling at this stage returns <see langword="null"/> before any database writes.
+    /// Offers retry or cancel for CSV read failures and reports invalid states or learning stages with an OK dialog.
+    /// Canceling or rejecting the file returns <see langword="null"/> before any database writes.
     /// </summary>
     public async Task<int?> TryImportCsvAsync(string path, IDeckMeta deck)
     {
@@ -75,23 +76,20 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             return null;
 
         var read = await net.TryUnsafe(
-            action: async () =>
-            {
-                using var reader = new StreamReader(path);
-                using var csv = new CsvReader(reader, CultureInfo.InvariantCulture);
-
-                csv.Context.RegisterClassMap<CsvImportMap>();
-
-                return await csv.GetRecordsAsync<CsvImportDTO>()
-                    .ToArrayAsync();
-            },
-
+            action: () => ReadCsvRows(path),
             actionTried: "process the csv file; it may have been corrupted, or has invalid formatting.",
-            retry: true
-        );
-        
+            retry: true);
+
         if (!read.Success) return null;
-        if (read.Value.Length == 0)
+
+        var (rows, invalidColumn) = read.Value;
+        if (invalidColumn is not null)
+        {
+            dialogs.ShowError($"The CSV has an invalid value in the '{invalidColumn}' column.");
+            return null;
+        }
+
+        if (rows.Count == 0)
         {
             NoCardsFoundDialog();
             return 0;
@@ -100,7 +98,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         await using var db = GetDb;
 
         var process = await net.TryUnsafe(
-            action: () => ProcessDTOs(db, read.Value, deck),
+            action: () => ProcessDTOs(db, rows, deck),
             actionTried: "convert csv rows into cards and tags.",
             retry: true);
 
@@ -110,7 +108,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         var cards = process.Value.NewCards;
 
         if (!await TryAddTags(db, tags)
-        || !await TryAddCards(db, cards))
+        || !await TryAddCards(db, cards, retrySave: true))
             return null;
 
         return cards.Count;
@@ -142,22 +140,49 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         return true;
     }
 
-    private async Task<bool> TryAddCards(AppDbContext db, IEnumerable<CardEntity> cards)
+    private static async Task<(IReadOnlyCollection<CsvImportDTO> rows, string? invalidColumn)> ReadCsvRows(string path)
     {
-        async Task save()
+        using var reader = new StreamReader(path);
+        using var csv = new CsvReader(reader, CultureInfo.InvariantCulture);
+        csv.Context.RegisterClassMap<CsvImportMap>();
+
+        var rows = new List<CsvImportDTO>();
+        try
         {
-            await db.Cards.AddRangeAsync(cards);
-            
-            // Commit tags, notes, cards and their relationships in one transaction.
-            // Notice that tags saving doesnt include db.SaveChangesAsync();
-            // Only this since its called as 2nd.
-            await db.SaveChangesAsync();
+            await foreach (var row in csv.GetRecordsAsync<CsvImportDTO>())
+            {
+                if (row.State is CardState state && !Enum.IsDefined(state))
+                    return ([], "State");
+
+                if (row.LearningStage is LearningStage stage && !Enum.IsDefined(stage))
+                    return ([], "Learning stage");
+
+                rows.Add(row);
+            }
+        }
+        catch (TypeConverterException e) when (e.MemberMapData.Member?.Name is
+            nameof(CsvImportDTO.State) or nameof(CsvImportDTO.LearningStage))
+        {
+            return ([], e.MemberMapData.Names[0]);
         }
 
-        return await net.TryUnsafe(
-            action: save,
-            actionTried: "save the imported cards to database.",
+        return (rows, null);
+    }
+
+    private async Task<bool> TryAddCards(AppDbContext db, IEnumerable<CardEntity> cards, bool retrySave)
+    {
+        var staged = await net.TryUnsafe(
+            action: () => db.Cards.AddRangeAsync(cards),
+            actionTried: "prepare the imported cards for saving.",
             retry: false);
+        if (!staged) return false;
+
+        // Commit tags, notes, cards and their relationships in one transaction.
+        var save = await net.TryUnsafe(
+            action: () => db.SaveChangesAsync(),
+            actionTried: "save the imported cards to database.",
+            retry: retrySave);
+        return save.Success;
     }
     private async Task<bool> TryAddTags(AppDbContext db, IEnumerable<Tag> tags)
     {
@@ -167,12 +192,12 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             actionTried: "prepare new tags found on the imported cards.",
             retry: false);
     }
-    internal async Task<ProcessedCsvResult> ProcessDTOs(AppDbContext db, CsvImportDTO[] csvDtos, IDeckMeta targetDeck)
+    internal async Task<ProcessedCsvResult> ProcessDTOs(AppDbContext db, IReadOnlyCollection<CsvImportDTO> csvDtos, IDeckMeta targetDeck)
     {
         #region variables & setup
         var userId = targetDeck.UserId;
         var newTagsFound = new HashSet<Tag>();
-        var cards = new List<CardEntity>(csvDtos.Length);
+        var cards = new List<CardEntity>(csvDtos.Count);
 
         var tagsByName = await db.Tags
             .Where(t => t.UserId == userId)
@@ -270,9 +295,6 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
             case CardState.Learning:
                 var stage = dto.LearningStage ?? LearningStage.I;
-                if (!Enum.IsDefined(stage))
-                    throw new ArgumentException("Invalid learning stage.", nameof(dto));
-
                 card.State = CardState.Learning;
                 card.LearningStage = stage;
                 card.Due = dto.Due ?? now;

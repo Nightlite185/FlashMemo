@@ -38,7 +38,7 @@ public class DecksVMReloadTests
         vm.DeckTree.CollectionChanged += (_, _) => collectionChanges++;
         vm.SelectedDecks.CollectionChanged += (_, _) => collectionChanges++;
 
-        var reloading = vm.ReloadDomainCommand.ExecuteAsync(null);
+        var reloading = vm.TryReloadDomainCommand.ExecuteAsync(null);
         collectionChanges.Should().Be(0);
         vm.DeckTree.Should().Equal(oldDeck);
         vm.SelectedDecks.Should().Equal(selectedChild);

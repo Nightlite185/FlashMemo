@@ -173,7 +173,7 @@ public class DecksVMTests
         vm.DeckTree.Add(oldDeck);
         vm.SelectedDecks.Add(oldDeck);
 
-        await vm.ReloadDomainCommand.ExecuteAsync(null);
+        await vm.TryReloadDomainCommand.ExecuteAsync(null);
 
         vm.SelectedDecks.Should().BeEmpty();
         vm.DeckTree.Should().Equal(newDeck);

@@ -219,6 +219,30 @@ public sealed class ImportServiceTests : IDisposable
     }
 
     [Theory]
+    [InlineData("99", "", "State")]
+    [InlineData("unknown", "", "State")]
+    [InlineData("Learning", "99", "Learning stage")]
+    [InlineData("Learning", "unknown", "Learning stage")]
+    [InlineData("Review", "99", "Learning stage")]
+    public async Task Csv_WithInvalidStateOrStage_ShowsOkAndRejectsTheFile(string state, string stage, string column)
+    {
+        string path = Path.Combine(importDirectory.FullName, "cards.csv");
+        await File.WriteAllTextAsync(path, "Front content,Back content,State,Learning stage\r\n"
+            + $"first,back,Learning,I\r\nsecond,back,{state},{stage}\r\n");
+        var dbFactory = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        string message = $"The CSV has an invalid value in the '{column}' column.";
+        dialogs.Setup(dialog => dialog.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        (await service.TryImportCsvAsync(path, new Deck())).Should().BeNull();
+
+        dialogs.Verify(dialog => dialog.ShowError(message, "Error", DialogButtons.OK), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+        dbFactory.VerifyNoOtherCalls();
+    }
+
+    [Theory]
     [InlineData(NoteSeparator.Enter, "\n")]
     [InlineData(NoteSeparator.Enter, "\r\n")]
     [InlineData(NoteSeparator.SemiColon, ";")]
@@ -235,6 +259,40 @@ public sealed class ImportServiceTests : IDisposable
         await using var db = factory.CreateDbContext();
         (await db.Cards.CountAsync(card => card.DeckId == deck.Id)).Should().Be(2);
         dialogs.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Txt_WhenSaveFails_RetriesSavingThePreparedCardsOnce()
+    {
+        var deck = await CreateImportDeck();
+        string path = Path.Combine(importDirectory.FullName, "cards.txt");
+        await File.WriteAllTextAsync(path, "first - back one;second - back two");
+        await using var db = factory.CreateDbContext();
+        await db.Database.ExecuteSqlRawAsync("""
+            CREATE TRIGGER RejectImportedCards BEFORE INSERT ON Cards
+            BEGIN
+                SELECT RAISE(ABORT, 'Card save rejected by regression test');
+            END;
+            """);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.SetupSequence(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
+            .Returns(() =>
+            {
+                db.Cards.Any().Should().BeFalse();
+                db.Set<Note>().Any().Should().BeFalse();
+                db.Database.ExecuteSqlRaw("DROP TRIGGER RejectImportedCards");
+                File.WriteAllText(path, "invalid replacement");
+                return DialogResult.Retry;
+            })
+            .Returns(DialogResult.Cancel);
+        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        (await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, deck)).Should().Be(2);
+
+        dialogs.Verify(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+        (await db.Cards.CountAsync()).Should().Be(2);
+        (await db.Set<Note>().CountAsync()).Should().Be(2);
     }
 
     [Fact]

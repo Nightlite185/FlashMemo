@@ -93,12 +93,27 @@ public class CardTagsVMTests
     }
 
     [Fact]
+    public async Task LegacyInvalidTags_StayOnTheCardAndAreExcludedFromSuggestions()
+    {
+        var legacy = new Tag { Id = 12, UserId = 7, Name = "Żółw, legacy" };
+        var current = new Tag { Id = 13, UserId = 7, Name = "Current" };
+        var flow = await CreateWorkflow(legacy, current);
+        flow.Host.Tags.Add(new TagVM(legacy));
+
+        flow.VM.ReloadSelection();
+
+        flow.VM.AllTags.Should().ContainSingle().Which.Id.Should().Be(current.Id);
+        flow.VM.SelectedTags.Should().ContainSingle().Which.Id.Should().Be(legacy.Id);
+        flow.Host.Tags.Should().ContainSingle().Which.Id.Should().Be(legacy.Id);
+    }
+
+    [Fact]
     public async Task InitializationFailure_PropagatesToTheWindowFactoryBoundary()
     {
         var repo = new Mock<ITagRepo>();
         repo.Setup(value => value.GetFromUser(7)).ThrowsAsync(new IOException());
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
-        var factory = new CardTagsVMF(repo.Object, Mock.Of<IVMEventBus>(), Helpers.GetSafetyNet(dialogs.Object));
+        var factory = new CardTagsVMF(repo.Object, Mock.Of<IVMEventBus>(), Helpers.GetSafetyNet(dialogs.Object), dialogs.Object);
 
         Func<Task> create = () => factory.CreateAsync(7, new TagHost());
         await create.Should().ThrowAsync<IOException>();
@@ -154,7 +169,7 @@ public class CardTagsVMTests
         dialogs.Setup(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK))
             .Returns(DialogResult.OK);
         var host = new TagHost();
-        var factory = new CardTagsVMF(repo.Object, bus.Object, new SafetyNet(logger.Object, dialogs.Object));
+        var factory = new CardTagsVMF(repo.Object, bus.Object, new SafetyNet(logger.Object, dialogs.Object), dialogs.Object);
         var vm = await factory.CreateAsync(7, host);
         return new(vm, host, repo, bus, dialogs, logger);
     }

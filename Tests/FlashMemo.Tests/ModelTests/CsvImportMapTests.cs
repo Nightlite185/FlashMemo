@@ -129,6 +129,7 @@ public class CsvImportMapTests : IDisposable
     [InlineData("first,second")]
     [InlineData("first, second")]
     [InlineData(" first , second ,, ")]
+    [InlineData("\tfirst\u00A0,\r\nsecond\t")]
     public void Tags_AreSplitAndTrimmed(string value)
     {
         var row = Read($"Front content,Back content,Tags\r\nfront,back,\"{value}\"\r\n")
@@ -140,6 +141,7 @@ public class CsvImportMapTests : IDisposable
     [Theory]
     [InlineData("")]
     [InlineData("  ")]
+    [InlineData("\t,\r\n,\u00A0")]
     public void EmptyTags_AreReadAsAnEmptyArray(string value)
     {
         var row = Read($"Front content,Back content,Tags\r\nfront,back,\"{value}\"\r\n")

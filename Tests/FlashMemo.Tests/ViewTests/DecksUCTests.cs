@@ -30,13 +30,16 @@ namespace FlashMemo.Tests.ViewTests;
 public class DecksUCTests(WpfTestHost host)
 {
     [Theory]
-    [InlineData(false, 2, "Successfully exported 2 cards.")]
-    [InlineData(true, 1, "Successfully imported 1 card.")]
-    [InlineData(false, 0, null)]
-    [InlineData(true, 0, null)]
-    [InlineData(false, null, null)]
-    [InlineData(true, null, null)]
-    public Task TransferCompletion_ShowsToastOnlyAfterSuccessfulDismissal(bool import, int? count, string? message)
+    [InlineData(null, 2, "Successfully exported 2 cards.")]
+    [InlineData(FileFormat.csv, 1, "Successfully imported 1 card.")]
+    [InlineData(FileFormat.txt, 2, "Successfully imported 2 cards.")]
+    [InlineData(null, 0, null)]
+    [InlineData(FileFormat.csv, 0, null)]
+    [InlineData(FileFormat.txt, 0, null)]
+    [InlineData(null, null, null)]
+    [InlineData(FileFormat.csv, null, null)]
+    [InlineData(FileFormat.txt, null, null)]
+    public Task TransferCompletion_ShowsToastOnlyAfterSuccessfulDismissal(FileFormat? importFormat, int? count, string? message)
         => host.Run(() =>
     {
         var shown = new List<ToastOptions>();
@@ -61,7 +64,7 @@ public class DecksUCTests(WpfTestHost host)
         try
         {
             PopupVMBase popup;
-            if (import)
+            if (importFormat is FileFormat format)
             {
                 var deck = vm.DeckTree[0];
                 vm.SelectedDecks.Add(deck);
@@ -73,9 +76,19 @@ public class DecksUCTests(WpfTestHost host)
                 vm.ShowImportMenuCommand.Execute(null);
                 var importPopup = vm.CurrentPopup.Should().BeOfType<ImportVM>().Subject;
                 importPopup.TargetDeckName.Should().Be(deck.Name);
-                importPopup.Format = FileFormat.csv;
-                importPopup.MyPath = "cards.csv";
-                importer.Setup(service => service.TryImportCsvAsync(importPopup.MyPath, deck)).ReturnsAsync(count);
+                importPopup.Format = format;
+                importPopup.MyPath = $"cards.{format}";
+                if (format == FileFormat.csv)
+                {
+                    importer.Setup(service => service.TryImportCsvAsync("cards.csv", deck)).ReturnsAsync(count).Verifiable();
+                }
+                else
+                {
+                    importPopup.FieldSeparator = "::";
+                    importPopup.NoteSep = NoteSeparator.Tab;
+                    importer.Setup(service => service.TryImportTxtAsync("cards.txt", "::", NoteSeparator.Tab, deck))
+                        .ReturnsAsync(count).Verifiable();
+                }
                 popup = importPopup;
             }
             else
@@ -90,8 +103,11 @@ public class DecksUCTests(WpfTestHost host)
             view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
 
             popup.ConfirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
-            builder.Verify(service => service.BuildCountedAsync(1), import && count > 0 ? Times.Once() : Times.Never());
-            if (import && count > 0)
+            importer.Verify();
+            importer.VerifyNoOtherCalls();
+            bool importedCards = importFormat.HasValue && count > 0;
+            builder.Verify(service => service.BuildCountedAsync(1), importedCards ? Times.Once() : Times.Never());
+            if (importedCards)
                 vm.DeckTree.Should().Equal(refreshedDeck);
             shown.Should().BeEmpty();
             var pendingToast = (DispatcherOperation?)typeof(DecksUC)

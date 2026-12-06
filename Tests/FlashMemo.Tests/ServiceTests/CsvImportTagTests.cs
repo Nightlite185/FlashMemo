@@ -54,45 +54,41 @@ public sealed class CsvImportTagTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Żtag", "żtag")]
-    [InlineData("Ätag", "ätag")]
-    [InlineData("Σtag", "σtag")]
-    public async Task ExistingNonAsciiCaseVariants_StayDistinctUnderSqliteNoCase(string first, string second)
+    [InlineData("Żółw")]
+    [InlineData("Study\u00A0notes")]
+    [InlineData("Study\tnotes")]
+    public async Task Import_WhenTagContainsInvalidCharacters_RejectsTheFileBeforeDatabaseWork(string tagName)
     {
-        var deck = await SeedDeck();
-        var firstTag = Tag.CreateNew(first, deck.UserId);
-        var secondTag = Tag.CreateNew(second, deck.UserId);
-        await using (var db = factory.CreateDbContext())
-        {
-            db.Tags.AddRange(firstTag, secondTag);
-            await db.SaveChangesAsync();
-        }
+        string path = await WriteCsv(["Study"], [tagName]);
+        var dbFactory = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        const string message = "The CSV has an invalid value in the 'Tags' column."
+            + " Tag names must use printable ASCII characters without commas.";
+        dialogs.Setup(dialog => dialog.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
-        string firstVariant = first.Replace("tag", "TAG");
-        string secondVariant = second.Replace("tag", "TAG");
-        var result = await Process(deck, [firstVariant, secondVariant, first]);
+        (await service.TryImportCsvAsync(path, new Deck())).Should().BeNull();
 
-        result.NewTagsFound.Should().BeEmpty();
-        var tags = result.NewCards.Should().ContainSingle().Subject.Tags;
-        tags.Select(tag => tag.Id).Should().BeEquivalentTo([firstTag.Id, secondTag.Id]);
-        await using var verificationDb = factory.CreateDbContext();
-        (await verificationDb.Tags.SingleAsync(tag => tag.Name == firstVariant)).Id.Should().Be(firstTag.Id);
-        (await verificationDb.Tags.SingleAsync(tag => tag.Name == secondVariant)).Id.Should().Be(secondTag.Id);
+        dialogs.Verify(dialog => dialog.ShowError(message, "Error", DialogButtons.OK), Times.Once);
+        dbFactory.VerifyNoOtherCalls();
     }
 
     [Fact]
-    public async Task NewNonAsciiCaseVariants_CreateDistinctTagsAndReuseAsciiVariants()
+    public async Task Import_ValidTagsStillWorkWhenLegacyTagsExist()
     {
         var deck = await SeedDeck();
-
-        var result = await Process(deck, ["Żtag", "żtag", "ŻTAG", "żTAG"]);
-
-        result.NewTagsFound.Select(tag => tag.Name).Should().BeEquivalentTo(["Żtag", "żtag"]);
-        result.NewCards.Should().ContainSingle().Subject.Tags.Should().HaveCount(2);
         await using var db = factory.CreateDbContext();
-        db.Tags.AddRange(result.NewTagsFound);
+        db.Tags.Add(new Tag { Name = "Żółw, legacy", UserId = deck.UserId });
         await db.SaveChangesAsync();
-        (await db.Tags.CountAsync()).Should().Be(2);
+        string path = await WriteCsv(["Study"]);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        (await service.TryImportCsvAsync(path, deck)).Should().Be(1);
+
+        var names = await db.Tags.Select(tag => tag.Name).ToArrayAsync();
+        names.Should().BeEquivalentTo(["Study", "Żółw, legacy"]);
+        dialogs.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -135,7 +131,7 @@ public sealed class CsvImportTagTests : IDisposable
             db.Tags.Add(existing);
             await db.SaveChangesAsync();
         }
-        string path = await WriteCsv(["study", "STUDY", "Fresh", "fresh"], ["Study", "FRESH"]);
+        string path = await WriteCsv(["\tstudy", "STUDY", "Fresh\u00A0", "fresh"], ["Study\r\n", "FRESH"]);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
@@ -144,7 +140,7 @@ public sealed class CsvImportTagTests : IDisposable
         dialogs.VerifyNoOtherCalls();
         await using var verificationDb = factory.CreateDbContext();
         var tags = await verificationDb.Tags.ToArrayAsync();
-        tags.Should().HaveCount(2);
+        tags.Select(tag => tag.Name).Should().BeEquivalentTo([seedExistingTag ? "Study" : "study", "Fresh"]);
         if (seedExistingTag)
             tags.Should().ContainSingle(tag => tag.Id == existing.Id && tag.Name == "Study");
         var cards = await verificationDb.Cards.Include(card => card.Tags).ToArrayAsync();
@@ -154,8 +150,10 @@ public sealed class CsvImportTagTests : IDisposable
         (await verificationDb.Set<Note>().CountAsync()).Should().Be(2);
     }
 
-    [Fact]
-    public async Task Import_WhenCardSaveFails_RollsBackNewTagsNotesAndRelationships()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Import_WhenCardSaveFails_RollsBackBeforeCancelOrRetry(bool retry)
     {
         var deck = await SeedDeck();
         var existing = Tag.CreateNew("Study", deck.UserId);
@@ -170,18 +168,51 @@ public sealed class CsvImportTagTests : IDisposable
                 END;
                 """);
         }
-        string path = await WriteCsv(["Study", "Fresh"]);
-        var dialogs = new Mock<IDialogService>();
+        string path = await WriteCsv(["Study", "Fresh"], ["study", "fresh"]);
+        await using var verificationDb = factory.CreateDbContext();
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.SetupSequence(value => value.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
+            .Returns(() =>
+            {
+                AssertRolledBack();
+                if (!retry)
+                    return DialogResult.Cancel;
+
+                verificationDb.Database.ExecuteSqlRaw("DROP TRIGGER RejectImportedCards");
+                File.Delete(path);
+                return DialogResult.Retry;
+            })
+            .Returns(DialogResult.Cancel);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
-        (await service.TryImportCsvAsync(path, deck)).Should().BeNull();
+        int? count = await service.TryImportCsvAsync(path, deck);
 
-        dialogs.Verify(value => value.ShowError(It.IsAny<string>(), It.IsAny<string>(), DialogButtons.OK), Times.Once);
-        await using var verificationDb = factory.CreateDbContext();
-        (await verificationDb.Tags.ToArrayAsync()).Should().ContainSingle().Which.Id.Should().Be(existing.Id);
-        (await verificationDb.Cards.AnyAsync()).Should().BeFalse();
-        (await verificationDb.Set<Note>().AnyAsync()).Should().BeFalse();
-        (await verificationDb.Set<Dictionary<string, object>>("CardEntityTag").AnyAsync()).Should().BeFalse();
+        dialogs.Verify(value => value.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+        if (!retry)
+        {
+            count.Should().BeNull();
+            AssertRolledBack();
+            return;
+        }
+
+        count.Should().Be(2);
+        var tags = await verificationDb.Tags.AsNoTracking().ToArrayAsync();
+        tags.Select(tag => tag.Name).Should().BeEquivalentTo(["Study", "Fresh"]);
+        tags.Should().ContainSingle(tag => tag.Id == existing.Id && tag.Name == "Study");
+        var cards = await verificationDb.Cards.Include(card => card.Tags).ToArrayAsync();
+        cards.Should().HaveCount(2);
+        foreach (var card in cards)
+            card.Tags.Select(tag => tag.Id).Should().BeEquivalentTo(tags.Select(tag => tag.Id));
+        (await verificationDb.Set<Note>().CountAsync()).Should().Be(2);
+
+        void AssertRolledBack()
+        {
+            verificationDb.Tags.AsNoTracking().ToArray().Should().ContainSingle().Which.Id.Should().Be(existing.Id);
+            verificationDb.Cards.Any().Should().BeFalse();
+            verificationDb.Set<Note>().Any().Should().BeFalse();
+            verificationDb.Set<Dictionary<string, object>>("CardEntityTag").Any().Should().BeFalse();
+        }
     }
 
     private async Task<string> WriteCsv(params string[][] tagRows)

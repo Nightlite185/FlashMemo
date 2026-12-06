@@ -67,7 +67,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     }
 
     /// <summary>
-    /// Offers retry or cancel for CSV read failures and reports invalid states or learning stages with an OK dialog.
+    /// Offers retry or cancel for CSV read failures and reports invalid states, learning stages, or tags with an OK dialog.
     /// Canceling or rejecting the file returns <see langword="null"/> before any database writes.
     /// </summary>
     public async Task<int?> TryImportCsvAsync(string path, IDeckMeta deck)
@@ -85,7 +85,12 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         var (rows, invalidColumn) = read.Value;
         if (invalidColumn is not null)
         {
-            dialogs.ShowError($"The CSV has an invalid value in the '{invalidColumn}' column.");
+            string message = $"The CSV has an invalid value in the '{invalidColumn}' column.";
+
+            if (invalidColumn == "Tags")
+                message += " Tag names must use printable ASCII characters without commas.";
+
+            dialogs.ShowError(message);
             return null;
         }
 
@@ -156,6 +161,9 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
                 if (row.LearningStage is LearningStage stage && !Enum.IsDefined(stage))
                     return ([], "Learning stage");
+
+                if (row.Tags.Any(name => !Tag.HasValidName(name)))
+                    return ([], "Tags");
 
                 rows.Add(row);
             }

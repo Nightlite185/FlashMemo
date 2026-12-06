@@ -9,12 +9,13 @@ using System.Collections.Specialized;
 
 namespace FlashMemo.ViewModel.Other;
 
-public partial class CardTagsVM(ITagRepo tr, IVMEventBus bus, long userId, SafetyNet net)
+public partial class CardTagsVM(ITagRepo tr, IVMEventBus bus, long userId, SafetyNet net, IDialogService dialogs)
     : ObservableObject, ICardTagsVM, IViewModel
 {
     #region public properties
     public ObservableCollection<TagVM> SelectedTags { get; } = [];
     public ObservableCollection<TagVM> AllTags { get; } = [];
+    internal bool HasHiddenInvalidTags { get; private set; }
     #endregion
 
     #region methods
@@ -22,20 +23,28 @@ public partial class CardTagsVM(ITagRepo tr, IVMEventBus bus, long userId, Safet
     {
         this.host = host;
 
-        var allTagVMs = (await tagRepo
-            .GetFromUser(userId))
-            .ToVMs();
+        var storedTags = await tagRepo.GetFromUser(userId);
 
         AllTags.Clear();
-        AllTags.AddRange(allTagVMs);
+        AllTags.AddRange(storedTags.Where(tag => Tag.HasValidName(tag.Name)).ToVMs());
+        HasHiddenInvalidTags = AllTags.Count < storedTags.Count;
         ReloadSelection();
     }
 
     // Returns the selected tag (including an already selected one), or null on failure/no submission.
     public async Task<TagVM?> TryAddTagAsync(string tagName)
     {
+        if (isSavingTag) return null;
+
+        if (!Tag.HasValidName(tagName))
+        {
+            dialogs.ShowError("The tag name contains invalid characters. Use printable ASCII characters without commas.");
+            return null;
+        }
+
         tagName = tagName.Trim();
-        if (isSavingTag || string.IsNullOrWhiteSpace(tagName))
+
+        if (tagName.Length == 0)
             return null;
 
         static bool sameName(string a, string b)

@@ -11,9 +11,15 @@ namespace FlashMemo.Model.Persistence
         public string Name { get; set; } = null!;
 
         public override string ToString() => Name;
+
+        internal static bool HasValidName(string name)
+            => name.All(c => char.IsAscii(c) && !char.IsControl(c) && c != ',');
         
         public static Tag CreateNew(string name, long userId)
         {
+            if (!HasValidName(name))
+                throw new ArgumentException("Tag names must use printable ASCII characters without commas.", nameof(name));
+
             return new()
             {
                 UserId = userId,

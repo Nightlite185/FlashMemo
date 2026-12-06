@@ -189,6 +189,33 @@ public sealed class ImportServiceTests : IDisposable
         card.Interval.Should().Be(TimeSpan.Zero);
     });
 
+    [Fact]
+    public async Task Csv_BuriedCardUnburiesAfterItsImportDay()
+    {
+        var started = DateTime.Now;
+        var card = await Import(("Buried?", "True"));
+        card.IsBuried.Should().BeTrue();
+        card.BuriedDate.Should().NotBeNull();
+        card.BuriedDate!.Value.Should().BeOnOrAfter(started).And.BeOnOrBefore(DateTime.Now);
+
+        await using var db = factory.CreateDbContext();
+        var cardService = new CardService(factory, Helpers.GetMapper());
+
+        // Exercise both dates without waiting for a day change.
+        var today = DateTime.Today;
+        await db.Cards.ExecuteUpdateAsync(update => update.SetProperty(card => card.BuriedDate, today));
+        await cardService.UnburyIfNextDay();
+        (await db.Cards.AsNoTracking().SingleAsync()).IsBuried.Should().BeTrue();
+
+        var yesterday = today.AddDays(-1);
+        await db.Cards.ExecuteUpdateAsync(update => update.SetProperty(card => card.BuriedDate, yesterday));
+        await cardService.UnburyIfNextDay();
+
+        var unburied = await db.Cards.AsNoTracking().SingleAsync();
+        unburied.IsBuried.Should().BeFalse();
+        unburied.BuriedDate.Should().BeNull();
+    }
+
     [Theory]
     [InlineData(FileFormat.csv)]
     [InlineData(FileFormat.txt)]
@@ -243,26 +270,86 @@ public sealed class ImportServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(NoteSeparator.Enter, "\n")]
-    [InlineData(NoteSeparator.Enter, "\r\n")]
-    [InlineData(NoteSeparator.SemiColon, ";")]
-    public async Task Txt_WithTrailingNoteSeparator_ImportsAllCards(NoteSeparator noteSeparator, string delimiter)
+    [InlineData(NoteSeparator.Enter, "\n", " - ")]
+    [InlineData(NoteSeparator.Enter, "\r\n", " - ")]
+    [InlineData(NoteSeparator.SemiColon, ";", " - ")]
+    [InlineData(NoteSeparator.Tab, "\t", " - ")]
+    [InlineData(NoteSeparator.Space, " ", "::")]
+    public async Task Txt_WithTrailingNoteSeparator_ImportsAllCards(
+        NoteSeparator noteSeparator, string delimiter, string fieldSeparator)
     {
         var deck = await CreateImportDeck();
         string path = Path.Combine(importDirectory.FullName, "cards.txt");
-        await File.WriteAllTextAsync(path, $"first - back one{delimiter}second - back two{delimiter}");
+        await File.WriteAllTextAsync(path, $"first{fieldSeparator}back1{delimiter}second{fieldSeparator}back2{delimiter}");
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
-        (await service.TryImportTxtAsync(path, " - ", noteSeparator, deck)).Should().Be(2);
+        (await service.TryImportTxtAsync(path, fieldSeparator, noteSeparator, deck)).Should().Be(2);
 
         await using var db = factory.CreateDbContext();
         (await db.Cards.CountAsync(card => card.DeckId == deck.Id)).Should().Be(2);
         dialogs.VerifyNoOtherCalls();
     }
 
-    [Fact]
-    public async Task Txt_WhenSaveFails_RetriesSavingThePreparedCardsOnce()
+    [Theory]
+    [InlineData(false, "second")]
+    [InlineData(false, "second - back - extra")]
+    [InlineData(true, "second - invalid\u0001")]
+    public async Task Txt_WithInvalidSecondNote_ShowsOkAndDoesNotSave(bool serializationFailure, string second)
+    {
+        string path = Path.Combine(importDirectory.FullName, "cards.txt");
+        await File.WriteAllTextAsync(path, $"first - back;{second}");
+        var dbFactory = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        string message = serializationFailure
+            ? "Something went wrong while trying to convert the text file into cards"
+            : "content at given path has invalid format. Make sure it matches the separators given.";
+        dialogs.Setup(dialog => dialog.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        (await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, new Deck())).Should().BeNull();
+
+        dialogs.Verify(dialog => dialog.ShowError(message, "Error", DialogButtons.OK), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+        dbFactory.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Txt_WhenFileIsLocked_CanCancelOrRetryTheRead(bool retry)
+    {
+        var deck = await CreateImportDeck();
+        string path = Path.Combine(importDirectory.FullName, "cards.txt");
+        await File.WriteAllTextAsync(path, "front - back");
+        using var lockedFile = File.Open(path, FileMode.Open, FileAccess.Read, FileShare.None);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        const string message = "Something went wrong while trying to read the file at given path";
+        dialogs.SetupSequence(dialog => dialog.ShowError(message, "Error", DialogButtons.RetryCancel))
+            .Returns(() =>
+            {
+                if (!retry)
+                    return DialogResult.Cancel;
+
+                lockedFile.Dispose();
+                return DialogResult.Retry;
+            })
+            .Returns(DialogResult.Cancel);
+        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        int? count = await service.TryImportTxtAsync(path, " - ", NoteSeparator.Enter, deck);
+
+        count.Should().Be(retry ? 1 : (int?)null);
+        dialogs.Verify(dialog => dialog.ShowError(message, "Error", DialogButtons.RetryCancel), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+        await using var db = factory.CreateDbContext();
+        (await db.Cards.CountAsync()).Should().Be(retry ? 1 : 0);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Txt_WhenSaveFails_CanCancelOrRetrySavingThePreparedCards(bool retry)
     {
         var deck = await CreateImportDeck();
         string path = Path.Combine(importDirectory.FullName, "cards.txt");
@@ -280,6 +367,9 @@ public sealed class ImportServiceTests : IDisposable
             {
                 db.Cards.Any().Should().BeFalse();
                 db.Set<Note>().Any().Should().BeFalse();
+                if (!retry)
+                    return DialogResult.Cancel;
+
                 db.Database.ExecuteSqlRaw("DROP TRIGGER RejectImportedCards");
                 File.WriteAllText(path, "invalid replacement");
                 return DialogResult.Retry;
@@ -287,12 +377,13 @@ public sealed class ImportServiceTests : IDisposable
             .Returns(DialogResult.Cancel);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
-        (await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, deck)).Should().Be(2);
+        int? count = await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, deck);
 
+        count.Should().Be(retry ? 2 : (int?)null);
         dialogs.Verify(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel), Times.Once);
         dialogs.VerifyNoOtherCalls();
-        (await db.Cards.CountAsync()).Should().Be(2);
-        (await db.Set<Note>().CountAsync()).Should().Be(2);
+        (await db.Cards.CountAsync()).Should().Be(retry ? 2 : 0);
+        (await db.Set<Note>().CountAsync()).Should().Be(retry ? 2 : 0);
     }
 
     [Fact]

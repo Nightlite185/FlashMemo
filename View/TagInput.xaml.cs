@@ -1,14 +1,57 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using FlashMemo.ViewModel;
+using FlashMemo.ViewModel.Other;
+using Syncfusion.UI.Xaml.SfToastNotification;
+using TagEntity = FlashMemo.Model.Persistence.Tag;
 
 namespace FlashMemo.View;
 
 public partial class TagInput : UserControl
 {
+    private readonly Action<DependencyObject, ToastOptions> showToast;
+
     public bool IsCommitting { get; private set; }
 
-    public TagInput() => InitializeComponent();
+    public TagInput() : this(SfToastNotification.Show) { }
+
+    internal TagInput(Action<DependencyObject, ToastOptions> showToast)
+    {
+        this.showToast = showToast;
+        InitializeComponent();
+        DataObject.AddPastingHandler(this, OnPasting);
+        Loaded += ShowInvalidTagsWarning;
+    }
+
+    private void ShowInvalidTagsWarning(object sender, RoutedEventArgs e)
+    {
+        if (DataContext is not CardTagsVM { HasHiddenInvalidTags: true })
+            return;
+
+        Loaded -= ShowInvalidTagsWarning;
+        showToast(this, new ToastOptions
+        {
+            Message = "Some saved tags contain invalid characters and were hidden from suggestions.",
+            Mode = ToastMode.Window,
+            Placement = ToastPlacement.BottomRight,
+            Severity = ToastSeverity.Warning,
+            ToastSound = ToastSound.Silent,
+            Duration = TimeSpan.FromSeconds(5)
+        });
+    }
+
+    private void OnPreviewTextInput(object sender, TextCompositionEventArgs e)
+    {
+        if (!TagEntity.HasValidName(e.Text))
+            e.Handled = true;
+    }
+
+    private void OnPasting(object sender, DataObjectPastingEventArgs e)
+    {
+        if (e.DataObject.GetData(e.FormatToApply) is not string text || !TagEntity.HasValidName(text))
+            e.CancelCommand();
+    }
 
     private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
@@ -22,7 +65,7 @@ public partial class TagInput : UserControl
 
     internal async Task CommitAsync()
     {
-        if (IsCommitting || DataContext is not ICardTagsVM vm || string.IsNullOrWhiteSpace(Input.Text))
+        if (IsCommitting || DataContext is not ICardTagsVM vm || string.IsNullOrEmpty(Input.Text))
             return;
 
         string text = Input.Text;

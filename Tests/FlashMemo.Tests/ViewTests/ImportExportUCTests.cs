@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Threading;
+using CommunityToolkit.Mvvm.Input;
 using FlashMemo.Helpers;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
@@ -67,8 +68,10 @@ public class ImportExportUCTests(WpfTestHost host)
     public Task Import_BindsFileAndFormatAndKeepsCsvExportOptionsHidden() => host.Run(() =>
     {
         AddTransferResources();
-        var factory = new ImportVMF(Mock.Of<IImportService>());
-        var vm = factory.Create(new Deck { Name = "French" }, () => { }, () => Task.CompletedTask);
+        var deck = new Deck { Name = "French" };
+        var importer = new Mock<IImportService>(MockBehavior.Strict);
+        var factory = new ImportVMF(importer.Object);
+        var vm = factory.Create(deck, () => { }, () => Task.CompletedTask);
         vm.ConfirmCommand.CanExecute(null).Should().BeFalse();
         var view = new ImportExportUC { IsImport = true, DataContext = vm };
         view.Measure(new Size(540, 1_200));
@@ -77,6 +80,7 @@ public class ImportExportUCTests(WpfTestHost host)
         var format = (ComboBox)view.FindName("FormatComboBox");
         var path = (TextBox)view.FindName("FilePathTextBox");
         var confirm = (Button)view.FindName("ConfirmButton");
+        var confirmCommand = (IAsyncRelayCommand)confirm.Command;
         var separators = (Border)view.FindName("TextSeparators");
         var csvOptions = (ContentControl)view.FindName("CsvOptions");
         var header = (ContentControl)view.FindName("TransferHeader");
@@ -89,16 +93,21 @@ public class ImportExportUCTests(WpfTestHost host)
         confirm.Content.Should().Be("Import");
         confirm.Command.Should().BeSameAs(vm.ConfirmCommand);
         confirm.IsEnabled.Should().BeFalse();
+        confirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
         separators.Visibility.Should().Be(Visibility.Visible);
         csvOptions.ContentTemplate.Should().BeNull();
 
         path.SetCurrentValue(TextBox.TextProperty, "cards.txt");
         vm.MyPath.Should().Be("cards.txt");
         confirm.IsEnabled.Should().BeTrue();
+        importer.Setup(service => service.TryImportTxtAsync("cards.txt", " - ", NoteSeparator.Enter, deck))
+            .ReturnsAsync(0);
+        confirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
 
         format.SetCurrentValue(ComboBox.SelectedItemProperty, FileFormat.csv);
         vm.Format.Should().Be(FileFormat.csv);
         confirm.IsEnabled.Should().BeFalse();
+        confirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
         separators.Visibility.Should().Be(Visibility.Collapsed);
         csvOptions.Visibility.Should().Be(Visibility.Collapsed);
         csvOptions.ContentTemplate.Should().BeNull();
@@ -106,6 +115,12 @@ public class ImportExportUCTests(WpfTestHost host)
         path.SetCurrentValue(TextBox.TextProperty, "cards.CSV");
         vm.MyPath.Should().Be("cards.CSV");
         confirm.IsEnabled.Should().BeTrue();
+        importer.Setup(service => service.TryImportCsvAsync("cards.CSV", deck)).ReturnsAsync(0);
+        confirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+
+        importer.Verify(service => service.TryImportTxtAsync("cards.txt", " - ", NoteSeparator.Enter, deck), Times.Once);
+        importer.Verify(service => service.TryImportCsvAsync("cards.CSV", deck), Times.Once);
+        importer.VerifyNoOtherCalls();
     });
 
     private static void AddTransferResources()

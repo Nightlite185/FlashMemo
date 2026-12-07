@@ -91,10 +91,13 @@ public abstract partial class ImportExportVMBase(Action cancel, string path = ""
     }
 
     protected virtual ValidationResult? ValidateSeparators()
-        => Format == FileFormat.txt && Enum.IsDefined(NoteSep)
-        && FieldSeparator == NoteSep.ToChar().ToString()
-            ? new ValidationResult("Field and note separators must be different.")
-            : ValidationResult.Success;
+    {
+        if (Format == FileFormat.txt && Enum.IsDefined(NoteSep)
+        && FieldSeparator?.Contains(NoteSep.ToChar()) == true)
+            return new ValidationResult("The field separator cannot contain the note separator.");
+
+        return ValidationResult.Success;
+    }
 
     private ValidationResult? ValidatePath(string? value)
     {

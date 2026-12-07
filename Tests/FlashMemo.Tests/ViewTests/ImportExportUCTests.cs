@@ -79,6 +79,8 @@ public class ImportExportUCTests(WpfTestHost host)
         view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
         var format = (ComboBox)view.FindName("FormatComboBox");
         var path = (TextBox)view.FindName("FilePathTextBox");
+        var fieldSeparator = (TextBox)view.FindName("FieldSeparatorTextBox");
+        var noteSeparator = (ComboBox)view.FindName("NoteSeparatorComboBox");
         var confirm = (Button)view.FindName("ConfirmButton");
         var confirmCommand = (IAsyncRelayCommand)confirm.Command;
         var separators = (Border)view.FindName("TextSeparators");
@@ -100,7 +102,16 @@ public class ImportExportUCTests(WpfTestHost host)
         path.SetCurrentValue(TextBox.TextProperty, "cards.txt");
         vm.MyPath.Should().Be("cards.txt");
         confirm.IsEnabled.Should().BeTrue();
-        importer.Setup(service => service.TryImportTxtAsync("cards.txt", " - ", NoteSeparator.Enter, deck))
+
+        noteSeparator.SetCurrentValue(ComboBox.SelectedItemProperty, NoteSeparator.Space);
+        vm.NoteSep.Should().Be(NoteSeparator.Space);
+        confirm.IsEnabled.Should().BeFalse();
+        confirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+
+        fieldSeparator.SetCurrentValue(TextBox.TextProperty, "::");
+        vm.FieldSeparator.Should().Be("::");
+        confirm.IsEnabled.Should().BeTrue();
+        importer.Setup(service => service.TryImportTxtAsync("cards.txt", "::", NoteSeparator.Space, deck))
             .ReturnsAsync(new ImportResult(0, 0));
         confirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
 
@@ -118,7 +129,7 @@ public class ImportExportUCTests(WpfTestHost host)
         importer.Setup(service => service.TryImportCsvAsync("cards.CSV", deck)).ReturnsAsync(new ImportResult(0, 0));
         confirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
 
-        importer.Verify(service => service.TryImportTxtAsync("cards.txt", " - ", NoteSeparator.Enter, deck), Times.Once);
+        importer.Verify(service => service.TryImportTxtAsync("cards.txt", "::", NoteSeparator.Space, deck), Times.Once);
         importer.Verify(service => service.TryImportCsvAsync("cards.CSV", deck), Times.Once);
         importer.VerifyNoOtherCalls();
     });

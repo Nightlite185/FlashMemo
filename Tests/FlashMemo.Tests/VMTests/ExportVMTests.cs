@@ -80,10 +80,14 @@ public class ExportVMTests : IDisposable
 
     [Theory]
     [InlineData(NoteSeparator.Tab, "\t")]
+    [InlineData(NoteSeparator.Tab, "::\t")]
     [InlineData(NoteSeparator.Enter, "\n")]
+    [InlineData(NoteSeparator.Enter, "::\n")]
     [InlineData(NoteSeparator.Space, " ")]
+    [InlineData(NoteSeparator.Space, " - ")]
     [InlineData(NoteSeparator.SemiColon, ";")]
-    public async Task MatchingSeparators_AreReportedOnBothInputs_AndClearWhenNoteSeparatorChanges(
+    [InlineData(NoteSeparator.SemiColon, "::;::")]
+    public async Task OverlappingSeparators_AreReportedOnBothInputs_AndClearWhenNoteSeparatorChanges(
         NoteSeparator separator, string text)
     {
         var vm = await CreateViewModel();
@@ -104,7 +108,7 @@ public class ExportVMTests : IDisposable
     public async Task ChangingFieldSeparator_ClearsBothSeparatorErrors()
     {
         var vm = await CreateViewModel();
-        vm.FieldSeparator = ";";
+        vm.FieldSeparator = "::;::";
         vm.NoteSep = NoteSeparator.SemiColon;
 
         vm.HasErrors.Should().BeTrue();

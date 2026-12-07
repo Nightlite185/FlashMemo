@@ -19,8 +19,8 @@ public sealed class CsvImportMap : ClassMap<CsvImportDTO>
                 : []);
 
         Map(dto => dto.Due).Name("Due date").Optional()
-            .TypeConverterOption.CultureInfo(CultureInfo.CurrentCulture)
-            .TypeConverterOption.Format("dd/MM/yyyy")
+            .TypeConverterOption.CultureInfo(CultureInfo.InvariantCulture)
+            .TypeConverterOption.Format(CsvExportDTO.DateFormat)
             .TypeConverterOption.NullValues("N/A");
 
         // CsvHelper's TimeSpan converter reads a whole number as a day count.
@@ -40,18 +40,18 @@ public sealed class CsvImportMap : ClassMap<CsvImportDTO>
             .TypeConverterOption.NullValues("N/A");
 
         Map(dto => dto.Created).Name("Created date").Optional()
-            .TypeConverterOption.CultureInfo(CultureInfo.CurrentCulture)
-            .TypeConverterOption.Format("dd/MM/yyyy")
+            .TypeConverterOption.CultureInfo(CultureInfo.InvariantCulture)
+            .TypeConverterOption.Format(CsvExportDTO.DateFormat)
             .TypeConverterOption.NullValues("N/A");
 
         Map(dto => dto.LastModified).Name("Last modified").Optional()
-            .TypeConverterOption.CultureInfo(CultureInfo.CurrentCulture)
-            .TypeConverterOption.Format("dd/MM/yyyy")
+            .TypeConverterOption.CultureInfo(CultureInfo.InvariantCulture)
+            .TypeConverterOption.Format(CsvExportDTO.DateFormat)
             .TypeConverterOption.NullValues("N/A");
             
         Map(dto => dto.LastReviewed).Name("Last reviewed").Optional()
-            .TypeConverterOption.CultureInfo(CultureInfo.CurrentCulture)
-            .TypeConverterOption.Format("dd/MM/yyyy")
+            .TypeConverterOption.CultureInfo(CultureInfo.InvariantCulture)
+            .TypeConverterOption.Format(CsvExportDTO.DateFormat)
             .TypeConverterOption.NullValues("N/A");
     }
 }

@@ -78,7 +78,7 @@ public class ExportServiceTests : IDisposable
         reader.GetField("Deck").Should().Be("Root/Child");
         reader.GetField("Tags").Should().Be("first,second");
         reader.GetField("Interval").Should().Be("12");
-        DateTime.ParseExact(reader.GetField("Due")!, "dd/MM/yyyy", CultureInfo.CurrentCulture)
+        DateTime.ParseExact(reader.GetField("Due")!, "dd/MM/yyyy", CultureInfo.InvariantCulture)
             .Should().Be(new DateTime(2026, 10, 25));
         reader.GetField("Suspended").Should().Be("True");
         reader.GetField("Last reviewed").Should().Be("N/A");
@@ -140,13 +140,13 @@ public class ExportServiceTests : IDisposable
         reader.GetField("Suspended").Should().Be("True");
         reader.GetField("Buried").Should().Be("False");
         reader.GetField("Stage").Should().Be(hasReviewHistory ? "II" : "N/A");
-        DateTime.ParseExact(reader.GetField("Created")!, "dd/MM/yyyy", CultureInfo.CurrentCulture)
+        DateTime.ParseExact(reader.GetField("Created")!, "dd/MM/yyyy", CultureInfo.InvariantCulture)
             .Should().Be(new DateTime(2026, 9, 1));
         foreach (var (column, expected) in new[]
                  { ("Due", card.Due), ("Modified", card.LastModified), ("Reviewed", card.LastReviewed) })
         {
             if (expected is DateTime date)
-                DateTime.ParseExact(reader.GetField(column)!, "dd/MM/yyyy", CultureInfo.CurrentCulture).Should().Be(date);
+                DateTime.ParseExact(reader.GetField(column)!, "dd/MM/yyyy", CultureInfo.InvariantCulture).Should().Be(date);
             else
                 reader.GetField(column).Should().Be("N/A");
         }

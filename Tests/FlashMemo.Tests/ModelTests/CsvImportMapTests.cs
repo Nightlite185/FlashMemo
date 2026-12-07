@@ -15,15 +15,17 @@ public class CsvImportMapTests : IDisposable
     private DirectoryInfo? exportDirectory;
 
     [Theory]
-    [InlineData("en-US", false)]
-    [InlineData("en-US", true)]
-    [InlineData("pl-PL", true)]
-    public async Task ExportedColumns_AreReadIntoTypedProperties(string cultureName, bool hasHistory)
+    [InlineData("en-US", "en-US", false)]
+    [InlineData("en-US", "de-DE", true)]
+    [InlineData("de-DE", "en-US", true)]
+    [InlineData("th-TH", "en-US", true)]
+    public async Task ExportedColumns_AreReadIntoTypedPropertiesAcrossCultures(
+        string exportCulture, string importCulture, bool hasHistory)
     {
         var originalCulture = CultureInfo.CurrentCulture;
         try
         {
-            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(exportCulture);
             var card = new CardEntity
             {
                 DeckId = 2,
@@ -58,7 +60,13 @@ public class CsvImportMapTests : IDisposable
             var exporter = Helpers.CreateExportService(serializer.Object, cards);
             (await exporter.TryExportCsvAsync(path, 7, [], [], columns)).Should().Be(1);
 
-            var row = Read(await File.ReadAllTextAsync(path)).Should().ContainSingle().Subject;
+            string content = await File.ReadAllTextAsync(path);
+            content.Should().Contain(",01/09/2026,");
+            if (hasHistory)
+                content.Should().Contain(",29/10/2026,").And.Contain(",26/10/2026,25/10/2026");
+
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(importCulture);
+            var row = Read(content).Should().ContainSingle().Subject;
 
             row.FrontContent.Should().Be(((StandardNote)card.Note).FrontContent);
             row.BackContent.Should().Be("N/A");
@@ -114,6 +122,8 @@ public class CsvImportMapTests : IDisposable
 
     [Theory]
     [InlineData("Due date", "31/02/2026")]
+    [InlineData("Due date", "12.05.2026")]
+    [InlineData("Due date", "12-05-2026")]
     [InlineData("Interval days", "not-a-duration")]
     [InlineData("State", "Unknown")]
     [InlineData("Suspended?", "not-a-boolean")]

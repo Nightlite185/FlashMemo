@@ -107,22 +107,47 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
             buttons: DialogButtons.YesNo) == DialogResult.Yes;
     }
 
-    private string PrepareTxt(IEnumerable<CardEntity> cards, string fieldSeparator, char noteSeparator)
+    private string? PrepareTxt(IEnumerable<CardEntity> cards, string fieldSeparator, char noteSeparator)
     {
         var content = new StringBuilder();
+        bool separatorConflictAccepted = false;
 
         foreach (var (_, note) in serializer.Serialize(cards))
         {
-            if (note is not StandardNote standard)
+            if (note is not StandardNote sn)
                 throw new NotSupportedException("Only standard notes supported at the moment.");
 
-            content.Append(standard.FrontContent)
-                   .Append(fieldSeparator)
-                   .Append(standard.BackContent)
-                   .Append(noteSeparator);
+            string record = sn.FrontContent + fieldSeparator 
+                          + sn.BackContent;
+
+            if (!separatorConflictAccepted && HasTxtSeparatorConflict(record, sn, fieldSeparator, noteSeparator))
+            {
+                if (dialogs.ShowWarning(
+                    message: "Some cards contain text that conflicts with the selected field or note separator. "
+                        + "Importing this file may split a card incorrectly or fail. "
+                        + "You can choose different separators or export to other format instead. Proceed with .txt anyway?",
+                    title: ".txt separator conflict",
+                    buttons: DialogButtons.YesNo) != DialogResult.Yes)
+                    return null;
+
+                separatorConflictAccepted = true;
+            }
+
+            content.Append(record).Append(noteSeparator);
         }
 
         return content.ToString();
+    }
+
+    private static bool HasTxtSeparatorConflict(string record, StandardNote note, string fieldSeparator, char noteSeparator)
+    {
+        if (noteSeparator == '\n')
+            record = record.ReplaceLineEndings("\n");
+
+        // A field separator can start inside the front even if it straddles the boundary.
+        return record.Contains(noteSeparator)
+            || record.IndexOf(fieldSeparator, StringComparison.Ordinal) != note.FrontContent.Length
+            || note.BackContent.Contains(fieldSeparator, StringComparison.Ordinal);
     }
 
     private string PrepareCsv(IEnumerable<CardEntity> cards, IReadOnlyDictionary<long, string> deckPaths,

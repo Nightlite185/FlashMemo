@@ -49,6 +49,10 @@ public class ExportIntegrationTests : IDisposable
         var tree = await new DeckTreeBuilder(new DeckRepo(factory), counter).BuildAsync(7);
         var root = tree.Single(deck => deck.Id == 10);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        if (format == FileFormat.txt)
+            dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), "TXT separator conflict", DialogButtons.YesNo))
+                .Returns(DialogResult.Yes);
+
         bool closed = false;
         var net = Helpers.GetSafetyNet(dialogs.Object);
         var exporter = new ExportService(new XamlNoteSerializer(), new CardQueryService(factory, counter, options), dialogs.Object, net);
@@ -63,6 +67,9 @@ public class ExportIntegrationTests : IDisposable
         await vm.ConfirmCommand.ExecuteAsync(null);
 
         closed.Should().BeTrue();
+        if (format == FileFormat.txt)
+            dialogs.Verify(service => service.ShowWarning(It.IsAny<string>(), "TXT separator conflict", DialogButtons.YesNo), Times.Once);
+
         dialogs.VerifyNoOtherCalls();
         directory.GetFiles().Should().ContainSingle(file => file.FullName == vm.MyPath);
         if (format == FileFormat.txt)

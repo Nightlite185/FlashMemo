@@ -25,17 +25,19 @@ public class ExportServiceTests : IDisposable
         serializer.Setup(service => service.Serialize(cards)).Returns(new (CardEntity, Note)[]
         {
             (cards[0], StandardNote.Create("żółw", "turtle")),
-            (cards[1], StandardNote.Create("", "empty front"))
+            (cards[1], StandardNote.Create("", "empty-front"))
         });
-        var service = Helpers.CreateExportService(serializer.Object, cards);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var service = Helpers.CreateExportService(serializer.Object, cards, dialogs.Object);
         string path = Path.Combine(directory.FullName, "export.txt");
 
-        (await service.TryExportTxtAsync(path, 7, [], " | ", noteSeparator)).Should().Be(2);
+        (await service.TryExportTxtAsync(path, 7, [], "|", noteSeparator)).Should().Be(2);
 
         string content = await File.ReadAllTextAsync(path);
-        content.Should().Be($"żółw | turtle{noteSeparator} | empty front{noteSeparator}");
+        content.Should().Be($"żółw|turtle{noteSeparator}|empty-front{noteSeparator}");
         serializer.Verify(s => s.Serialize(cards), Times.Once);
         serializer.VerifyNoOtherCalls();
+        dialogs.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -166,10 +168,69 @@ public class ExportServiceTests : IDisposable
             .Returns(DialogResult.Yes);
         var service = CreateTextExporter("żółw\ncomplete export", dialogs.Object);
 
-        (await service.TryExportTxtAsync(path, 7, [], " - ", '\n')).Should().Be(1);
+        (await service.TryExportTxtAsync(path, 7, [], " - ", ';')).Should().Be(1);
 
-        (await File.ReadAllTextAsync(path)).Should().Be("żółw\ncomplete export - answer\n");
+        (await File.ReadAllTextAsync(path)).Should().Be("żółw\ncomplete export - answer;");
         directory.GetFiles().Should().ContainSingle(file => file.FullName == path);
+    }
+
+    [Theory]
+    [InlineData("line one\rline two", "answer", '\n')]
+    [InlineData("front", "one;two", ';')]
+    [InlineData("part::front", "answer", ';')]
+    [InlineData("front", "part::answer", ';')]
+    [InlineData("topic:", "answer", ';')]
+    public async Task TryExportTxtAsync_WhenSeparatorsConflict_YesWritesAllCardsAfterOneWarning(
+        string front, string back, char noteSeparator)
+    {
+        string path = Path.Combine(directory.FullName, "export.txt");
+        const string fieldSeparator = "::";
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), "TXT separator conflict", DialogButtons.YesNo))
+            .Returns(DialogResult.Yes);
+        CardEntity[] cards =
+        [
+            new() { Note = StandardNote.Create(front, back) },
+            new() { Note = StandardNote.Create(front, back) }
+        ];
+        var serializer = new Mock<INoteSerializer>(MockBehavior.Strict);
+        serializer.Setup(service => service.Serialize(cards)).Returns(cards.Select(card => (card, card.Note)).ToArray());
+        var service = Helpers.CreateExportService(serializer.Object, cards, dialogs.Object);
+
+        (await service.TryExportTxtAsync(path, 7, [], fieldSeparator, noteSeparator)).Should().Be(2);
+
+        string record = front + fieldSeparator + back + noteSeparator;
+        (await File.ReadAllTextAsync(path)).Should().Be(record + record);
+        dialogs.Verify(service => service.ShowWarning(It.IsAny<string>(), "TXT separator conflict", DialogButtons.YesNo), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TryExportTxtAsync_WhenSeparatorsConflict_NoLeavesDestinationUntouched(bool destinationExists)
+    {
+        string path = Path.Combine(directory.FullName, "export.txt");
+        if (destinationExists)
+            await File.WriteAllTextAsync(path, "previous export");
+
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), "Overwrite?", DialogButtons.YesNo))
+            .Returns(DialogResult.Yes);
+        dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), "TXT separator conflict", DialogButtons.YesNo))
+            .Returns(DialogResult.No);
+        var service = CreateTextExporter("front\nsecond line", dialogs.Object);
+
+        (await service.TryExportTxtAsync(path, 7, [], " - ", '\n')).Should().BeNull();
+
+        dialogs.Verify(service => service.ShowWarning(It.IsAny<string>(), "TXT separator conflict", DialogButtons.YesNo), Times.Once);
+        if (destinationExists)
+        {
+            (await File.ReadAllTextAsync(path)).Should().Be("previous export");
+            directory.GetFiles().Should().ContainSingle(file => file.FullName == path);
+        }
+        else
+            directory.GetFiles().Should().BeEmpty();
     }
 
     [Fact]

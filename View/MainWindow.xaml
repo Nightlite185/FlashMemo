@@ -1,4 +1,4 @@
-﻿<Window x:Class="FlashMemo.View.MainWindow"
+<Window x:Class="FlashMemo.View.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -12,6 +12,10 @@
     Width="800"
     MinHeight="650"
     MinWidth="780">
+
+    <Window.Resources>
+        <ResourceDictionary Source="ViewActivationStyles.xaml"/>
+    </Window.Resources>
 
     <Grid IsEnabled="{Binding IsOpeningDialog, Converter={StaticResource InverseBoolConverter}}">
         <Grid.Background>

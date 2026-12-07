@@ -9,15 +9,15 @@ public sealed class ImportVM : ImportExportVMBase
 {
     private readonly IImportService importer;
     private readonly IDeckMeta targetDeck;
-    private readonly Func<Task> onImported;
+    private readonly IVMEventBus bus;
     public string TargetDeckName => targetDeck.Name;
 
-    public ImportVM(Action cancel, IImportService importService, IDeckMeta targetDeck, Func<Task> onImported)
+    public ImportVM(Action cancel, IImportService importService, IDeckMeta targetDeck, IVMEventBus bus)
         : base(cancel)
     {
         this.importer = importService;
         this.targetDeck = targetDeck;
-        this.onImported = onImported;
+        this.bus = bus;
 
         ErrorsChanged += (_, _) => ConfirmCommand.NotifyCanExecuteChanged();
         Validate();
@@ -54,9 +54,9 @@ public sealed class ImportVM : ImportExportVMBase
         if (skipped > 0) message += 
             $" Skipped {skipped} with a blank front or back.";
 
-        Close(message);
-        
         if (imported.ImportedCount > 0)
-            await onImported();
+            bus.NotifyDomain();
+
+        Close(message);
     }
 }

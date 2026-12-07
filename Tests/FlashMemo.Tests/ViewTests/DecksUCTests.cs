@@ -6,6 +6,7 @@ using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Threading;
+using FlashMemo.Helpers;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.Services;
@@ -48,9 +49,13 @@ public class DecksUCTests(WpfTestHost host)
         var shown = new List<ToastOptions>();
         var closed = new List<string>();
         var importer = new Mock<IImportService>(MockBehavior.Strict);
+        var bus = new VMEventBus();
         var builder = new Mock<IDeckTreeBuilder>(MockBehavior.Strict);
+        var initialDeck = new DeckNode(new Deck { Id = 1, UserId = 1, Name = "First" }, []);
         var refreshedDeck = new DeckNode(new Deck { Id = 1, UserId = 1, Name = "First" }, []);
-        builder.Setup(service => service.BuildCountedAsync(1)).ReturnsAsync(new[] { refreshedDeck });
+        builder.SetupSequence(service => service.BuildCountedAsync(1))
+            .ReturnsAsync(new[] { initialDeck })
+            .ReturnsAsync(new[] { refreshedDeck });
         var view = new DecksUC((sender, options) =>
         {
             var content = (ContentControl)((DecksUC)sender).FindName("PopupContent");
@@ -62,8 +67,28 @@ public class DecksUCTests(WpfTestHost host)
             closed.Add(id);
             return true;
         });
-        var (_, vm, _) = CreateView(view: view, importVMF: new ImportVMF(importer.Object), decksBuilder: builder.Object);
+        var (_, vm, _) = CreateView(view: view, importVMF: new ImportVMF(importer.Object, bus),
+            decksBuilder: builder.Object, bus: bus);
+        vm.InitAsync().GetAwaiter().GetResult();
+        builder.Invocations.Clear();
+
+        var activationStyles = new ResourceDictionary
+        {
+            Source = new Uri("/FlashMemo;component/View/ViewActivationStyles.xaml", UriKind.Relative)
+        };
+        var activationStyle = (Style)activationStyles["ViewActivationStyle"];
+        var conditions = activationStyle.Triggers.OfType<MultiDataTrigger>().Single().Conditions;
+        // Supply the two window conditions in the headless host and exercise the real popup binding.
+        foreach (var condition in conditions)
+        {
+            if (condition.Binding is Binding { Path.Path: nameof(Window.IsActive) or nameof(UIElement.IsVisible) })
+                condition.Binding = new Binding { Source = true };
+        }
+        view.Resources.MergedDictionaries.Add(activationStyles);
+        Layout(view);
         view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+        FocusBoundaryBehavior.GetIsActive(view).Should().BeTrue();
         try
         {
             PopupVMBase popup;
@@ -105,8 +130,10 @@ public class DecksUCTests(WpfTestHost host)
                 popup = exportPopup;
             }
             view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            FocusBoundaryBehavior.GetIsActive(view).Should().BeFalse();
 
             popup.ConfirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
             importer.Verify();
             importer.VerifyNoOtherCalls();
             bool importedCards = importFormat.HasValue && count > 0;
@@ -120,11 +147,13 @@ public class DecksUCTests(WpfTestHost host)
             if (message is null)
             {
                 vm.CurrentPopup.Should().BeSameAs(popup);
+                FocusBoundaryBehavior.GetIsActive(view).Should().BeFalse();
                 pendingToast.Should().BeNull();
                 return;
             }
 
             vm.CurrentPopup.Should().BeNull();
+            FocusBoundaryBehavior.GetIsActive(view).Should().BeTrue();
             // Run the queued callback before rendering in the headless test host.
             pendingToast.Should().NotBeNull();
             pendingToast!.Priority.Should().Be(DispatcherPriority.Loaded);
@@ -147,6 +176,7 @@ public class DecksUCTests(WpfTestHost host)
         finally
         {
             view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+            vm.OnClosed();
         }
     });
 
@@ -466,13 +496,14 @@ public class DecksUCTests(WpfTestHost host)
     });
 
     private static (DecksUC View, DecksVM VM, Mock<IDeckRepo> Repo) CreateView(HeatmapVM? heatmap = null,
-        DecksUC? view = null, ImportVMF? importVMF = null, IDeckTreeBuilder? decksBuilder = null)
+        DecksUC? view = null, ImportVMF? importVMF = null, IDeckTreeBuilder? decksBuilder = null, IVMEventBus? bus = null)
     {
         var repo = new Mock<IDeckRepo>(MockBehavior.Strict);
         repo.Setup(r => r.SaveEditedDeck(It.IsAny<Deck>())).Returns(Task.CompletedTask);
-        heatmap ??= new HeatmapVM(null!, null!, new VMEventBus(), 1,
+        bus ??= new VMEventBus();
+        heatmap ??= new HeatmapVM(null!, null!, bus, 1,
             NullLogger<HeatmapVM>.Instance, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
-        var vm = new DecksVM(repo.Object, decksBuilder!, heatmap, null!, null!, 1, new VMEventBus(), null!,
+        var vm = new DecksVM(repo.Object, decksBuilder!, heatmap, null!, null!, 1, bus, null!,
             NullLogger<DecksVM>.Instance, Mock.Of<IDialogService>(), null!, Helpers.GetSafetyNet(), Helpers.GetMapper(), importVMF!);
         vm.DeckTree.Add(new(new Deck { Id = 1, UserId = 1, Name = "First" }, []));
         vm.DeckTree.Add(new(new Deck { Id = 2, UserId = 1, Name = "Second" }, []));

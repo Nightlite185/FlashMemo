@@ -1,0 +1,18 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:helpers="clr-namespace:FlashMemo.Helpers">
+    <Style x:Key="ViewActivationStyle" TargetType="UserControl">
+        <Setter Property="helpers:FocusBoundaryBehavior.ViewModel" Value="{Binding}"/>
+        <Style.Triggers>
+            <MultiDataTrigger>
+                <MultiDataTrigger.Conditions>
+                    <Condition Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
+                               Value="True"/>
+                    <Condition Binding="{Binding IsVisible, RelativeSource={RelativeSource Self}}" Value="True"/>
+                    <Condition Binding="{Binding CurrentPopup}" Value="{x:Null}"/>
+                </MultiDataTrigger.Conditions>
+                <Setter Property="helpers:FocusBoundaryBehavior.IsActive" Value="True"/>
+            </MultiDataTrigger>
+        </Style.Triggers>
+    </Style>
+</ResourceDictionary>

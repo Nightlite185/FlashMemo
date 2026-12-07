@@ -34,12 +34,6 @@ public partial class DecksVM(IDeckRepo deckRepo, IDeckTreeBuilder decksBuilder, 
     }
     private void PopupCancel() => CurrentPopup = null;
 
-    private async Task RefreshAfterImport()
-    {
-        eventBus.NotifyDomain();
-        await TryReloadDomain();
-    }
-    
     //! Popup confirmation callback: let failures propagate to the popup's SafetyNet.
     //! Do not handle failures here; the popup closes only when this callback succeeds.
     private async Task CreateDeck(string name, DeckNode? parent = null)
@@ -135,7 +129,7 @@ public partial class DecksVM(IDeckRepo deckRepo, IDeckTreeBuilder decksBuilder, 
     private void ShowImportMenu()
     {
         if (SelectedDecks.Count == 1 && SelectedDecks[0] is DeckNode deck)
-            CurrentPopup = importVMF.Create(deck, PopupCancel, RefreshAfterImport);
+            CurrentPopup = importVMF.Create(deck, PopupCancel);
     }
 
     [RelayCommand]

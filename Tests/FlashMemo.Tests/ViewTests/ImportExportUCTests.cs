@@ -70,8 +70,8 @@ public class ImportExportUCTests(WpfTestHost host)
         AddTransferResources();
         var deck = new Deck { Name = "French" };
         var importer = new Mock<IImportService>(MockBehavior.Strict);
-        var factory = new ImportVMF(importer.Object);
-        var vm = factory.Create(deck, () => { }, () => Task.CompletedTask);
+        var factory = new ImportVMF(importer.Object, new VMEventBus());
+        var vm = factory.Create(deck, () => { });
         vm.ConfirmCommand.CanExecute(null).Should().BeFalse();
         var view = new ImportExportUC { IsImport = true, DataContext = vm };
         view.Measure(new Size(540, 1_200));

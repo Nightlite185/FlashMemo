@@ -6,10 +6,13 @@ namespace FlashMemo.Helpers;
 
 public sealed class CsvImportMap : ClassMap<CsvImportDTO>
 {
+    internal const string FrontContentColumn = "Front content";
+    internal const string BackContentColumn = "Back content";
+
     public CsvImportMap()
     {
-        Map(dto => dto.FrontContent).Name("Front content");
-        Map(dto => dto.BackContent).Name("Back content");
+        Map(dto => dto.FrontContent).Name(FrontContentColumn);
+        Map(dto => dto.BackContent).Name(BackContentColumn);
         Map(dto => dto.Tags).Name("Tags").Optional()
             .Convert(args => args.Row.TryGetField<string>("Tags", out var tags) && tags is not null
                 ? tags.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries)

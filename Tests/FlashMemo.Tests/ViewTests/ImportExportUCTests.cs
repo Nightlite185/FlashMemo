@@ -101,7 +101,7 @@ public class ImportExportUCTests(WpfTestHost host)
         vm.MyPath.Should().Be("cards.txt");
         confirm.IsEnabled.Should().BeTrue();
         importer.Setup(service => service.TryImportTxtAsync("cards.txt", " - ", NoteSeparator.Enter, deck))
-            .ReturnsAsync(0);
+            .ReturnsAsync(new ImportResult(0, 0));
         confirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
 
         format.SetCurrentValue(ComboBox.SelectedItemProperty, FileFormat.csv);
@@ -115,7 +115,7 @@ public class ImportExportUCTests(WpfTestHost host)
         path.SetCurrentValue(TextBox.TextProperty, "cards.CSV");
         vm.MyPath.Should().Be("cards.CSV");
         confirm.IsEnabled.Should().BeTrue();
-        importer.Setup(service => service.TryImportCsvAsync("cards.CSV", deck)).ReturnsAsync(0);
+        importer.Setup(service => service.TryImportCsvAsync("cards.CSV", deck)).ReturnsAsync(new ImportResult(0, 0));
         confirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
 
         importer.Verify(service => service.TryImportTxtAsync("cards.txt", " - ", NoteSeparator.Enter, deck), Times.Once);

@@ -33,7 +33,7 @@ public sealed class ImportVM : ImportExportVMBase
         if (!Validate())
             return;
 
-        int? count = Format switch
+        var result = Format switch
         {
             FileFormat.txt => await importer.TryImportTxtAsync(
                 MyPath, FieldSeparator, NoteSep, targetDeck),
@@ -44,12 +44,19 @@ public sealed class ImportVM : ImportExportVMBase
             _ => throw new NotSupportedException()
         };
 
-        if (count is null or <= 0)
+        if (result is not { TotalRows: > 0 } imported)
             return;
 
-        string noun = (count == 1)
-            ? "card" : "cards";
-        Close($"Successfully imported {count} {noun}.");
-        await onImported();
+        string noun = imported.TotalRows == 1 ? "card" : "cards";
+        string message = $"Imported {imported.ImportedCount} out of {imported.TotalRows} {noun}.";
+        int skipped = imported.TotalRows - imported.ImportedCount;
+        
+        if (skipped > 0) message += 
+            $" Skipped {skipped} with a blank front or back.";
+
+        Close(message);
+        
+        if (imported.ImportedCount > 0)
+            await onImported();
     }
 }

@@ -15,7 +15,7 @@ namespace FlashMemo.Services;
 public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogService dialogs, SafetyNet net, INoteSerializer serializer) : DbDependentClass(dbFactory), IImportService
 {
     #region public methods
-    public async Task<int?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck)
+    public async Task<ImportResult?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck)
     {
         if (!AssertValidPath(path))
             return null;
@@ -26,6 +26,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             retry: true);
 
         if (!read.Success) return null;
+
         char delimiter = noteSep.ToChar();
         string text = noteSep == NoteSeparator.Enter
             ? read.Value.ReplaceLineEndings("\n")
@@ -38,39 +39,56 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         if (text.Length == 0)
         {
             NoCardsFoundDialog();
-            return 0;
+            return new ImportResult(0, 0);
         }
 
-        var notes = text
-            .Split(delimiter)
-            .Select(c => c.Split(fieldSep))
-            .ToArray();
-
-        if (notes.Any(note => note.Length != 2))
+        var records = text.Split(delimiter);
+        var notes = new List<(string front, string back)>();
+        
+        foreach (string record in records)
         {
-            InvalidContentDialog();
-            return null;
+            if (string.IsNullOrWhiteSpace(record))
+                continue;
+
+            var fields = record.Split(fieldSep);
+
+            if (fields.Length != 2)
+            {
+                InvalidContentDialog();
+                return null;
+            }
+
+            (var f1, var f2) = (fields[0], fields[1]);
+
+            if (HasNoteContent(f1, f2))
+                notes.Add((f1, f2));
         }
+
+        if (notes.Count == 0)
+            return new ImportResult(0, records.Length);
 
         var prepared = net.TryUnsafeSync(
             action: () => notes.Select(note => CardEntity.CreateNew(
-                serializer.Deserialize(note[0], note[1]), deck, tags: [])).ToArray(),
+                serializer.Deserialize(note.front, note.back), deck, tags: [])).ToArray(),
             actionTried: "convert the text file into cards",
             retry: false);
 
         if (!prepared.Success) return null;
 
         await using var db = GetDb;
-        var saveSuccess = await TryAddCards(db, prepared.Value, retrySave: true);
+        var saveSuccess = await TryAddCards(
+            db, prepared.Value, retrySave: true);
 
-        return saveSuccess ? prepared.Value.Length : null;
+        return saveSuccess ? new ImportResult(
+            prepared.Value.Length, records.Length)
+        : null;
     }
 
     /// <summary>
     /// Offers retry or cancel for CSV read failures and reports invalid states, learning stages, or tags with an OK dialog.
     /// Canceling or rejecting the file returns <see langword="null"/> before any database writes.
     /// </summary>
-    public async Task<int?> TryImportCsvAsync(string path, IDeckMeta deck)
+    public async Task<ImportResult?> TryImportCsvAsync(string path, IDeckMeta deck)
     {
         if (!AssertValidPath(path))
             return null;
@@ -82,7 +100,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
         if (!read.Success) return null;
 
-        var (rows, invalidColumn) = read.Value;
+        var (rows, totalRows, invalidColumn) = read.Value;
         if (invalidColumn is not null)
         {
             string message = $"The CSV has an invalid value in the '{invalidColumn}' column.";
@@ -94,11 +112,11 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             return null;
         }
 
-        if (rows.Count == 0)
-        {
+        if (totalRows == 0)
             NoCardsFoundDialog();
-            return 0;
-        }
+
+        if (rows.Count == 0)
+            return new ImportResult(0, totalRows);
 
         await using var db = GetDb;
 
@@ -109,10 +127,10 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         || !await TryAddCards(db, processed.NewCards, retrySave: true))
             return null;
 
-        return processed.NewCards.Count;
+        return new ImportResult(processed.NewCards.Count, totalRows);
     }
 
-    public async Task<int?> TryImportFlameAsync(string path, IDeckMeta deck)
+    public async Task<ImportResult?> TryImportFlameAsync(string path, IDeckMeta deck)
     {
         if (!AssertValidPath(path))
             return null;
@@ -138,25 +156,43 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         return true;
     }
 
-    private static async Task<(IReadOnlyCollection<CsvImportDTO> rows, string? invalidColumn)> ReadCsvRows(string path)
+    private static bool HasNoteContent(string? front, string? back)
+        => !string.IsNullOrWhiteSpace(front) && !string.IsNullOrWhiteSpace(back);
+
+    private static async Task<(IReadOnlyCollection<CsvImportDTO> rows, int totalRows, string? invalidColumn)> ReadCsvRows(string path)
     {
         using var reader = new StreamReader(path);
         using var csv = new CsvReader(reader, CultureInfo.InvariantCulture);
         csv.Context.RegisterClassMap<CsvImportMap>();
 
+        if (!await csv.ReadAsync())
+            return ([], 0, null);
+
+        csv.ReadHeader();
+        csv.ValidateHeader<CsvImportDTO>();
+
         var rows = new List<CsvImportDTO>();
+        int totalRows = 0;
+        
         try
         {
-            await foreach (var row in csv.GetRecordsAsync<CsvImportDTO>())
+            while (await csv.ReadAsync())
             {
+                totalRows++;
+                // Skip blank notes before parsing their optional metadata.
+                if (!HasNoteContent(csv.GetField(CsvImportMap.FrontContentColumn),
+                                    csv.GetField(CsvImportMap.BackContentColumn)))
+                    continue;
+
+                var row = csv.GetRecord<CsvImportDTO>();
                 if (row.State is CardState state && !Enum.IsDefined(state))
-                    return ([], "State");
+                    return ([], totalRows, "State");
 
                 if (row.LearningStage is LearningStage stage && !Enum.IsDefined(stage))
-                    return ([], "Learning stage");
+                    return ([], totalRows, "Learning stage");
 
                 if (row.Tags.Any(name => !Tag.HasValidName(name)))
-                    return ([], "Tags");
+                    return ([], totalRows, "Tags");
 
                 rows.Add(row);
             }
@@ -164,10 +200,10 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         catch (TypeConverterException e) when (e.MemberMapData.Member?.Name is
             nameof(CsvImportDTO.State) or nameof(CsvImportDTO.LearningStage))
         {
-            return ([], e.MemberMapData.Names[0]);
+            return ([], totalRows, e.MemberMapData.Names[0]);
         }
 
-        return (rows, null);
+        return (rows, totalRows, null);
     }
 
     private async Task<bool> TryAddCards(AppDbContext db, IEnumerable<CardEntity> cards, bool retrySave)

@@ -84,7 +84,7 @@ public sealed class CsvImportTagTests : IDisposable
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
-        (await service.TryImportCsvAsync(path, deck)).Should().Be(1);
+        (await service.TryImportCsvAsync(path, deck)).Should().Be(new ImportResult(1, 1));
 
         var names = await db.Tags.Select(tag => tag.Name).ToArrayAsync();
         names.Should().BeEquivalentTo(["Study", "Żółw, legacy"]);
@@ -135,7 +135,7 @@ public sealed class CsvImportTagTests : IDisposable
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
-        (await service.TryImportCsvAsync(path, deck)).Should().Be(2);
+        (await service.TryImportCsvAsync(path, deck)).Should().Be(new ImportResult(2, 2));
 
         dialogs.VerifyNoOtherCalls();
         await using var verificationDb = factory.CreateDbContext();
@@ -185,18 +185,18 @@ public sealed class CsvImportTagTests : IDisposable
             .Returns(DialogResult.Cancel);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
-        int? count = await service.TryImportCsvAsync(path, deck);
+        var result = await service.TryImportCsvAsync(path, deck);
 
         dialogs.Verify(value => value.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel), Times.Once);
         dialogs.VerifyNoOtherCalls();
         if (!retry)
         {
-            count.Should().BeNull();
+            result.Should().BeNull();
             AssertRolledBack();
             return;
         }
 
-        count.Should().Be(2);
+        result.Should().Be(new ImportResult(2, 2));
         var tags = await verificationDb.Tags.AsNoTracking().ToArrayAsync();
         tags.Select(tag => tag.Name).Should().BeEquivalentTo(["Study", "Fresh"]);
         tags.Should().ContainSingle(tag => tag.Id == existing.Id && tag.Name == "Study");

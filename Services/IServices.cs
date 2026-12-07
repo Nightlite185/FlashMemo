@@ -181,9 +181,12 @@ public interface IExportService
     Task<int?> TryExportFlameAsync(string path, long userId, ICollection<long> deckIds);
 }
 
+public readonly record struct ImportResult(
+    int ImportedCount, int TotalRows);
+
 public interface IImportService
 {
-    Task<int?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck);
-    Task<int?> TryImportCsvAsync(string path, IDeckMeta deck);
-    Task<int?> TryImportFlameAsync(string path, IDeckMeta deck);
+    Task<ImportResult?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck);
+    Task<ImportResult?> TryImportCsvAsync(string path, IDeckMeta deck);
+    Task<ImportResult?> TryImportFlameAsync(string path, IDeckMeta deck);
 }

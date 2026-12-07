@@ -116,7 +116,7 @@ public sealed class ImportServiceTests : IDisposable
         (await exporter.TryExportCsvAsync(path, deck.UserId, [], [], columns)).Should().Be(1);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), serializer);
 
-        (await service.TryImportCsvAsync(path, deck)).Should().Be(1);
+        (await service.TryImportCsvAsync(path, deck)).Should().Be(new ImportResult(1, 1));
 
         await using var db = factory.CreateDbContext();
         var imported = await db.Cards.SingleAsync();
@@ -306,7 +306,7 @@ public sealed class ImportServiceTests : IDisposable
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
-        (await service.TryImportTxtAsync(path, fieldSeparator, noteSeparator, deck)).Should().Be(2);
+        (await service.TryImportTxtAsync(path, fieldSeparator, noteSeparator, deck)).Should().Be(new ImportResult(2, 2));
 
         await using var db = factory.CreateDbContext();
         (await db.Cards.CountAsync(card => card.DeckId == deck.Id)).Should().Be(2);
@@ -359,9 +359,9 @@ public sealed class ImportServiceTests : IDisposable
             .Returns(DialogResult.Cancel);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
-        int? count = await service.TryImportTxtAsync(path, " - ", NoteSeparator.Enter, deck);
+        var result = await service.TryImportTxtAsync(path, " - ", NoteSeparator.Enter, deck);
 
-        count.Should().Be(retry ? 1 : (int?)null);
+        result.Should().Be(retry ? new ImportResult(1, 1) : (ImportResult?)null);
         dialogs.Verify(dialog => dialog.ShowError(message, "Error", DialogButtons.RetryCancel), Times.Once);
         dialogs.VerifyNoOtherCalls();
         await using var db = factory.CreateDbContext();
@@ -399,9 +399,9 @@ public sealed class ImportServiceTests : IDisposable
             .Returns(DialogResult.Cancel);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
-        int? count = await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, deck);
+        var result = await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, deck);
 
-        count.Should().Be(retry ? 2 : (int?)null);
+        result.Should().Be(retry ? new ImportResult(2, 2) : (ImportResult?)null);
         dialogs.Verify(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel), Times.Once);
         dialogs.VerifyNoOtherCalls();
         (await db.Cards.CountAsync()).Should().Be(retry ? 2 : 0);
@@ -435,7 +435,7 @@ public sealed class ImportServiceTests : IDisposable
             .Returns(DialogResult.Cancel);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
-        (await service.TryImportCsvAsync(path, deck)).Should().Be(1);
+        (await service.TryImportCsvAsync(path, deck)).Should().Be(new ImportResult(1, 1));
 
         dialogs.Verify(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel), Times.Once);
         dialogs.VerifyNoOtherCalls();
@@ -465,7 +465,7 @@ public sealed class ImportServiceTests : IDisposable
         var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
         var deck = new Deck();
 
-        int? count = format switch
+        var result = format switch
         {
             FileFormat.csv => await service.TryImportCsvAsync(path, deck),
             FileFormat.txt => await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, deck),
@@ -473,7 +473,7 @@ public sealed class ImportServiceTests : IDisposable
             _ => throw new ArgumentOutOfRangeException(nameof(format))
         };
 
-        count.Should().BeNull();
+        result.Should().BeNull();
         dialogs.Verify(dialog => dialog.ShowInvalidPath(), Times.Once);
         dialogs.VerifyNoOtherCalls();
         dbFactory.VerifyNoOtherCalls();
@@ -494,14 +494,66 @@ public sealed class ImportServiceTests : IDisposable
         var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
         var deck = new Deck();
 
-        int? count = format == FileFormat.csv
+        var result = format == FileFormat.csv
             ? await service.TryImportCsvAsync(path, deck)
             : await service.TryImportTxtAsync(path, " - ", NoteSeparator.Enter, deck);
 
-        count.Should().Be(0);
+        result.Should().Be(new ImportResult(0, 0));
         dialogs.Verify(dialog => dialog.ShowInfo(message, "Info", DialogButtons.OK), Times.Once);
         dialogs.VerifyNoOtherCalls();
         dbFactory.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(FileFormat.csv, "Front content,Back content,Tags,Due date,State\r\n"
+        + "keep front,keep back,keep-tag,,New\r\n"
+        + ",back,skip-tag,31/02/2026,unknown\r\n"
+        + "front,\u00A0,skip-tag,,\r\n"
+        + ", ,skip-tag,,\r\n", 4)]
+    [InlineData(FileFormat.txt, "keep front - keep back;; - back;front - \u00A0; - ;", 5)]
+    public Task Import_SkipsRowsWithEitherSideBlankAndReportsTheTotal(FileFormat format, string content, int totalRows)
+        => Helpers.RunOnSta(async () =>
+    {
+        var deck = await CreateImportDeck();
+        string path = Path.Combine(importDirectory.FullName, $"cards.{format}");
+        await File.WriteAllTextAsync(path, content);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        var result = format == FileFormat.csv
+            ? await service.TryImportCsvAsync(path, deck)
+            : await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, deck);
+
+        result.Should().Be(new ImportResult(1, totalRows));
+        dialogs.VerifyNoOtherCalls();
+        await using var db = factory.CreateDbContext();
+        var card = await db.Cards.Include(card => card.Note).SingleAsync();
+        var note = card.Note.Should().BeOfType<StandardNote>().Subject;
+        XamlSerializer.GetPlainText(note.FrontContent).Should().Be("keep front");
+        XamlSerializer.GetPlainText(note.BackContent).Should().Be("keep back");
+        var tags = await db.Tags.Select(tag => tag.Name).ToArrayAsync();
+        tags.Should().Equal(format == FileFormat.csv ? ["keep-tag"] : Array.Empty<string>());
+    });
+
+    [Theory]
+    [InlineData(FileFormat.csv, "Front content,Back content\r\nfront,\r\n,back\r\n")]
+    [InlineData(FileFormat.txt, "front - ; - back;")]
+    public async Task Import_WhenAllRowsAreSkipped_ReportsTheirCountWithoutOpeningDatabase(FileFormat format, string content)
+    {
+        string path = Path.Combine(importDirectory.FullName, $"cards.{format}");
+        await File.WriteAllTextAsync(path, content);
+        var dbFactory = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var deck = new Deck();
+
+        var result = format == FileFormat.csv
+            ? await service.TryImportCsvAsync(path, deck)
+            : await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, deck);
+
+        result.Should().Be(new ImportResult(0, 2));
+        dbFactory.VerifyNoOtherCalls();
+        dialogs.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -517,7 +569,7 @@ public sealed class ImportServiceTests : IDisposable
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
-        (await service.TryImportCsvAsync(path, targetDeck)).Should().Be(1);
+        (await service.TryImportCsvAsync(path, targetDeck)).Should().Be(new ImportResult(1, 1));
 
         var imported = await db.Cards.SingleAsync();
         imported.DeckId.Should().Be(targetDeck.Id);
@@ -593,10 +645,10 @@ public sealed class ImportServiceTests : IDisposable
 
         var service = new ImportService(factory, Mock.Of<IDialogService>(), Helpers.GetSafetyNet(), new XamlNoteSerializer());
 
-        int? count = format == FileFormat.csv
+        var result = format == FileFormat.csv
             ? await service.TryImportCsvAsync(path, deck)
             : await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, deck);
-        count.Should().Be(1);
+        result.Should().Be(new ImportResult(1, 1));
 
         await using var verificationDb = factory.CreateDbContext();
         return await verificationDb.Cards.Include(c => c.Note).SingleAsync();

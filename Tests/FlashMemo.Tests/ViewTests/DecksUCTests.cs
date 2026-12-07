@@ -30,16 +30,19 @@ namespace FlashMemo.Tests.ViewTests;
 public class DecksUCTests(WpfTestHost host)
 {
     [Theory]
-    [InlineData(null, 2, "Successfully exported 2 cards.")]
-    [InlineData(FileFormat.csv, 1, "Successfully imported 1 card.")]
-    [InlineData(FileFormat.txt, 2, "Successfully imported 2 cards.")]
-    [InlineData(null, 0, null)]
-    [InlineData(FileFormat.csv, 0, null)]
-    [InlineData(FileFormat.txt, 0, null)]
-    [InlineData(null, null, null)]
-    [InlineData(FileFormat.csv, null, null)]
-    [InlineData(FileFormat.txt, null, null)]
-    public Task TransferCompletion_ShowsToastOnlyAfterSuccessfulDismissal(FileFormat? importFormat, int? count, string? message)
+    [InlineData(null, 2, 0, "Successfully exported 2 cards.")]
+    [InlineData(FileFormat.csv, 1, 1, "Imported 1 out of 1 card.")]
+    [InlineData(FileFormat.txt, 2, 2, "Imported 2 out of 2 cards.")]
+    [InlineData(FileFormat.csv, 2, 3, "Imported 2 out of 3 cards. Skipped 1 with a blank front or back.")]
+    [InlineData(FileFormat.txt, 0, 2, "Imported 0 out of 2 cards. Skipped 2 with a blank front or back.")]
+    [InlineData(null, 0, 0, null)]
+    [InlineData(FileFormat.csv, 0, 0, null)]
+    [InlineData(FileFormat.txt, 0, 0, null)]
+    [InlineData(null, null, 0, null)]
+    [InlineData(FileFormat.csv, null, 0, null)]
+    [InlineData(FileFormat.txt, null, 0, null)]
+    public Task TransferCompletion_ShowsToastOnlyAfterSuccessfulDismissal(
+        FileFormat? importFormat, int? count, int totalRows, string? message)
         => host.Run(() =>
     {
         var shown = new List<ToastOptions>();
@@ -66,6 +69,7 @@ public class DecksUCTests(WpfTestHost host)
             PopupVMBase popup;
             if (importFormat is FileFormat format)
             {
+                ImportResult? result = count is int importedCount ? new ImportResult(importedCount, totalRows) : null;
                 var deck = vm.DeckTree[0];
                 vm.SelectedDecks.Add(deck);
                 var row = Descendants(Tree(view)).OfType<Grid>()
@@ -80,14 +84,14 @@ public class DecksUCTests(WpfTestHost host)
                 importPopup.MyPath = $"cards.{format}";
                 if (format == FileFormat.csv)
                 {
-                    importer.Setup(service => service.TryImportCsvAsync("cards.csv", deck)).ReturnsAsync(count).Verifiable();
+                    importer.Setup(service => service.TryImportCsvAsync("cards.csv", deck)).ReturnsAsync(result).Verifiable();
                 }
                 else
                 {
                     importPopup.FieldSeparator = "::";
                     importPopup.NoteSep = NoteSeparator.Tab;
                     importer.Setup(service => service.TryImportTxtAsync("cards.txt", "::", NoteSeparator.Tab, deck))
-                        .ReturnsAsync(count).Verifiable();
+                        .ReturnsAsync(result).Verifiable();
                 }
                 popup = importPopup;
             }

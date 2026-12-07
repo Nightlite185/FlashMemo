@@ -1,12 +1,14 @@
+using FlashMemo.Repositories;
 using FlashMemo.ViewModel.Factories;
 using FlashMemo.ViewModel.Windows;
 using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.Services;
 
-public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot,
+public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, WindowService windows,
                             ICardService cardService, ILastSessionService lastSession,
-                            IDialogService dialogs, SafetyNet net, ILogger<LoginService> logger): ILoginService
+                            IDialogService dialogs, SafetyNet net, ILogger<LoginService> logger, 
+                            ITagRepo tagRepo, TagManagerVMF tagsVMF): ILoginService
 {
     public async Task<bool> ChangeUser(long userId)
     {
@@ -56,5 +58,40 @@ public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot,
         }
 
         return true;
+    }
+
+    private async Task<bool> ValidateTags(long userId)
+    {
+        var invalids = await tagRepo.GetInvalidTags(userId);
+
+        if (invalids.Count == 0)
+            return true;
+            
+        async Task onClosing(bool resolvedTags)
+        {
+            if (resolvedTags)
+            {
+                // TODO: continue app initialization. Maybe make tag manager a dialog so it returns on close
+                // instead of needing a callback, but I think every dialog needs a parent so it might not work if mainwindow doesnt exist yet.
+
+                await ChangeUser(userId);
+                return;
+            }
+
+            var ans = dialogs.ShowInfo(
+                message: "Tags were left unresolved. Click 'OK' to select an other user, or 'Cancel' - to close the app.",
+                buttons: DialogButtons.OKCancel);
+
+            if (ans is DialogResult.OK)
+                await windows.ShowUserSelect(userId);
+
+            else boot.Shutdown();
+        }
+
+        var vm = await tagsVMF.CreateAsync(
+            userId, onClosing, invalids);
+        
+        await vm.InitAsync();
+        return false;
     }
 }

@@ -195,6 +195,7 @@ public partial class App : Application
         #endregion
         
         #region VM FACTORIES
+        sc.AddSingleton<TagManagerVMF>();
         sc.AddSingleton<ExportVMF>();
         sc.AddSingleton<ImportVMF>();
         sc.AddSingleton<RescheduleVMF>();

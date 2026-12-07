@@ -62,18 +62,13 @@ public class TagRepo(IDbContextFactory<AppDbContext> factory): DbDependentClass(
             .Where(t => t.Id == tagId)
             .ExecuteDeleteAsync();
     }
-    public async Task SaveEdited(Tag updated)
+    public async Task Rename(long id, string newName)
     {
         await using var db = GetDb;
 
-        var tracked = await db.Tags
-            .SingleAsync(t => t.Id == updated.Id);
-
-        db.Entry(tracked)
-            .CurrentValues
-            .SetValues(updated);
-
-        await db.SaveChangesAsync();
+        await db.Tags.Where(t => t.Id == id)
+            .ExecuteUpdateAsync(t => t.SetProperty(
+                t => t.Name, newName));
     }
     public async Task<Tag> GetById(long tagId)
     {
@@ -81,5 +76,11 @@ public class TagRepo(IDbContextFactory<AppDbContext> factory): DbDependentClass(
         return await db.Tags
             .AsNoTracking()
             .SingleAsync(t => t.Id == tagId);
+    }
+    public async Task<IReadOnlyCollection<Tag>> GetInvalidTags(long userId)
+    {
+        return (await GetFromUser(userId))
+            .Where(t => !t.HasValidName())
+            .ToArray();
     }
 }

@@ -15,6 +15,8 @@ namespace FlashMemo.Model.Persistence
         internal static bool HasValidName(string name)
             => name.All(c => char.IsAscii(c) && !char.IsControl(c) && c != ',');
         
+        public bool HasValidName() => HasValidName(Name);
+
         public static Tag CreateNew(string name, long userId)
         {
             if (!HasValidName(name))

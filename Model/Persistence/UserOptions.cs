@@ -13,6 +13,7 @@ public record UserOptions
     public const bool DefConfirmDeckDeletion = true;
     public const bool DefConfirmPresetDeletion = true;
     public const bool DefConfirmUserDeletion = true;
+    public const bool DefConfirmTagDeletion = true;
 
     public const byte MaxDayStartOffset = 12;
     #endregion
@@ -28,6 +29,7 @@ public record UserOptions
     public bool ConfirmDeckDeletion { get; init; }
     public bool ConfirmPresetDeletion { get; init; }
     public bool ConfirmUserDeletion { get; init; }
+    public bool ConfirmTagDeletion { get; init; }
     #endregion
 
     public static UserOptions CreateDefault()
@@ -43,7 +45,8 @@ public record UserOptions
             ConfirmCardDeletion = DefConfirmCardDeletion,
             ConfirmDeckDeletion = DefConfirmDeckDeletion,
             ConfirmPresetDeletion = DefConfirmPresetDeletion,
-            ConfirmUserDeletion = DefConfirmUserDeletion
+            ConfirmUserDeletion = DefConfirmUserDeletion,
+            ConfirmTagDeletion = DefConfirmTagDeletion
         };
     }
 }

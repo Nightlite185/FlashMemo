@@ -2,17 +2,25 @@ using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Windows;
+using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Factories;
 
-public class TagManagerVMF(ITagRepo tagRepo, SafetyNet net)
+public class TagManagerVMF(ITagRepo tagRepo, SafetyNet net, ILogger<TagManagerVM> logger,
+                            IUserOptionsService optServ, IDialogService dialogs)
 {
     /// <param name="closing">Calls on closing. Pass in bool telling whether all invalid tags were resolved.</param>
     public async Task<TagManagerVM> CreateAsync(long userId, Func<bool, Task> closing, 
-                                            IReadOnlyCollection<Tag>? invalidTags = null)
+                                                IReadOnlyCollection<Tag>? invalidTags = null)
     {
-        var vm = new TagManagerVM(tagRepo, net, userId, 
-                                closing, invalidTags);
+        var invalidTagIds = (invalidTags?.Count > 0) 
+            ? invalidTags.Select(t => t.Id).ToHashSet()
+            : null;
+
+        var vm = new TagManagerVM(
+            tagRepo, net, dialogs,
+            optServ, logger, userId,
+            closing, invalidTagIds);
 
         await vm.InitAsync();
         return vm;

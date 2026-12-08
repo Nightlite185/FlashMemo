@@ -37,6 +37,7 @@ public interface ITagRepo
     Task<ICollection<Tag>> GetFromCard(long cardId);
     Task<Tag> GetOrCreate(Tag newTag);
     Task Remove(long tagId);
+    Task Remove(IEnumerable<long> ids);
     Task Rename(long id, string newName);
     Task<Tag> GetById(long tagId);
     Task<IReadOnlyCollection<Tag>> GetInvalidTags(long userId);

@@ -62,6 +62,13 @@ public class TagRepo(IDbContextFactory<AppDbContext> factory): DbDependentClass(
             .Where(t => t.Id == tagId)
             .ExecuteDeleteAsync();
     }
+    public async Task Remove(IEnumerable<long> ids)
+    {
+        await using var db = GetDb;
+        await db.Tags
+            .Where(t => ids.Contains(t.Id))
+            .ExecuteDeleteAsync();
+    }
     public async Task Rename(long id, string newName)
     {
         await using var db = GetDb;

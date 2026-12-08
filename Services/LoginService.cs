@@ -62,11 +62,6 @@ public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, WindowS
 
     private async Task<bool> ValidateTags(long userId)
     {
-        var invalids = await tagRepo.GetInvalidTags(userId);
-
-        if (invalids.Count == 0)
-            return true;
-            
         async Task onClosing(bool resolvedTags)
         {
             if (resolvedTags)
@@ -87,6 +82,12 @@ public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, WindowS
 
             else boot.Shutdown();
         }
+
+        var invalids = await tagRepo
+            .GetInvalidTags(userId);
+
+        if (invalids.Count == 0)
+            return true;
 
         var vm = await tagsVMF.CreateAsync(
             userId, onClosing, invalids);

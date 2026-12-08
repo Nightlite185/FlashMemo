@@ -11,38 +11,30 @@ using Microsoft.Extensions.Logging;
 namespace FlashMemo.ViewModel.Windows;
 
 public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogService dialogs,
-                                    IUserOptionsService optService, ILogger<TagManagerVM> logger,
-                                    long userId, Func<bool, Task>? closing = null,
-                                    HashSet<long>? invalidTagIds = null) : ObservableObject, IClosedHandler
+                                  IUserOptionsService optService, ILogger<TagManagerVM> logger,
+                                  long userId, Func<bool, Task>? closing = null, HashSet<long>? invalidTagIds = null) 
+                                  : ObservableObject, IViewModel, IClosedHandler
 {
-    // TODO: if empty show text like "There are no tags yet. Time to create one!"
     // TODO: expose the invalid tags somehow so the UI can show red around those, and update when removing / renaming to valid name.
     public ObservableCollection<TagVM> Tags { get; set; } = null!;
-    [ObservableProperty] public partial string NewTagNameField { get; set; }
+    [ObservableProperty] public partial string NewTagNameField { get; set; } = "";
 
-    internal async Task<bool> InitAsync()
+    internal async Task InitAsync()
     {
-        var tagsLoad = await net.TryUnsafe(
-            action: () => tagRepo.GetFromUser(userId),
-            actionTried: "load all tags from current user.",
-            retry: true);
-
-        if (!tagsLoad.Success) return false;
-
-        Tags = [..tagsLoad.Value.ToVMs()];
-        return true;
+        var tags = await tagRepo.GetFromUser(userId);
+        Tags = [..tags.ToVMs()];
     }
     
     #region Commands
     [RelayCommand]
     private async Task RemoveTags()
     {
-        if (!await CanDelete())
-            return;
-
         var toRemove = Tags
             .Where(t => t.IsSelected)
             .ToArray();
+
+        if (toRemove.Length == 0 || !await CanDelete())
+            return;
 
         bool success = await net.TryUnsafe(
             action: () => tagRepo.Remove(
@@ -83,6 +75,9 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
     {
         string newName = NewTagNameField;
 
+        if (string.IsNullOrWhiteSpace(newName))
+            return;
+
         if (!Tag.HasValidName(newName))
         {
             dialogs.ShowError("Valid tag name can only consist of ASCII characters, excluding commas.");
@@ -98,7 +93,9 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
         if (!createTag.Success)
             return;
 
-        Tags.Add(new TagVM(createTag.Value));
+        if (!Tags.Any(tag => tag.Id == createTag.Value.Id))
+            Tags.Add(new TagVM(createTag.Value));
+
         NewTagNameField = "";
     }
     #endregion

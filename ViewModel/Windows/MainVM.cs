@@ -156,6 +156,12 @@ public partial class MainVM(ILastSessionService lss, IDeckRepo dr, IVMEventBus b
     }
 
     [RelayCommand]
+    private Task ShowTagManager() => net.TryUnsafe(
+        () => NavigateTo(new TagManagerNavRequest(UserId)),
+        actionTried: "open the tag manager",
+        retry: false);
+
+    [RelayCommand]
     private async Task DisplayStats()
     {
         if (CurrentDisplay is not StatsVM)

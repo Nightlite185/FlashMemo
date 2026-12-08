@@ -10,19 +10,27 @@ public class TagManagerVMF(ITagRepo tagRepo, SafetyNet net, ILogger<TagManagerVM
                             IUserOptionsService optServ, IDialogService dialogs)
 {
     /// <param name="closing">Calls on closing. Pass in bool telling whether all invalid tags were resolved.</param>
-    public async Task<TagManagerVM> CreateAsync(long userId, Func<bool, Task> closing, 
-                                                IReadOnlyCollection<Tag>? invalidTags = null)
+    public async Task<TagManagerVM?> TryCreateAsync(long userId, Func<bool, Task>? closing = null,
+                                                    IReadOnlyCollection<Tag>? invalidTags = null)
     {
-        var invalidTagIds = (invalidTags?.Count > 0) 
-            ? invalidTags.Select(t => t.Id).ToHashSet()
-            : null;
+        var result = await net.TryUnsafe(
+            action: async () =>
+            {
+                var invalidTagIds = invalidTags?.Count > 0
+                    ? invalidTags.Select(tag => tag.Id).ToHashSet()
+                    : null;
 
-        var vm = new TagManagerVM(
-            tagRepo, net, dialogs,
-            optServ, logger, userId,
-            closing, invalidTagIds);
+                var vm = new TagManagerVM(
+                    tagRepo, net, dialogs,
+                    optServ, logger, userId,
+                    closing, invalidTagIds);
 
-        await vm.InitAsync();
-        return vm;
+                await vm.InitAsync();
+                return vm;
+            },
+            actionTried: "initialize the tag manager view",
+            retry: true);
+
+        return result.Success ? result.Value : null;
     }
 }

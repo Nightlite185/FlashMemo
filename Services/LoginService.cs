@@ -94,10 +94,9 @@ public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, IServic
         if (invalids.Count == 0)
             return true;
 
-        var vm = await tagsVMF.CreateAsync(
+        await tagsVMF.TryCreateAsync(
             userId, onClosing, invalids);
-        
-        await vm.InitAsync();
+            
         return false;
     }
 }

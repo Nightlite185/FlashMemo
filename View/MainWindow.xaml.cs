@@ -22,12 +22,12 @@ public partial class MainWindow: Window, IViewFor<MainVM>
         VM = vm;
     }
 
-    private void DeckOptions_Click(object sender, RoutedEventArgs e)
+    private void MoreActions_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is Button bt && bt.ContextMenu != null)
+        if (sender is Button { ContextMenu: { } menu } button)
         {
-            bt.ContextMenu.PlacementTarget = bt;
-            bt.ContextMenu.IsOpen = true;
+            menu.PlacementTarget = button;
+            menu.IsOpen = true;
         }
     }
 }

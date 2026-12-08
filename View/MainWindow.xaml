@@ -47,12 +47,26 @@
                     Style="{StaticResource NavButtonStyle}"
                     Command="{Binding ShowChangeUserCommand}" Width="107" />
                 
-                <!-- Right side: Options -->
                 <Button
+                    x:Name="MoreActionsButton"
                     DockPanel.Dock="Right"
-                    Content="Options"
+                    Width="52"
+                    Focusable="True"
+                    ToolTip="More actions"
+                    AutomationProperties.Name="More actions"
                     Style="{StaticResource NavButtonStyle}"
-                    Command="{Binding ShowUserOptionsCommand}" Width="80" />
+                    Click="MoreActions_Click">
+                    <Button.ContextMenu>
+                        <ContextMenu Placement="Bottom"
+                                     DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                            <MenuItem Header="User Options" Command="{Binding ShowUserOptionsCommand}"/>
+                            <MenuItem Header="Tag Manager" Command="{Binding ShowTagManagerCommand}"/>
+                        </ContextMenu>
+                    </Button.ContextMenu>
+                    <Path Data="M 0,0 H 16 M 0,5 H 16 M 0,10 H 16"
+                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                          StrokeThickness="2"/>
+                </Button>
 
                 <!-- Center navigation -->
                 <StackPanel

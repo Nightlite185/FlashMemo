@@ -188,6 +188,7 @@ public partial class App : Application
         sc.AddSingleton<MainWindow>(); //* only one MainWindow per runtime
         sc.AddTransient<BrowseWindow>();
         sc.AddTransient<UserOptionsWindow>();
+        sc.AddTransient<TagManagerWindow>();
         sc.AddTransient<EditCardWindow>();
         sc.AddTransient<CreateCardWindow>();
         sc.AddTransient<UserSelectWindow>();

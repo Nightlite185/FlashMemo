@@ -1,0 +1,95 @@
+<Window x:Class="FlashMemo.View.TagManagerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Tag Manager"
+        Width="600"
+        Height="480"
+        MinWidth="500"
+        MinHeight="320"
+        Background="#FF1E1E1E"
+        WindowStartupLocation="CenterScreen">
+    <Window.Resources>
+        <Style TargetType="Button" BasedOn="{StaticResource NavButtonStyle}">
+            <Setter Property="MinWidth" Value="72"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Focusable" Value="True"/>
+        </Style>
+    </Window.Resources>
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <DockPanel Margin="0,0,0,14">
+            <Label DockPanel.Dock="Left" Target="{Binding ElementName=NewTagNameBox}"
+                   VerticalAlignment="Center" Foreground="White" Content="New tag"/>
+            <Button DockPanel.Dock="Right" Margin="8,0,0,0"
+                    Content="Add" Command="{Binding CreateTagCommand}"/>
+            <TextBox x:Name="NewTagNameBox" Padding="6,0" VerticalContentAlignment="Center"
+                     Text="{Binding NewTagNameField, UpdateSourceTrigger=PropertyChanged}"/>
+        </DockPanel>
+
+        <Border Grid.Row="1" Background="#FF262626" CornerRadius="8"
+                BorderBrush="#FF444444" BorderThickness="1" Padding="8">
+            <Grid>
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <ItemsControl x:Name="TagList" ItemsSource="{Binding Tags}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Border Background="{StaticResource NavBgBrush}"
+                                        CornerRadius="6" Padding="9,5" Margin="0,0,0,4">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <CheckBox Margin="0,0,10,0" VerticalAlignment="Center"
+                                                  IsChecked="{Binding IsSelected, Mode=TwoWay}"
+                                                  AutomationProperties.Name="{Binding Name}"/>
+
+                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="White"
+                                                   Text="{Binding Name}" TextTrimming="CharacterEllipsis"
+                                                   ToolTip="{Binding Name}"
+                                                   Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisConverter}}"/>
+                                        <TextBox Grid.Column="1" VerticalContentAlignment="Center" Padding="5,0"
+                                                 AutomationProperties.Name="Tag name"
+                                                 Text="{Binding TempName, UpdateSourceTrigger=PropertyChanged}"
+                                                 Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisConverter}}"/>
+
+                                        <Button Grid.Column="2" Margin="8,0,0,0" Content="Rename"
+                                                Command="{Binding BeginRenameCommand}"
+                                                Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisConverter}}"/>
+                                        <StackPanel Grid.Column="2" Margin="8,0,0,0" Orientation="Horizontal"
+                                                    Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisConverter}}">
+                                            <Button Content="Save"
+                                                    Command="{Binding DataContext.RenameTagCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
+                                                    CommandParameter="{Binding}"/>
+                                            <Button Margin="6,0,0,0" Content="Cancel" Command="{Binding CancelRenameCommand}"/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <TextBlock x:Name="EmptyTagMessage" Text="No tags yet. Add one above."
+                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                           Foreground="#FFCCCCCC" IsHitTestVisible="False"
+                           Visibility="{Binding HasItems, ElementName=TagList, Converter={StaticResource InverseBoolToVisConverter}}"/>
+            </Grid>
+        </Border>
+
+        <DockPanel Grid.Row="2" Margin="0,14,0,0" LastChildFill="False">
+            <Button DockPanel.Dock="Left" MinWidth="134" Content="Remove selected"
+                    Command="{Binding RemoveTagsCommand}"/>
+            <Button DockPanel.Dock="Right" Content="Close" IsCancel="True"/>
+        </DockPanel>
+    </Grid>
+</Window>

@@ -186,7 +186,7 @@ public class ExportServiceTests : IDisposable
         string path = Path.Combine(directory.FullName, "export.txt");
         const string fieldSeparator = "::";
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
-        dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), "TXT separator conflict", DialogButtons.YesNo))
+        dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), ".txt separator conflict", DialogButtons.YesNo))
             .Returns(DialogResult.Yes);
         CardEntity[] cards =
         [
@@ -201,7 +201,7 @@ public class ExportServiceTests : IDisposable
 
         string record = front + fieldSeparator + back + noteSeparator;
         (await File.ReadAllTextAsync(path)).Should().Be(record + record);
-        dialogs.Verify(service => service.ShowWarning(It.IsAny<string>(), "TXT separator conflict", DialogButtons.YesNo), Times.Once);
+        dialogs.Verify(service => service.ShowWarning(It.IsAny<string>(), ".txt separator conflict", DialogButtons.YesNo), Times.Once);
         dialogs.VerifyNoOtherCalls();
     }
 
@@ -217,13 +217,13 @@ public class ExportServiceTests : IDisposable
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), "Overwrite?", DialogButtons.YesNo))
             .Returns(DialogResult.Yes);
-        dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), "TXT separator conflict", DialogButtons.YesNo))
+        dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), ".txt separator conflict", DialogButtons.YesNo))
             .Returns(DialogResult.No);
         var service = CreateTextExporter("front\nsecond line", dialogs.Object);
 
         (await service.TryExportTxtAsync(path, 7, [], " - ", '\n')).Should().BeNull();
 
-        dialogs.Verify(service => service.ShowWarning(It.IsAny<string>(), "TXT separator conflict", DialogButtons.YesNo), Times.Once);
+        dialogs.Verify(service => service.ShowWarning(It.IsAny<string>(), ".txt separator conflict", DialogButtons.YesNo), Times.Once);
         if (destinationExists)
         {
             (await File.ReadAllTextAsync(path)).Should().Be("previous export");

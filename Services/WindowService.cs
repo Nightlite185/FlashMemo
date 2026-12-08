@@ -38,6 +38,10 @@ public class WindowService(IServiceProvider sp, BrowseVMF browseVMF, CardEditorV
                 await ShowUserOptions(e);
                 break;
 
+            case TagManagerNavRequest e:
+                await ShowTagManager(e.UserId);
+                break;
+
             case DeckOptionsNavRequest e:
                 await ShowDeckOptions(e);
                 break;
@@ -92,6 +96,14 @@ public class WindowService(IServiceProvider sp, BrowseVMF browseVMF, CardEditorV
         if (vm is null) return;
 
         TryWireAndShow(vm, sp.GetRequiredService<UserOptionsWindow>);
+    }
+
+    private async Task ShowTagManager(long userId)
+    {
+        var vm = await sp.GetRequiredService<TagManagerVMF>().TryCreateAsync(userId);
+        if (vm is null) return;
+
+        TryWireAndShow(vm, sp.GetRequiredService<TagManagerWindow>);
     }
 
     private async Task ShowDeckOptions(DeckOptionsNavRequest e)

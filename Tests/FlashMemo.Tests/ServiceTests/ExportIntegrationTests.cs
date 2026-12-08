@@ -50,7 +50,7 @@ public class ExportIntegrationTests : IDisposable
         var root = tree.Single(deck => deck.Id == 10);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         if (format == FileFormat.txt)
-            dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), "TXT separator conflict", DialogButtons.YesNo))
+            dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), ".txt separator conflict", DialogButtons.YesNo))
                 .Returns(DialogResult.Yes);
 
         bool closed = false;
@@ -68,7 +68,7 @@ public class ExportIntegrationTests : IDisposable
 
         closed.Should().BeTrue();
         if (format == FileFormat.txt)
-            dialogs.Verify(service => service.ShowWarning(It.IsAny<string>(), "TXT separator conflict", DialogButtons.YesNo), Times.Once);
+            dialogs.Verify(service => service.ShowWarning(It.IsAny<string>(), ".txt separator conflict", DialogButtons.YesNo), Times.Once);
 
         dialogs.VerifyNoOtherCalls();
         directory.GetFiles().Should().ContainSingle(file => file.FullName == vm.MyPath);

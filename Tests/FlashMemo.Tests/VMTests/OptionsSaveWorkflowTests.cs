@@ -20,6 +20,7 @@ public class OptionsSaveWorkflowTests
     {
         var service = new Mock<IUserOptionsService>();
         var original = UserOptions.CreateDefault();
+        var updated = original with { ShowHeatmap = !original.ShowHeatmap, ConfirmTagDeletion = false };
         service.Setup(repo => repo.GetFromUser(7)).ReturnsAsync(original);
         service.Setup(repo => repo.Update(7, It.IsAny<UserOptions>()))
             .Returns(succeeds ? Task.CompletedTask : Task.FromException(new IOException()));
@@ -29,7 +30,9 @@ public class OptionsSaveWorkflowTests
         var vm = new UserOptionsMenuVM(7, service.Object, Helpers.GetMapper(), bus.Object,
             NullLogger<UserOptionsMenuVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
         await vm.InitAsync();
-        vm.Options.ShowHeatmap = !original.ShowHeatmap;
+        vm.Options.ConfirmTagDeletion.Should().BeTrue();
+        vm.Options.ShowHeatmap = updated.ShowHeatmap;
+        vm.Options.ConfirmTagDeletion = updated.ConfirmTagDeletion;
         bool closed = false;
         vm.OnCloseRequest += () => closed = true;
 
@@ -39,11 +42,11 @@ public class OptionsSaveWorkflowTests
             await vm.SaveChangesCommand.ExecuteAsync(null);
 
         closed.Should().Be(succeeds && !fromClosing);
-        vm.Options.ShowHeatmap.Should().Be(!original.ShowHeatmap);
-        vm.GetPrivateField<UserOptions>("lastSaved").ShowHeatmap
-            .Should().Be(succeeds ? !original.ShowHeatmap : original.ShowHeatmap);
+        vm.Options.ShowHeatmap.Should().Be(updated.ShowHeatmap);
+        vm.Options.ConfirmTagDeletion.Should().BeFalse();
+        vm.GetPrivateField<UserOptions>("lastSaved").Should().Be(succeeds ? updated : original);
         bus.Verify(events => events.NotifyUserOpt(), succeeds ? Times.Once() : Times.Never());
-        service.Verify(repo => repo.Update(7, It.IsAny<UserOptions>()), Times.Once);
+        service.Verify(repo => repo.Update(7, updated), Times.Once);
         dialogs.Verify(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK),
             succeeds ? Times.Never() : Times.Once());
     }

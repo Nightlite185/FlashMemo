@@ -180,7 +180,7 @@ public partial class App : Application
         if (!string.IsNullOrWhiteSpace(key))
             SyncfusionLicenseProvider.RegisterLicense(key);
     }
-    private static ServiceCollection ConfigureServices()
+    internal static ServiceCollection ConfigureServices(string? logDirectory = null)
     {
         ServiceCollection sc = new();
 
@@ -260,7 +260,7 @@ public partial class App : Application
         #endregion
 
         #region LOGGER
-        string logDirectory = Path.Combine(
+        logDirectory ??= Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "FlashMemo", "Logs");
 

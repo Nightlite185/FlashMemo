@@ -22,7 +22,8 @@ public class UserOptionsServiceTests : IDisposable
             ConfirmCardDeletion = false,
             ConfirmDeckDeletion = true,
             ConfirmPresetDeletion = false,
-            ConfirmUserDeletion = true
+            ConfirmUserDeletion = true,
+            ConfirmTagDeletion = false
         };
 
         await service.Update(user.Id, updated);
@@ -40,6 +41,7 @@ public class UserOptionsServiceTests : IDisposable
         defaults.ConfirmDeckDeletion.Should().BeTrue();
         defaults.ConfirmPresetDeletion.Should().BeTrue();
         defaults.ConfirmUserDeletion.Should().BeTrue();
+        defaults.ConfirmTagDeletion.Should().BeTrue();
     }
 
     public void Dispose() => factory.Dispose();

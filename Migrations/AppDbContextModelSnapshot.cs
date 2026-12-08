@@ -15,7 +15,7 @@ namespace FlashMemo.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "10.0.11");
+            modelBuilder.HasAnnotation("ProductVersion", "10.0.15");
 
             modelBuilder.Entity("CardEntityTag", b =>
                 {
@@ -518,6 +518,9 @@ namespace FlashMemo.Migrations
                                 .HasColumnType("INTEGER");
 
                             b1.Property<bool>("ConfirmPresetDeletion")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("ConfirmTagDeletion")
                                 .HasColumnType("INTEGER");
 
                             b1.Property<bool>("ConfirmUserDeletion")

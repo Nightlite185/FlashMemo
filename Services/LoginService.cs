@@ -1,11 +1,12 @@
 using FlashMemo.Repositories;
 using FlashMemo.ViewModel.Factories;
 using FlashMemo.ViewModel.Windows;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.Services;
 
-public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, WindowService windows,
+public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, IServiceProvider sp,
                             ICardService cardService, ILastSessionService lastSession,
                             IDialogService dialogs, SafetyNet net, ILogger<LoginService> logger, 
                             ITagRepo tagRepo, TagManagerVMF tagsVMF): ILoginService
@@ -77,8 +78,12 @@ public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, WindowS
                 message: "Tags were left unresolved. Click 'OK' to select an other user, or 'Cancel' - to close the app.",
                 buttons: DialogButtons.OKCancel);
 
+            // The user selector itself depends on ILoginService so we use sp directly.
             if (ans is DialogResult.OK)
-                await windows.ShowUserSelect(userId);
+            {
+                await sp.GetRequiredService<WindowService>()
+                    .ShowUserSelect(userId);
+            }
 
             else boot.Shutdown();
         }

@@ -2,6 +2,8 @@ using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Logging;
 using Moq;
 
@@ -35,6 +37,56 @@ public sealed class DbSeederTests : IDisposable
         (await verificationDb.Database.GetAppliedMigrationsAsync()).Should().NotBeEmpty();
         (await verificationDb.DeckOptions.SingleAsync()).Id.Should().Be(-1);
         (await verificationDb.AppSessionData.SingleAsync()).Id.Should().Be(-1);
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task TrySeedAsync_OnExistingDatabase_EnablesTagConfirmationAndPreservesSavedData()
+    {
+        Directory.CreateDirectory(DataDirectory);
+        await using (var db = CreateContext(DatabasePath))
+        {
+            await db.GetService<IMigrator>().MigrateAsync("20260916131324_InitialCreate");
+            await db.Database.ExecuteSqlRawAsync("""
+                INSERT INTO Users (Id, Name, Created, Options_DayStartOffset,
+                    Options_ShowReviewTimer, Options_TimerStopsOnReveal,
+                    Options_IncludeLessonsInReviewLimit, Options_IntervalScalingOnOverdueness,
+                    Options_ShowHeatmap, Options_ConfirmCardDeletion, Options_ConfirmDeckDeletion,
+                    Options_ConfirmPresetDeletion, Options_ConfirmUserDeletion)
+                VALUES (7, 'Existing user', '2026-09-16', 6, 1, 0, 1, 0, 0, 0, 1, 0, 1);
+                INSERT INTO AppSessionData (Id, LastLoadedUserId) VALUES (-1, 7);
+                INSERT INTO Tags (Id, UserId, Name) VALUES (3, 7, 'Existing tag');
+                """);
+        }
+
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        await using (var db = CreateContext(DatabasePath))
+        {
+            var seeder = new DbSeeder(
+                db, Helpers.GetMapper(), Helpers.GetSafetyNet(dialogs.Object), DataDirectory);
+
+            (await seeder.TrySeedAsync()).Should().BeTrue();
+            (await seeder.TrySeedAsync()).Should().BeTrue();
+        }
+
+        await using var verificationDb = CreateContext(DatabasePath);
+        (await verificationDb.Database.GetPendingMigrationsAsync()).Should().BeEmpty();
+        var user = await verificationDb.Users.SingleAsync();
+        user.Id.Should().Be(7);
+        user.Name.Should().Be("Existing user");
+        user.Options.Should().Be(new UserOptions
+        {
+            DayStartOffset = 6,
+            ShowReviewTimer = true,
+            IncludeLessonsInReviewLimit = true,
+            ConfirmDeckDeletion = true,
+            ConfirmUserDeletion = true,
+            ConfirmTagDeletion = true
+        });
+        (await verificationDb.AppSessionData.SingleAsync()).LastLoadedUserId.Should().Be(user.Id);
+        var tag = await verificationDb.Tags.SingleAsync();
+        tag.Name.Should().Be("Existing tag");
+        tag.UserId.Should().Be(user.Id);
         dialogs.VerifyNoOtherCalls();
     }
 

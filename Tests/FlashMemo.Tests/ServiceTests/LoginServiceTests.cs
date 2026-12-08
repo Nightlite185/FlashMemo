@@ -6,6 +6,7 @@ using FlashMemo.ViewModel.Other;
 using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -14,6 +15,22 @@ namespace FlashMemo.Tests.ServiceTests;
 
 public class LoginServiceTests
 {
+    [Fact]
+    public void StartupServices_CanResolveLoginAndUserSelection()
+    {
+        var logs = Directory.CreateTempSubdirectory("FlashMemo-StartupTests-");
+        try
+        {
+            using var services = App.ConfigureServices(logs.FullName).BuildServiceProvider();
+            services.GetRequiredService<WindowService>().Should().NotBeNull();
+            services.GetRequiredService<ILoginService>().Should().BeOfType<LoginService>();
+        }
+        finally
+        {
+            logs.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -218,7 +235,8 @@ public class LoginServiceTests
                 ActivatedVM = vm;
                 Phases.Add("activate main");
             });
-            Login = new LoginService(main, Boot.Object, Cards.Object, Session.Object, Dialogs.Object, net, Logger.Object);
+            Login = new LoginService(main, Boot.Object, null!, Cards.Object, Session.Object, Dialogs.Object,
+                net, Logger.Object, null!, null!);
         }
 
         public void Dispose() => ActivatedVM?.OnClosed();

@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
-using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Input;
@@ -105,20 +106,78 @@ public class TagManagerWindowTests(WpfTestHost host)
             input.SetCurrentValue(TextBox.TextProperty, "science");
             RunAsyncCommand(add.Command);
             vm.Tags.Should().ContainSingle();
+            input.Text.Should().Be("science");
+            var addError = (TextBlock)window.FindName("NewTagNameError");
+            AssertDuplicateError(input, addError);
+            add.IsEnabled.Should().BeTrue();
+
+            input.SetCurrentValue(TextBox.TextProperty, "History");
+            addError.Visibility.Should().Be(Visibility.Collapsed);
+            RunAsyncCommand(add.Command);
+            vm.Tags.Should().HaveCount(2);
             Layout(content, size);
             emptyMessage.Visibility.Should().Be(Visibility.Collapsed);
 
-            var tagList = (ItemsControl)window.FindName("TagList");
-            FindButton(tagList, "Rename").Command.Execute(null);
-            var renameBox = Descendants(tagList).OfType<TextBox>().Single();
-            renameBox.SetCurrentValue(TextBox.TextProperty, "Physics");
-            var save = FindButton(tagList, "Save");
-            RunAsyncCommand(save.Command, save.CommandParameter);
-            repo.GetFromUser(user.Id).GetAwaiter().GetResult().Should().ContainSingle().Which.Name.Should().Be("Physics");
+            var tagList = (ListBox)window.FindName("TagList");
+            tagList.SelectionMode.Should().Be(SelectionMode.Extended);
+            remove.CommandParameter.Should().BeSameAs(tagList.SelectedItems);
+            var row = (ListBoxItem)tagList.ItemContainerGenerator.ContainerFromItem(vm.Tags[0]);
+            FindButton(row, "Rename").Parent.Should().BeOfType<StackPanel>()
+                .Which.Visibility.Should().Be(Visibility.Collapsed);
 
-            var checkBox = Descendants(tagList).OfType<CheckBox>().Single();
-            checkBox.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
-            RunAsyncCommand(remove.Command);
+            using var source = new HwndSource(new HwndSourceParameters("FlashMemo Tag Manager keyboard test")
+            {
+                Width = 1, Height = 1, WindowStyle = unchecked((int)0x80000000)
+            });
+
+            Press(row, source, Key.F2).Handled.Should().BeTrue();
+            var renameBox = Descendants(row).OfType<TextBox>().Single();
+            var renameError = ((StackPanel)renameBox.Parent).Children.OfType<TextBlock>().Single();
+            var save = FindButton(row, "Save");
+
+            renameBox.SetCurrentValue(TextBox.TextProperty, "history");
+            RunAsyncCommand(save.Command, save.CommandParameter);
+            renameBox.Text.Should().Be("history");
+            vm.Tags[0].IsRenaming.Should().BeTrue();
+            AssertDuplicateError(renameBox, renameError);
+            repo.GetFromUser(user.Id).GetAwaiter().GetResult()
+                .Select(tag => tag.Name).Should().BeEquivalentTo("Science", "History");
+
+            renameBox.SetCurrentValue(TextBox.TextProperty, "HISTORY");
+            renameError.Visibility.Should().Be(Visibility.Collapsed);
+            RunAsyncCommand(save.Command, save.CommandParameter);
+            AssertDuplicateError(renameBox, renameError);
+
+            Press(renameBox, source, Key.Delete).Handled.Should().BeFalse();
+            Press(renameBox, source, Key.Escape).Handled.Should().BeTrue();
+            vm.Tags[0].IsRenaming.Should().BeFalse();
+            vm.Tags[0].Name.Should().Be("Science");
+
+            var menu = row.ContextMenu;
+            menu.PlacementTarget = row;
+            Layout(menu, new Size(160, 100));
+            ((MenuItem)menu.Items[0]).Command.Execute(null);
+            renameBox.SetCurrentValue(TextBox.TextProperty, "SCIENCE");
+            renameError.Visibility.Should().Be(Visibility.Collapsed);
+            Press(renameBox, source, Key.Enter).Handled.Should().BeTrue();
+            repo.GetFromUser(user.Id).GetAwaiter().GetResult()
+                .Select(tag => tag.Name).Should().BeEquivalentTo("SCIENCE", "History");
+
+            tagList.SelectAll();
+            tagList.SelectedItems.Count.Should().Be(2);
+
+            var otherRow = (ListBoxItem)tagList.ItemContainerGenerator.ContainerFromItem(vm.Tags[1]);
+            var otherMenu = otherRow.ContextMenu;
+            otherMenu.PlacementTarget = otherRow;
+            Layout(otherMenu, new Size(160, 100));
+            var delete = (MenuItem)otherMenu.Items[1];
+            var hoverDelete = FindButton(otherRow, "Delete");
+            hoverDelete.Command.Should().BeSameAs(delete.Command);
+            hoverDelete.CommandParameter.Should().BeSameAs(delete.CommandParameter);
+            RunAsyncCommand(delete.Command, delete.CommandParameter);
+            vm.Tags.Should().ContainSingle().Which.Name.Should().Be("SCIENCE");
+
+            Press(row, source, Key.Delete).Handled.Should().BeTrue();
             repo.GetFromUser(user.Id).GetAwaiter().GetResult().Should().BeEmpty();
             Layout(content, size);
             emptyMessage.Visibility.Should().Be(Visibility.Visible);
@@ -129,6 +188,23 @@ public class TagManagerWindowTests(WpfTestHost host)
             window.Close();
         }
     });
+
+    private static KeyEventArgs Press(UIElement element, PresentationSource source, Key key)
+    {
+        var args = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key)
+        {
+            RoutedEvent = Keyboard.PreviewKeyDownEvent
+        };
+        element.RaiseEvent(args);
+        return args;
+    }
+
+    private static void AssertDuplicateError(TextBox input, TextBlock message)
+    {
+        message.Visibility.Should().Be(Visibility.Visible);
+        message.Text.Should().Be("A tag with this name already exists.");
+        ((SolidColorBrush)input.BorderBrush).Color.Should().Be(Color.FromRgb(255, 128, 128));
+    }
 
     private static void RunAsyncCommand(System.Windows.Input.ICommand command, object? parameter = null)
         => command.Should().BeAssignableTo<IAsyncRelayCommand>().Subject

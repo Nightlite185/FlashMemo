@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -32,11 +33,17 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
     
     #region Commands
     [RelayCommand]
-    private async Task RemoveTags()
+    private async Task RemoveTags(object? selection)
     {
-        var toRemove = Tags
-            .Where(t => t.IsSelected)
-            .ToArray();
+        // The Tag Manager ListBox owns selection. Ctrl+A and range selection update its
+        // SelectedItems without updating TagVM.IsSelected, which Browse filters use.
+        // Bulk deletion uses SelectedItems, and a row's Delete action passes just that tag.
+        TagVM[] toRemove = selection switch
+        {
+            TagVM tag => [tag],
+            IList selectedItems => selectedItems.OfType<TagVM>().ToArray(),
+            _ => []
+        };
 
         if (toRemove.Length == 0 || !await CanDelete())
             return;

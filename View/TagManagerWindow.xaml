@@ -6,13 +6,13 @@
         Height="480"
         MinWidth="500"
         MinHeight="320"
-        Background="#FF1E1E1E"
+        Background="#FF1E1E1E" FontSize="16"
         WindowStartupLocation="CenterScreen">
     <Window.Resources>
         <Style TargetType="Button" BasedOn="{StaticResource NavButtonStyle}">
             <Setter Property="MinWidth" Value="72"/>
-            <Setter Property="Height" Value="32"/>
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="FontSize" Value="16"/>
             <Setter Property="Focusable" Value="True"/>
         </Style>
         <Style x:Key="TagNameBoxStyle" TargetType="TextBox">
@@ -22,7 +22,7 @@
             <Setter Property="SelectionBrush" Value="#8054B9FF"/>
             <Setter Property="BorderBrush" Value="#4A525C"/>
             <Setter Property="BorderThickness" Value="1.5"/>
-            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontSize" Value="16"/>
             <Setter Property="Padding" Value="10,5"/>
             <Setter Property="VerticalContentAlignment" Value="Center"/>
             <Style.Triggers>
@@ -49,12 +49,13 @@
 
         <DockPanel Margin="0,0,0,14">
             <Label DockPanel.Dock="Left" Target="{Binding ElementName=NewTagNameBox}"
-                   VerticalAlignment="Center" Foreground="White" Content="New tag"/>
+                   VerticalAlignment="Top" MinHeight="36" VerticalContentAlignment="Center"
+                   Foreground="White" Content="New tag"/>
             <Button DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Top"
                     Content="Add" Command="{Binding CreateTagCommand}"
                     Tag="{Binding ElementName=NewTagNameBox}" Click="SubmitTagName_Click"/>
             <StackPanel>
-                <TextBox x:Name="NewTagNameBox" MinHeight="32" Style="{StaticResource TagNameBoxStyle}"
+                <TextBox x:Name="NewTagNameBox" MinHeight="36" Style="{StaticResource TagNameBoxStyle}"
                          Tag="{Binding HasDuplicateNewTagName}"
                          Text="{Binding NewTagNameField, UpdateSourceTrigger=PropertyChanged}"/>
                 <TextBlock x:Name="NewTagNameError" Style="{StaticResource DuplicateTagMessageStyle}"
@@ -65,54 +66,109 @@
         <Border Grid.Row="1" Background="#FF262626" CornerRadius="8"
                 BorderBrush="#FF444444" BorderThickness="1" Padding="8">
             <Grid>
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <ItemsControl x:Name="TagList" ItemsSource="{Binding Tags}">
-                        <ItemsControl.ItemTemplate>
-                            <DataTemplate>
-                                <Border Background="{StaticResource NavBgBrush}"
-                                        CornerRadius="6" Padding="9,5" Margin="0,0,0,4">
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto"/>
-                                            <ColumnDefinition Width="*"/>
-                                            <ColumnDefinition Width="Auto"/>
-                                        </Grid.ColumnDefinitions>
+                <ListBox x:Name="TagList" ItemsSource="{Binding Tags}" SelectionMode="Extended"
+                         Background="Transparent" BorderThickness="0" Foreground="White" FontSize="17"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                         PreviewKeyDown="TagList_PreviewKeyDown">
+                    <ListBox.ItemContainerStyle>
+                        <Style TargetType="ListBoxItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="AutomationProperties.Name" Value="{Binding Name}"/>
+                            <Setter Property="Tag" Value="{Binding DataContext, RelativeSource={RelativeSource AncestorType=ListBox}}"/>
+                            <Setter Property="ContextMenu">
+                                <Setter.Value>
+                                    <ContextMenu FontSize="16"
+                                                 DataContext="{Binding PlacementTarget, RelativeSource={RelativeSource Self}}">
+                                        <MenuItem Header="Rename" Command="{Binding DataContext.BeginRenameCommand}" InputGestureText="F2"/>
+                                        <MenuItem Header="Delete" Command="{Binding Tag.RemoveTagsCommand}" InputGestureText="Del"
+                                                  CommandParameter="{Binding DataContext}"/>
+                                    </ContextMenu>
+                                </Setter.Value>
+                            </Setter>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListBoxItem">
+                                        <Border x:Name="RowBorder" Background="{StaticResource NavBgBrush}"
+                                                BorderBrush="Transparent" BorderThickness="1"
+                                                CornerRadius="6" Padding="9,4" Margin="0,0,0,4">
+                                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="RowBorder" Property="Background" Value="#343A40"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="RowBorder" Property="Background" Value="#234B6D"/>
+                                            </Trigger>
+                                            <Trigger Property="IsKeyboardFocused" Value="True">
+                                                <Setter TargetName="RowBorder" Property="BorderBrush" Value="#54B9FF"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListBox.ItemContainerStyle>
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid MinHeight="36">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
 
-                                        <CheckBox Margin="0,0,10,0" VerticalAlignment="Center"
-                                                  IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                  AutomationProperties.Name="{Binding Name}"/>
+                                <CheckBox Margin="0,0,10,0" VerticalAlignment="Center" Focusable="False"
+                                          IsHitTestVisible="False"
+                                          IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=OneWay}"/>
 
-                                        <TextBlock Grid.Column="1" VerticalAlignment="Center" Foreground="White"
-                                                   Text="{Binding Name}" TextTrimming="CharacterEllipsis"
-                                                   ToolTip="{Binding Name}"
-                                                   Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisConverter}}"/>
-                                        <StackPanel Grid.Column="1"
-                                                    Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisConverter}}">
-                                            <TextBox x:Name="RenameBox" Style="{StaticResource TagNameBoxStyle}"
-                                                     Tag="{Binding HasDuplicateRename}"
-                                                     AutomationProperties.Name="Tag name"
-                                                     Text="{Binding TempName, UpdateSourceTrigger=PropertyChanged}"/>
-                                            <TextBlock Style="{StaticResource DuplicateTagMessageStyle}"
-                                                       Visibility="{Binding HasDuplicateRename, Converter={StaticResource BoolToVisConverter}}"/>
-                                        </StackPanel>
+                                <TextBlock Grid.Column="1" VerticalAlignment="Center"
+                                           Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"
+                                           Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisConverter}}"/>
+                                <StackPanel Grid.Column="1"
+                                            Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisConverter}}">
+                                    <TextBox x:Name="RenameBox" Style="{StaticResource TagNameBoxStyle}"
+                                             Tag="{Binding HasDuplicateRename}"
+                                             AutomationProperties.Name="Tag name"
+                                             IsVisibleChanged="RenameBox_IsVisibleChanged"
+                                             PreviewKeyDown="RenameBox_PreviewKeyDown"
+                                             Text="{Binding TempName, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <TextBlock Style="{StaticResource DuplicateTagMessageStyle}"
+                                               Visibility="{Binding HasDuplicateRename, Converter={StaticResource BoolToVisConverter}}"/>
+                                </StackPanel>
 
-                                        <Button Grid.Column="2" Margin="8,0,0,0" Content="Rename"
-                                                Command="{Binding BeginRenameCommand}"
-                                                Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisConverter}}"/>
-                                        <StackPanel Grid.Column="2" Margin="8,0,0,0" Orientation="Horizontal"
-                                                    VerticalAlignment="Top"
-                                                    Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisConverter}}">
-                                            <Button Content="Save" Tag="{Binding ElementName=RenameBox}" Click="SubmitTagName_Click"
-                                                    Command="{Binding DataContext.RenameTagCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
-                                                    CommandParameter="{Binding}"/>
-                                            <Button Margin="6,0,0,0" Content="Cancel" Command="{Binding CancelRenameCommand}"/>
-                                        </StackPanel>
-                                    </Grid>
-                                </Border>
-                            </DataTemplate>
-                        </ItemsControl.ItemTemplate>
-                    </ItemsControl>
-                </ScrollViewer>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Margin="8,0,0,0">
+                                    <StackPanel.Style>
+                                        <Style TargetType="StackPanel">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True"/>
+                                                        <Condition Binding="{Binding IsRenaming}" Value="False"/>
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </StackPanel.Style>
+                                    <Button Content="Rename" Focusable="False" Command="{Binding BeginRenameCommand}"/>
+                                    <Button Content="Delete" Focusable="False" Margin="6,0,0,0"
+                                            Command="{Binding DataContext.RemoveTagsCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2" Margin="8,0,0,0" Orientation="Horizontal"
+                                            VerticalAlignment="Top"
+                                            Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisConverter}}">
+                                    <Button Content="Save" Tag="{Binding ElementName=RenameBox}" Click="SubmitTagName_Click"
+                                            Command="{Binding DataContext.RenameTagCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                            CommandParameter="{Binding}"/>
+                                    <Button Margin="6,0,0,0" Content="Cancel" Command="{Binding CancelRenameCommand}"/>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
 
                 <TextBlock x:Name="EmptyTagMessage" Text="No tags yet. Add one above."
                            HorizontalAlignment="Center" VerticalAlignment="Center"
@@ -122,8 +178,8 @@
         </Border>
 
         <DockPanel Grid.Row="2" Margin="0,14,0,0" LastChildFill="False">
-            <Button DockPanel.Dock="Left" MinWidth="134" Content="Remove selected"
-                    Command="{Binding RemoveTagsCommand}"/>
+            <Button DockPanel.Dock="Left" MinWidth="154" Content="Remove selected"
+                    Command="{Binding RemoveTagsCommand}" CommandParameter="{Binding SelectedItems, ElementName=TagList}"/>
             <Button DockPanel.Dock="Right" Content="Close" IsCancel="True"/>
         </DockPanel>
     </Grid>

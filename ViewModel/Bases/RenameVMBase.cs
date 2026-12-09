@@ -14,6 +14,11 @@ public abstract partial class RenameVMBase: ObservableObject, IViewModel
     public partial bool IsRenaming { get; set; }
     protected virtual bool CanRename => !IsRenaming;
 
+    partial void OnTempNameChanged(string? oldValue, string? newValue)
+        => TempNameChanged(oldValue, newValue);
+
+    protected virtual void TempNameChanged(string? oldVal, string? newVal){ }
+
     [RelayCommand(CanExecute = nameof(CanRename))]
     private void BeginRename()
     {

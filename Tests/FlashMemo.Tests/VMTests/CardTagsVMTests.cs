@@ -19,7 +19,7 @@ public class CardTagsVMTests
     public async Task Add_PublishesOnlyAfterSaveAndPreservesStateOnFailure(bool succeeds)
     {
         var flow = await CreateWorkflow();
-        var completion = new TaskCompletionSource<Tag>();
+        var completion = new TaskCompletionSource<(Tag Tag, bool alreadyExisted)>();
         flow.Repo.Setup(repo => repo.GetOrCreate(It.Is<Tag>(tag => tag.Name == "New" && tag.UserId == 7)))
             .Returns(completion.Task);
 
@@ -32,7 +32,7 @@ public class CardTagsVMTests
         flow.Repo.Verify(repo => repo.GetOrCreate(It.IsAny<Tag>()), Times.Once);
 
         var persisted = new Tag { Id = 12, UserId = 7, Name = "New" };
-        if (succeeds) completion.SetResult(persisted);
+        if (succeeds) completion.SetResult((persisted, false));
         else completion.SetException(new IOException());
         var result = await saving;
 
@@ -48,7 +48,7 @@ public class CardTagsVMTests
             flow.Host.Tags.Should().BeEmpty();
             flow.VM.AllTags.Should().BeEmpty();
 
-            flow.Repo.Setup(repo => repo.GetOrCreate(It.IsAny<Tag>())).ReturnsAsync(persisted);
+            flow.Repo.Setup(repo => repo.GetOrCreate(It.IsAny<Tag>())).ReturnsAsync((persisted, true));
             (await flow.VM.TryAddTagAsync("New"))!.Id.Should().Be(12);
             flow.Host.Tags.Should().ContainSingle();
         }

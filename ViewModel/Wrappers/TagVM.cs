@@ -14,6 +14,12 @@ public partial class TagVM: RenameVMBase
         Name = tag.Name;
     }
 
+    protected override void TempNameChanged(string? oldVal, string? newVal)
+        => HasDuplicateRename = false;
+
+    [ObservableProperty]
+    public partial bool HasDuplicateRename { get; internal set; }
+
     [ObservableProperty]
     public partial bool IsSelected { get; set; } = false;
 

@@ -30,7 +30,7 @@ public class TagInputTests(WpfTestHost host)
     {
         using var flow = CreateFlow();
         flow.Input.Text = "  New tag  ";
-        var completion = new TaskCompletionSource<Tag>();
+        var completion = new TaskCompletionSource<(Tag Tag, bool alreadyExisted)>();
         flow.Repo.Setup(repo => repo.GetOrCreate(It.Is<Tag>(tag => tag.Name == "New tag")))
             .Returns(completion.Task);
 
@@ -44,7 +44,7 @@ public class TagInputTests(WpfTestHost host)
         flow.Repo.Verify(repo => repo.GetOrCreate(It.IsAny<Tag>()), Times.Once);
 
         var saved = new Tag { Id = 4, UserId = 7, Name = "New tag" };
-        if (succeeds) completion.SetResult(saved);
+        if (succeeds) completion.SetResult((saved, false));
         else completion.SetException(new IOException());
         Pump();
 
@@ -58,7 +58,7 @@ public class TagInputTests(WpfTestHost host)
             Tokens(flow).Should().ContainSingle();
             flow.Dialogs.Verify(dialog => dialog.ShowError(
                 It.IsAny<string>(), "Error", DialogButtons.OK), Times.Once);
-            flow.Repo.Setup(repo => repo.GetOrCreate(It.IsAny<Tag>())).ReturnsAsync(saved);
+            flow.Repo.Setup(repo => repo.GetOrCreate(It.IsAny<Tag>())).ReturnsAsync((saved, true));
             Press(flow, Key.Enter);
             Pump();
         }

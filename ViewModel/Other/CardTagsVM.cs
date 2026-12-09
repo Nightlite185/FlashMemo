@@ -69,7 +69,7 @@ public partial class CardTagsVM(ITagRepo tr, IVMEventBus bus, long userId, Safet
                 if (!result.Success)
                     return null;
 
-                tagVM = new TagVM(result.Value);
+                tagVM = new TagVM(result.Value.Tag);
                 AllTags.Add(tagVM);
             }
 

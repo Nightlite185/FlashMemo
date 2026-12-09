@@ -15,6 +15,29 @@
             <Setter Property="FontSize" Value="14"/>
             <Setter Property="Focusable" Value="True"/>
         </Style>
+        <Style x:Key="TagNameBoxStyle" TargetType="TextBox">
+            <Setter Property="Background" Value="{StaticResource NavBgBrush}"/>
+            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="CaretBrush" Value="White"/>
+            <Setter Property="SelectionBrush" Value="#8054B9FF"/>
+            <Setter Property="BorderBrush" Value="#4A525C"/>
+            <Setter Property="BorderThickness" Value="1.5"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Padding" Value="10,5"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Tag, RelativeSource={RelativeSource Self}}" Value="True">
+                    <Setter Property="BorderBrush" Value="#FF8080"/>
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="DuplicateTagMessageStyle" TargetType="TextBlock">
+            <Setter Property="Text" Value="A tag with this name already exists."/>
+            <Setter Property="Foreground" Value="#FF8080"/>
+            <Setter Property="Margin" Value="0,4,0,0"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
     </Window.Resources>
 
     <Grid Margin="18">
@@ -27,12 +50,16 @@
         <DockPanel Margin="0,0,0,14">
             <Label DockPanel.Dock="Left" Target="{Binding ElementName=NewTagNameBox}"
                    VerticalAlignment="Center" Foreground="White" Content="New tag"/>
-            <Button DockPanel.Dock="Right" Margin="8,0,0,0"
-                    Content="Add" Command="{Binding CreateTagCommand}"/>
-            <TextBox x:Name="NewTagNameBox" Padding="10,5" VerticalContentAlignment="Center"
-                     Background="{StaticResource NavBgBrush}" Foreground="White" CaretBrush="White"
-                     SelectionBrush="#8054B9FF" BorderBrush="#4A525C" BorderThickness="1.5" FontSize="14"
-                     Text="{Binding NewTagNameField, UpdateSourceTrigger=PropertyChanged}"/>
+            <Button DockPanel.Dock="Right" Margin="8,0,0,0" VerticalAlignment="Top"
+                    Content="Add" Command="{Binding CreateTagCommand}"
+                    Tag="{Binding ElementName=NewTagNameBox}" Click="SubmitTagName_Click"/>
+            <StackPanel>
+                <TextBox x:Name="NewTagNameBox" MinHeight="32" Style="{StaticResource TagNameBoxStyle}"
+                         Tag="{Binding HasDuplicateNewTagName}"
+                         Text="{Binding NewTagNameField, UpdateSourceTrigger=PropertyChanged}"/>
+                <TextBlock x:Name="NewTagNameError" Style="{StaticResource DuplicateTagMessageStyle}"
+                           Visibility="{Binding HasDuplicateNewTagName, Converter={StaticResource BoolToVisConverter}}"/>
+            </StackPanel>
         </DockPanel>
 
         <Border Grid.Row="1" Background="#FF262626" CornerRadius="8"
@@ -59,17 +86,23 @@
                                                    Text="{Binding Name}" TextTrimming="CharacterEllipsis"
                                                    ToolTip="{Binding Name}"
                                                    Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisConverter}}"/>
-                                        <TextBox Grid.Column="1" VerticalContentAlignment="Center" Padding="5,0"
-                                                 AutomationProperties.Name="Tag name"
-                                                 Text="{Binding TempName, UpdateSourceTrigger=PropertyChanged}"
-                                                 Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisConverter}}"/>
+                                        <StackPanel Grid.Column="1"
+                                                    Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisConverter}}">
+                                            <TextBox x:Name="RenameBox" Style="{StaticResource TagNameBoxStyle}"
+                                                     Tag="{Binding HasDuplicateRename}"
+                                                     AutomationProperties.Name="Tag name"
+                                                     Text="{Binding TempName, UpdateSourceTrigger=PropertyChanged}"/>
+                                            <TextBlock Style="{StaticResource DuplicateTagMessageStyle}"
+                                                       Visibility="{Binding HasDuplicateRename, Converter={StaticResource BoolToVisConverter}}"/>
+                                        </StackPanel>
 
                                         <Button Grid.Column="2" Margin="8,0,0,0" Content="Rename"
                                                 Command="{Binding BeginRenameCommand}"
                                                 Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisConverter}}"/>
                                         <StackPanel Grid.Column="2" Margin="8,0,0,0" Orientation="Horizontal"
+                                                    VerticalAlignment="Top"
                                                     Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisConverter}}">
-                                            <Button Content="Save"
+                                            <Button Content="Save" Tag="{Binding ElementName=RenameBox}" Click="SubmitTagName_Click"
                                                     Command="{Binding DataContext.RenameTagCommand, RelativeSource={RelativeSource AncestorType=ItemsControl}}"
                                                     CommandParameter="{Binding}"/>
                                             <Button Margin="6,0,0,0" Content="Cancel" Command="{Binding CancelRenameCommand}"/>

@@ -19,6 +19,10 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
     public ObservableCollection<TagVM> Tags { get; set; } = null!;
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(CreateTagCommand))]
     public partial string NewTagNameField { get; set; } = "";
+    [ObservableProperty]
+    public partial bool HasDuplicateNewTagName { get; private set; }
+
+    partial void OnNewTagNameFieldChanged(string value) => HasDuplicateNewTagName = false;
 
     internal async Task InitAsync()
     {
@@ -62,11 +66,21 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
             return;
         }
 
-        bool success = await tag.RenameAsync(
-            name => net.TryUnsafe(
-                action: () => tagRepo.Rename(tag.Id, name),
+        bool success = await tag.RenameAsync(async name =>
+        {
+            var renamed = await net.TryUnsafe<bool>(
+                action: () => tagRepo.TryRename(tag.Id, name),
                 actionTried: "rename the selected tag",
-                retry: false));
+                retry: false);
+
+            if (!renamed.Success)
+                return false;
+
+            if (!renamed.Value && tag.TempName == name)
+                tag.HasDuplicateRename = true;
+
+            return renamed.Value;
+        });
 
         if (success) RemoveInvalid(tag);
     }
@@ -96,10 +110,18 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
         if (!createTag.Success)
             return;
 
-        if (!Tags.Any(tag => tag.Id == createTag.Value.Id))
-            Tags.Add(new TagVM(createTag.Value));
+        var (tag, alreadyExisted) = createTag.Value;
+        if (alreadyExisted)
+        {
+            if (NewTagNameField == newName)
+                HasDuplicateNewTagName = true;
 
-        NewTagNameField = "";
+            return;
+        }
+
+        Tags.Add(new TagVM(tag));
+        if (NewTagNameField == newName)
+            NewTagNameField = "";
     }
     #endregion
     

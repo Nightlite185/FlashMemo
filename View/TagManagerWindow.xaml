@@ -29,7 +29,9 @@
                    VerticalAlignment="Center" Foreground="White" Content="New tag"/>
             <Button DockPanel.Dock="Right" Margin="8,0,0,0"
                     Content="Add" Command="{Binding CreateTagCommand}"/>
-            <TextBox x:Name="NewTagNameBox" Padding="6,0" VerticalContentAlignment="Center"
+            <TextBox x:Name="NewTagNameBox" Padding="10,5" VerticalContentAlignment="Center"
+                     Background="{StaticResource NavBgBrush}" Foreground="White" CaretBrush="White"
+                     SelectionBrush="#8054B9FF" BorderBrush="#4A525C" BorderThickness="1.5" FontSize="14"
                      Text="{Binding NewTagNameField, UpdateSourceTrigger=PropertyChanged}"/>
         </DockPanel>
 

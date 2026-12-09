@@ -31,6 +31,17 @@ public class ImportExportUCTests(WpfTestHost host)
         view.Measure(new Size(540, 1_200));
         view.Arrange(new Rect(0, 0, 540, 1_200));
         var csvOptions = (ContentControl)view.FindName("CsvOptions");
+        var header = (ContentControl)view.FindName("TransferHeader");
+        var path = (TextBox)view.FindName("FilePathTextBox");
+
+        vm.MyPath = "";
+        view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+        Validation.GetErrors(path).Should().ContainSingle().Which.ErrorContent.ToString().Should().Be("Choose a file.");
+        Validation.GetHasError(header).Should().BeFalse();
+        Validation.GetHasError(csvOptions).Should().BeFalse();
+
+        path.SetCurrentValue(TextBox.TextProperty, "cards.csv");
+        Validation.GetHasError(path).Should().BeFalse();
 
         void AssertWarning(bool visible)
         {
@@ -95,6 +106,9 @@ public class ImportExportUCTests(WpfTestHost host)
         confirm.Content.Should().Be("Import");
         confirm.Command.Should().BeSameAs(vm.ConfirmCommand);
         confirm.IsEnabled.Should().BeFalse();
+        Validation.GetErrors(path).Should().ContainSingle().Which.ErrorContent.ToString().Should().Be("Choose a file.");
+        Validation.GetHasError(header).Should().BeFalse();
+        Validation.GetHasError(csvOptions).Should().BeFalse();
         confirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
         separators.Visibility.Should().Be(Visibility.Visible);
         csvOptions.ContentTemplate.Should().BeNull();

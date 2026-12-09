@@ -72,19 +72,7 @@ public class DecksUCTests(WpfTestHost host)
         vm.InitAsync().GetAwaiter().GetResult();
         builder.Invocations.Clear();
 
-        var activationStyles = new ResourceDictionary
-        {
-            Source = new Uri("/FlashMemo;component/View/ViewActivationStyles.xaml", UriKind.Relative)
-        };
-        var activationStyle = (Style)activationStyles["ViewActivationStyle"];
-        var conditions = activationStyle.Triggers.OfType<MultiDataTrigger>().Single().Conditions;
-        // Supply the two window conditions in the headless host and exercise the real popup binding.
-        foreach (var condition in conditions)
-        {
-            if (condition.Binding is Binding { Path.Path: nameof(Window.IsActive) or nameof(UIElement.IsVisible) })
-                condition.Binding = new Binding { Source = true };
-        }
-        view.Resources.MergedDictionaries.Add(activationStyles);
+        UseActiveWindowConditions(view);
         Layout(view);
         view.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
         view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
@@ -176,6 +164,39 @@ public class DecksUCTests(WpfTestHost host)
         finally
         {
             view.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+            vm.OnClosed();
+        }
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task InvalidTransferPopup_DoesNotMarkTheDecksViewInvalid(bool isImport) => host.Run(() =>
+    {
+        var (view, vm, _) = CreateView();
+        try
+        {
+            UseActiveWindowConditions(view);
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            FocusBoundaryBehavior.GetIsActive(view).Should().BeTrue();
+
+            ImportExportVMBase transfer = isImport
+                ? new ImportVM(() => { }, Mock.Of<IImportService>(), vm.DeckTree[0], new VMEventBus())
+                : new ExportVM(1, Mock.Of<IExportService>(), () => { }, [], []) { MyPath = "" };
+            transfer.HasErrors.Should().BeTrue();
+            vm.CurrentPopup = transfer;
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            var popup = (ContentControl)view.FindName("PopupContent");
+            FocusBoundaryBehavior.GetIsActive(view).Should().BeFalse();
+
+            popup.Content.Should().BeSameAs(transfer);
+            popup.Parent.Should().BeOfType<Grid>().Which.Visibility.Should().Be(Visibility.Visible);
+            Validation.GetHasError(popup).Should().BeFalse();
+            Validation.GetHasError(popup.Parent).Should().BeFalse();
+            Validation.GetHasError(view).Should().BeFalse();
+        }
+        finally
+        {
             vm.OnClosed();
         }
     });
@@ -511,6 +532,23 @@ public class DecksUCTests(WpfTestHost host)
         view.DataContext = vm;
         Layout(view);
         return (view, vm, repo);
+    }
+
+    private static void UseActiveWindowConditions(DecksUC view)
+    {
+        var activationStyles = new ResourceDictionary
+        {
+            Source = new Uri("/FlashMemo;component/View/ViewActivationStyles.xaml", UriKind.Relative)
+        };
+        var activationStyle = (Style)activationStyles["ViewActivationStyle"];
+        var conditions = activationStyle.Triggers.OfType<MultiDataTrigger>().Single().Conditions;
+        // Supply the two window conditions in the headless host and exercise the real popup binding.
+        foreach (var condition in conditions)
+        {
+            if (condition.Binding is Binding { Path.Path: nameof(Window.IsActive) or nameof(UIElement.IsVisible) })
+                condition.Binding = new Binding { Source = true };
+        }
+        view.Resources.MergedDictionaries.Add(activationStyles);
     }
 
     private static SfTreeView Tree(DecksUC view) => (SfTreeView)view.FindName("DeckTree");

@@ -645,13 +645,13 @@
         <Grid
             Grid.RowSpan="3"
             Background="#80000000"
-            Visibility="{Binding CurrentPopup,
+            Visibility="{Binding CurrentPopup, ValidatesOnNotifyDataErrors=False,
                 Converter={StaticResource NullToVisConverter}}">
 
             <!-- Popup content -->
             <ContentControl
             x:Name="PopupContent"
-            Content="{Binding CurrentPopup, NotifyOnTargetUpdated=True}"
+            Content="{Binding CurrentPopup, NotifyOnTargetUpdated=True, ValidatesOnNotifyDataErrors=False}"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"/>
         </Grid>

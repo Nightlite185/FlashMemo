@@ -9,7 +9,7 @@
                     <Condition Binding="{Binding IsActive, RelativeSource={RelativeSource AncestorType={x:Type Window}}}"
                                Value="True"/>
                     <Condition Binding="{Binding IsVisible, RelativeSource={RelativeSource Self}}" Value="True"/>
-                    <Condition Binding="{Binding CurrentPopup}" Value="{x:Null}"/>
+                    <Condition Binding="{Binding CurrentPopup, ValidatesOnNotifyDataErrors=False}" Value="{x:Null}"/>
                 </MultiDataTrigger.Conditions>
                 <Setter Property="helpers:FocusBoundaryBehavior.IsActive" Value="True"/>
             </MultiDataTrigger>

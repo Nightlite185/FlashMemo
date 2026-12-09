@@ -290,7 +290,8 @@
                     <RowDefinition Height="Auto"/>
                 </Grid.RowDefinitions>
 
-                <ContentControl x:Name="TransferHeader" Grid.Row="0" Margin="0,0,0,18" Content="{Binding}">
+                <ContentControl x:Name="TransferHeader" Grid.Row="0" Margin="0,0,0,18"
+                                Content="{Binding ValidatesOnNotifyDataErrors=False}">
                     <ContentControl.Style>
                         <Style TargetType="ContentControl">
                             <Setter Property="ContentTemplate" Value="{StaticResource ExportHeaderTemplate}"/>
@@ -434,7 +435,7 @@
                 </Border>
 
                 <ContentControl x:Name="CsvOptions" Grid.Row="3"
-                                Content="{Binding}" HorizontalContentAlignment="Stretch">
+                                Content="{Binding ValidatesOnNotifyDataErrors=False}" HorizontalContentAlignment="Stretch">
                     <ContentControl.Style>
                         <Style TargetType="ContentControl">
                             <Setter Property="Visibility" Value="Collapsed"/>

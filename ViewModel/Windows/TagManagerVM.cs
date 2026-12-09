@@ -17,7 +17,8 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
 {
     // TODO: expose the invalid tags somehow so the UI can show red around those, and update when removing / renaming to valid name.
     public ObservableCollection<TagVM> Tags { get; set; } = null!;
-    [ObservableProperty] public partial string NewTagNameField { get; set; } = "";
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(CreateTagCommand))]
+    public partial string NewTagNameField { get; set; } = "";
 
     internal async Task InitAsync()
     {
@@ -70,7 +71,9 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
         if (success) RemoveInvalid(tag);
     }
 
-    [RelayCommand]
+    private bool CanCreateTag => !string.IsNullOrWhiteSpace(NewTagNameField);
+
+    [RelayCommand(CanExecute = nameof(CanCreateTag))]
     private async Task CreateTag()
     {
         string newName = NewTagNameField;

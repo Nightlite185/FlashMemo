@@ -87,12 +87,21 @@ public class TagManagerWindowTests(WpfTestHost host)
             var add = FindButton(content, "Add");
             var remove = FindButton(content, "Remove selected");
 
+            input.Background.Should().BeSameAs(Application.Current.Resources["NavBgBrush"]);
+            ((SolidColorBrush)input.Foreground).Color.Should().Be(Colors.White);
+            ((SolidColorBrush)input.CaretBrush).Color.Should().Be(Colors.White);
+            add.IsEnabled.Should().BeFalse();
+            input.SetCurrentValue(TextBox.TextProperty, "  ");
+            add.IsEnabled.Should().BeFalse();
             RunAsyncCommand(add.Command);
             RunAsyncCommand(remove.Command);
             vm!.Tags.Should().BeEmpty();
 
             input.SetCurrentValue(TextBox.TextProperty, "Science");
+            add.IsEnabled.Should().BeTrue();
             RunAsyncCommand(add.Command);
+            input.Text.Should().BeEmpty();
+            add.IsEnabled.Should().BeFalse();
             input.SetCurrentValue(TextBox.TextProperty, "science");
             RunAsyncCommand(add.Command);
             vm.Tags.Should().ContainSingle();

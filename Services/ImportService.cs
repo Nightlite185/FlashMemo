@@ -16,6 +16,8 @@ namespace FlashMemo.Services;
 /// <summary>Provides methods for importing cards. Those methods handle their own exceptions and shouldn't be wrapped in another layer of net from the VM.</summary>
 public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogService dialogs, SafetyNet net, INoteSerializer serializer) : DbDependentClass(dbFactory), IImportService
 {
+    private static readonly TimeSpan MaxImportedInterval = TimeSpan.FromDays(3_650);
+
     #region public methods
     public async Task<ImportResult?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck)
     {
@@ -86,7 +88,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     }
 
     /// <summary>
-    /// Offers retry or cancel for CSV read failures. Invalid encoding, states, learning stages, or tags get an OK dialog.
+    /// Offers retry or cancel for CSV read failures. Invalid encoding and invalid states, stages, intervals, or tags get an OK dialog.
     /// Canceling or rejecting the file returns <see langword="null"/> before any database writes.
     /// </summary>
     public async Task<ImportResult?> TryImportCsvAsync(string path, IDeckMeta deck)
@@ -107,6 +109,9 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
             if (invalidColumn == "Tags")
                 message += " Tag names must use ASCII characters without commas.";
+
+            if (invalidColumn == CsvImportMap.IntervalDaysColumn)
+                message += $" Intervals must be between 0 and {MaxImportedInterval.Days} days.";
 
             dialogs.ShowError(message);
             return null;
@@ -212,6 +217,9 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
                 if (row.LearningStage is LearningStage stage && !Enum.IsDefined(stage))
                     return ([], totalRows, "Learning stage");
 
+                if (row.Interval is TimeSpan interval && (interval < TimeSpan.Zero || interval > MaxImportedInterval))
+                    return ([], totalRows, CsvImportMap.IntervalDaysColumn);
+
                 if (row.Tags.Any(name => !Tag.HasValidName(name)))
                     return ([], totalRows, "Tags");
 
@@ -219,7 +227,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             }
         }
         catch (TypeConverterException e) when (e.MemberMapData.Member?.Name is
-            nameof(CsvImportDTO.State) or nameof(CsvImportDTO.LearningStage))
+            nameof(CsvImportDTO.State) or nameof(CsvImportDTO.LearningStage) or nameof(CsvImportDTO.Interval))
         {
             return ([], totalRows, e.MemberMapData.Names[0]);
         }

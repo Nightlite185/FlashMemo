@@ -67,6 +67,8 @@ Existing files require confirmation before they are replaced. Export writes a te
 
 Select a deck, open its context menu, and choose **Import**. CSV and TXT imports require UTF-8, with or without a byte order mark (BOM).
 
+CSV values in **Interval days** must be between 0 and 3,650 days. If a review card's interval is zero or missing, it uses the destination deck's graduation interval.
+
 ### Track study progress
 
 Review lifetime activity, answer behavior, study pace, peak hours, and streaks from the statistics dashboard.

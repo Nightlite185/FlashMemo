@@ -72,7 +72,6 @@ public sealed class ImportServiceTests : IDisposable
     [InlineData(null)]
     [InlineData("")]
     [InlineData("0")]
-    [InlineData("-2")]
     public Task Learning_WithoutPositiveInterval_UsesTargetDeckStageInterval(string? interval)
         => Helpers.RunOnSta(async () =>
     {
@@ -127,16 +126,18 @@ public sealed class ImportServiceTests : IDisposable
         imported.Due.Should().Be(source.Due);
     });
 
-    [Fact]
-    public Task Review_PreservesPositiveIntervalAndDueDateAndIgnoresLearningStage()
+    [Theory]
+    [InlineData(12)]
+    [InlineData(3650)]
+    public Task Review_PreservesPositiveIntervalAndDueDateAndIgnoresLearningStage(int days)
         => Helpers.RunOnSta(async () =>
     {
         var card = await Import(("State", "Review"), ("Learning stage", "II"),
-            ("Interval days", "12"), ("Due date", "25/11/2026"));
+            ("Interval days", days.ToString(CultureInfo.InvariantCulture)), ("Due date", "25/11/2026"));
 
         card.State.Should().Be(CardState.Review);
         card.LearningStage.Should().BeNull();
-        card.Interval.Should().Be(TimeSpan.FromDays(12));
+        card.Interval.Should().Be(TimeSpan.FromDays(days));
         card.Due.Should().Be(new DateTime(2026, 11, 25));
     });
 
@@ -144,7 +145,6 @@ public sealed class ImportServiceTests : IDisposable
     [InlineData(null)]
     [InlineData("")]
     [InlineData("0")]
-    [InlineData("-2")]
     public Task Review_WithoutPositiveInterval_UsesTargetDeckGraduationInterval(string? interval)
         => Helpers.RunOnSta(async () =>
     {
@@ -158,6 +158,31 @@ public sealed class ImportServiceTests : IDisposable
         card.LearningStage.Should().BeNull();
         card.Interval.Should().Be(TimeSpan.FromDays(4));
     });
+
+    [Theory]
+    [InlineData("Review", "-1")]
+    [InlineData("Review", "3651")]
+    [InlineData("Review", "10000000")]
+    [InlineData("Review", "2147483647")]
+    [InlineData("Learning", "-2")]
+    [InlineData("New", "3651")]
+    public async Task Csv_WithOutOfRangeInterval_ShowsOkAndDoesNotOpenDatabase(string state, string interval)
+    {
+        string path = Path.Combine(importDirectory.FullName, "cards.csv");
+        await File.WriteAllTextAsync(path, "Front content,Back content,State,Interval days\r\n"
+            + $"first,back,Review,12\r\nsecond,back,{state},{interval}\r\n");
+        var dbFactory = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        const string message = "The CSV has an invalid value in the 'Interval days' column. Intervals must be between 0 and 3650 days.";
+        dialogs.Setup(dialog => dialog.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        (await service.TryImportCsvAsync(path, new Deck())).Should().BeNull();
+
+        dialogs.Verify(dialog => dialog.ShowError(message, "Error", DialogButtons.OK), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+        dbFactory.VerifyNoOtherCalls();
+    }
 
     [Theory]
     [InlineData("Learning", CardState.Learning)]

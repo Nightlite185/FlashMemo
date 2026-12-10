@@ -8,6 +8,7 @@ public sealed class CsvImportMap : ClassMap<CsvImportDTO>
 {
     internal const string FrontContentColumn = "Front content";
     internal const string BackContentColumn = "Back content";
+    internal const string IntervalDaysColumn = "Interval days";
 
     public CsvImportMap()
     {
@@ -24,7 +25,7 @@ public sealed class CsvImportMap : ClassMap<CsvImportDTO>
             .TypeConverterOption.NullValues("N/A");
 
         // CsvHelper's TimeSpan converter reads a whole number as a day count.
-        Map(dto => dto.Interval).Name("Interval days").Optional()
+        Map(dto => dto.Interval).Name(IntervalDaysColumn).Optional()
             .TypeConverterOption.NullValues("N/A", CsvExportDTO.LearningIntervalPlaceholder);
 
         Map(dto => dto.State).Name("State").Optional()

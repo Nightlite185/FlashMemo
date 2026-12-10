@@ -52,8 +52,16 @@ public class MainWindowBootstrapper(IServiceProvider sp, ILastSessionService lss
 
     public bool EnsureReadyForSwitch()
     {
-        if (App.Current.Windows.OfType<Window>()
-            .Any(window => window is not MainWindow and not UserSelectWindow))
+        //* had to add this assembly mention cuz it would incorrectly show dialog when debugging in VS
+        //* which creates its own "Microsoft.VisualStudio.DesignTools.WpfTap.WpfVisualTreeService.Adorners.AdornerWindow"
+        //* which obviously has nothing to do with what my if statement is checking.
+
+        var myWindows = App.Current.Windows
+            .OfType<Window>()
+            .Where(w => w.GetType().Assembly == typeof(MainWindow).Assembly)
+            .ToArray();
+
+        if (myWindows.Any(w => w is not MainWindow and not UserSelectWindow))
         {
             dialogs.ShowWarning(
                 title: "Close other windows",

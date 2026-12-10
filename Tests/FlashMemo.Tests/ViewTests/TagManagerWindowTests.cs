@@ -25,7 +25,8 @@ public class TagManagerWindowTests(WpfTestHost host)
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public Task CleanupClose_WaitsForTheSavedTagCheckAndClosesEitherWay(bool invalidTagsRemain) => host.Run(() =>
+    [InlineData(null)]
+    public Task CleanupClose_WaitsForTheSavedTagCheckAndClosesForEveryResult(bool? expectedResult) => host.Run(() =>
     {
         const long userId = 7;
         var savedTag = new Tag(1) { UserId = userId, Name = "old,tag" };
@@ -33,6 +34,10 @@ public class TagManagerWindowTests(WpfTestHost host)
         var tags = new Mock<ITagRepo>(MockBehavior.Strict);
         tags.Setup(repo => repo.GetInvalidTags(userId)).Returns(lookup.Task);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        if (expectedResult is null)
+            dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("recheck the saved tag names")),
+                "Error", DialogButtons.RetryCancel)).Returns(DialogResult.Cancel);
+
         var net = Helpers.GetSafetyNet(dialogs.Object);
         var service = new WindowService(null!, null!, null!, null!, null!, null!, null!,
             net, NullLogger<WindowService>.Instance);
@@ -54,13 +59,17 @@ public class TagManagerWindowTests(WpfTestHost host)
             closed.Should().BeFalse();
             vm.CleanupConfirmed.Should().BeNull();
 
-            lookup.SetResult(invalidTagsRemain ? [savedTag] : []);
+            if (expectedResult is null)
+                lookup.SetException(new IOException("Saved tags could not be read"));
+            else
+                lookup.SetResult(expectedResult.Value ? [] : [savedTag]);
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
 
             closed.Should().BeTrue();
-            cleanupConfirmedOnClose.Should().Be(!invalidTagsRemain);
+            cleanupConfirmedOnClose.Should().Be(expectedResult);
             tags.Verify(repo => repo.GetInvalidTags(userId), Times.Once);
-            dialogs.VerifyNoOtherCalls();
+            dialogs.VerifyAll();
+            dialogs.Invocations.Should().HaveCount(expectedResult is null ? 1 : 0);
         }
         finally
         {
@@ -295,6 +304,59 @@ public class TagManagerWindowTests(WpfTestHost host)
         {
             window.Close();
         }
+    });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task Login_WithDeclinedOrUnavailableCleanup_KeepsTheChooserAndDoesNotActivateTheUser(bool acceptCleanup)
+        => host.Run(() =>
+    {
+        const long userId = 7;
+        var savedTag = new Tag(1) { UserId = userId, Name = "old,tag" };
+        var tags = new Mock<ITagRepo>(MockBehavior.Strict);
+        tags.Setup(repo => repo.GetInvalidTags(userId)).ReturnsAsync([savedTag]);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(service => service.ShowInfo(It.Is<string>(message => message.Contains("has invalid tags")),
+            "Info", DialogButtons.OKCancel)).Returns(acceptCleanup ? DialogResult.OK : DialogResult.Cancel);
+        var net = Helpers.GetSafetyNet(dialogs.Object);
+
+        var services = new Mock<IServiceProvider>(MockBehavior.Strict);
+        var windows = new WindowService(services.Object, null!, null!, null!, null!, null!, null!,
+            net, NullLogger<WindowService>.Instance);
+        services.Setup(provider => provider.GetService(typeof(WindowService))).Returns(windows);
+        if (acceptCleanup)
+        {
+            tags.Setup(repo => repo.GetFromUser(userId)).ThrowsAsync(new IOException("Tags could not be loaded"));
+            dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("initialize the tag manager view")),
+                "Error", DialogButtons.RetryCancel)).Returns(DialogResult.Cancel);
+            services.Setup(provider => provider.GetService(typeof(TagManagerVMF))).Returns(
+                new TagManagerVMF(tags.Object, net, NullLogger<TagManagerVM>.Instance, null!, dialogs.Object));
+        }
+
+        var boot = new Mock<IMainWindowBootstrapper>(MockBehavior.Strict);
+        boot.Setup(service => service.EnsureReadyForSwitch()).Returns(true);
+        var session = new Mock<ILastSessionService>(MockBehavior.Strict);
+        session.Setup(service => service.SaveStateAsync()).Returns(Task.CompletedTask);
+        var cards = new Mock<ICardService>(MockBehavior.Strict);
+        var login = new LoginService(null!, boot.Object, services.Object, cards.Object, session.Object,
+            dialogs.Object, net, NullLogger<LoginService>.Instance, tags.Object);
+        var chooser = new UserSelectWindow();
+
+        try
+        {
+            login.ChangeUser(userId).GetAwaiter().GetResult().Should().BeFalse();
+
+            Application.Current.Windows.OfType<UserSelectWindow>().Should().ContainSingle().Which.Should().BeSameAs(chooser);
+            session.Verify(service => service.SaveStateAsync(), Times.Once);
+            session.VerifyNoOtherCalls();
+            cards.VerifyNoOtherCalls();
+            tags.Verify(repo => repo.GetInvalidTags(userId), Times.Once);
+            tags.Verify(repo => repo.GetFromUser(userId), acceptCleanup ? Times.Once() : Times.Never());
+            dialogs.VerifyAll();
+            dialogs.Invocations.Should().HaveCount(acceptCleanup ? 2 : 1);
+        }
+        finally { chooser.Close(); }
     });
 
     private static KeyEventArgs Press(UIElement element, PresentationSource source, Key key)

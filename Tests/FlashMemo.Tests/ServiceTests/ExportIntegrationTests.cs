@@ -5,12 +5,11 @@ using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.Tests.Fakes.Model;
+using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Factories;
-using FlashMemo.ViewModel.Popups;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FlashMemo.Tests.ServiceTests;
 
@@ -20,9 +19,9 @@ public class ExportIntegrationTests : IDisposable
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("FlashMemo-ExportIntegrationTests-");
 
     [Theory]
-    [InlineData(ExportFormat.txt)]
-    [InlineData(ExportFormat.csv)]
-    public Task Export_SelectedSubtreeUsesStoredXamlAndTagsWithoutChangingDatabase(ExportFormat format)
+    [InlineData(FileFormat.txt)]
+    [InlineData(FileFormat.csv)]
+    public Task Export_SelectedSubtreeUsesStoredXamlAndTagsWithoutChangingDatabase(FileFormat format)
         => Helpers.RunOnSta(async () =>
     {
         await new TestsDbSeeder(factory).SeedDefault();
@@ -50,32 +49,38 @@ public class ExportIntegrationTests : IDisposable
         var tree = await new DeckTreeBuilder(new DeckRepo(factory), counter).BuildAsync(7);
         var root = tree.Single(deck => deck.Id == 10);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        if (format == FileFormat.txt)
+            dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), ".txt separator conflict", DialogButtons.YesNo))
+                .Returns(DialogResult.Yes);
+
         bool closed = false;
-        var vm = await new ExportVMF(
-            new CardQueryService(factory, counter, options), new ExportService(new XamlNoteSerializer()),
-            counter, dialogs.Object,
-            NullLogger<ExportVM>.Instance, Helpers.GetSafetyNet(dialogs.Object))
+        var net = Helpers.GetSafetyNet(dialogs.Object);
+        var exporter = new ExportService(new XamlNoteSerializer(), new CardQueryService(factory, counter, options), dialogs.Object, net);
+        var vm = await new ExportVMF(exporter, counter, dialogs.Object, net)
             .TryCreateAsync(7, [root], () => closed = true);
         vm.Should().NotBeNull();
         vm!.Format = format;
-        vm.ExportPath = Path.Combine(directory.FullName, $"export.{format}");
-        if (format == ExportFormat.csv)
+        vm.MyPath = Path.Combine(directory.FullName, $"export.{format}");
+        if (format == FileFormat.csv)
             vm.CsvColumns.Single(column => column.Name == "Tags").IsSelected = true;
 
         await vm.ConfirmCommand.ExecuteAsync(null);
 
         closed.Should().BeTrue();
+        if (format == FileFormat.txt)
+            dialogs.Verify(service => service.ShowWarning(It.IsAny<string>(), ".txt separator conflict", DialogButtons.YesNo), Times.Once);
+
         dialogs.VerifyNoOtherCalls();
-        directory.GetFiles().Should().ContainSingle(file => file.FullName == vm.ExportPath);
-        if (format == ExportFormat.txt)
+        directory.GetFiles().Should().ContainSingle(file => file.FullName == vm.MyPath);
+        if (format == FileFormat.txt)
         {
-            (await File.ReadAllTextAsync(vm.ExportPath)).Should().Be(
+            (await File.ReadAllTextAsync(vm.MyPath)).Should().Be(
                 $"Root front - answer{Environment.NewLine}second line\n"
                 + $"Żółw, \"quoted\" 🐢 - answer{Environment.NewLine}second line\n");
         }
         else
         {
-            using var reader = new CsvReader(new StreamReader(vm.ExportPath), CultureInfo.InvariantCulture);
+            using var reader = new CsvReader(new StreamReader(vm.MyPath), CultureInfo.InvariantCulture);
             reader.Read().Should().BeTrue();
             reader.ReadHeader();
             reader.HeaderRecord.Should().Equal("Front content", "Back content", "Deck", "Due date", "Tags");

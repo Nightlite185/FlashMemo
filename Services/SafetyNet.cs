@@ -36,6 +36,7 @@ public class SafetyNet(ILogger<SafetyNet> logger, IDialogService dialogs)
         return result.Success;
     }
 
+    /// <param name="actionTried">"Something went wrong while trying to [...]"</param>
     /// <param name="retry">Generally put true for read-only operations, and false for ones that write.</param>
     public async Task<UnsafeActionResult<T>> TryUnsafe<T>(
         Func<Task<T>> action, string actionTried, bool retry,

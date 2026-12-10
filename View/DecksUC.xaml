@@ -1,4 +1,4 @@
-﻿<UserControl x:Class="FlashMemo.View.DecksUC"
+<UserControl x:Class="FlashMemo.View.DecksUC"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
@@ -7,9 +7,8 @@
              xmlns:windows="clr-namespace:FlashMemo.ViewModel.Windows" 
              xmlns:syncfusion="http://schemas.syncfusion.com/wpf"
              xmlns:wrappers="clr-namespace:FlashMemo.ViewModel.Wrappers"
-             xmlns:helpers="clr-namespace:FlashMemo.Helpers"
              x:Name="Root"
-             helpers:FocusBoundaryBehavior.EnableBoundaryFocusTracking="True"
+             Style="{DynamicResource ViewActivationStyle}"
              d:DataContext="{d:DesignInstance Type=windows:DecksVM}"
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800">
@@ -314,6 +313,12 @@
                                             </Style>
                                         </Separator.Style>
                                     </Separator>
+
+                                    <MenuItem
+                                        Header="Import"
+                                        Style="{StaticResource SingleDeckMenuItemStyle}"
+                                        Command="{Binding DataContext.ShowImportMenuCommand,
+                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
 
                                     <MenuItem
                                         Header="Export"
@@ -640,12 +645,13 @@
         <Grid
             Grid.RowSpan="3"
             Background="#80000000"
-            Visibility="{Binding CurrentPopup,
+            Visibility="{Binding CurrentPopup, ValidatesOnNotifyDataErrors=False,
                 Converter={StaticResource NullToVisConverter}}">
 
             <!-- Popup content -->
             <ContentControl
-            Content="{Binding CurrentPopup}"
+            x:Name="PopupContent"
+            Content="{Binding CurrentPopup, NotifyOnTargetUpdated=True, ValidatesOnNotifyDataErrors=False}"
             HorizontalAlignment="Center"
             VerticalAlignment="Center"/>
         </Grid>

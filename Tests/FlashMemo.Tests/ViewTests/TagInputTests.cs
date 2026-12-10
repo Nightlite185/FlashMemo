@@ -15,6 +15,7 @@ using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
 using Moq;
 using Syncfusion.Licensing;
+using Syncfusion.UI.Xaml.SfToastNotification;
 using Syncfusion.Windows.Controls.Input;
 
 namespace FlashMemo.Tests.ViewTests;
@@ -28,9 +29,9 @@ public class TagInputTests(WpfTestHost host)
     public Task Enter_SavesBeforePublishingAndKeepsFailedTextAvailable(bool succeeds) => host.Run(() =>
     {
         using var flow = CreateFlow();
-        flow.Input.Text = "  New tag  ";
-        var completion = new TaskCompletionSource<Tag>();
-        flow.Repo.Setup(repo => repo.GetOrCreate(It.Is<Tag>(tag => tag.Name == "New tag")))
+        flow.Input.Text = "  biology  class  ";
+        var completion = new TaskCompletionSource<(Tag Tag, bool alreadyExisted)>();
+        flow.Repo.Setup(repo => repo.GetOrCreate(It.Is<Tag>(tag => tag.Name == "biology  class")))
             .Returns(completion.Task);
 
         Press(flow, Key.Enter).Handled.Should().BeTrue();
@@ -42,8 +43,8 @@ public class TagInputTests(WpfTestHost host)
         Press(flow, Key.Enter);
         flow.Repo.Verify(repo => repo.GetOrCreate(It.IsAny<Tag>()), Times.Once);
 
-        var saved = new Tag { Id = 4, UserId = 7, Name = "New tag" };
-        if (succeeds) completion.SetResult(saved);
+        var saved = new Tag { Id = 4, UserId = 7, Name = "biology  class" };
+        if (succeeds) completion.SetResult((saved, false));
         else completion.SetException(new IOException());
         Pump();
 
@@ -51,13 +52,13 @@ public class TagInputTests(WpfTestHost host)
         flow.Input.IsEnabled.Should().BeTrue();
         if (!succeeds)
         {
-            flow.Input.Text.Should().Be("  New tag  ");
+            flow.Input.Text.Should().Be("  biology  class  ");
             flow.Host.Tags.Should().ContainSingle();
             flow.VM.SelectedTags.Should().ContainSingle();
             Tokens(flow).Should().ContainSingle();
             flow.Dialogs.Verify(dialog => dialog.ShowError(
                 It.IsAny<string>(), "Error", DialogButtons.OK), Times.Once);
-            flow.Repo.Setup(repo => repo.GetOrCreate(It.IsAny<Tag>())).ReturnsAsync(saved);
+            flow.Repo.Setup(repo => repo.GetOrCreate(It.IsAny<Tag>())).ReturnsAsync((saved, true));
             Press(flow, Key.Enter);
             Pump();
         }
@@ -66,6 +67,76 @@ public class TagInputTests(WpfTestHost host)
         flow.VM.SelectedTags.Select(tag => tag.Id).Should().Equal(1, 4);
         flow.Host.Tags.Select(tag => tag.Id).Should().Equal(1, 4);
         Tokens(flow).Should().HaveCount(2);
+    });
+
+    [Fact]
+    public Task Loaded_WarnsOnceWhenInvalidStoredTagsWereHidden() => host.Run(() =>
+    {
+        var shown = new List<ToastOptions>();
+        using (var clean = CreateFlow((_, toast) => shown.Add(toast)))
+        {
+            clean.Control.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            shown.Should().BeEmpty();
+        }
+
+        var legacy = new Tag { Id = 4, UserId = 7, Name = "old,tag" };
+        using var flow = CreateFlow((_, toast) => shown.Add(toast), legacy);
+        flow.Control.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+        flow.Control.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+
+        var warning = shown.Should().ContainSingle().Subject;
+        warning.Message.Should().Contain("hidden from suggestions");
+        warning.Severity.Should().Be(ToastSeverity.Warning);
+        flow.VM.AllTags.Should().NotContain(tag => tag.Id == legacy.Id);
+    });
+
+    [Fact]
+    public Task TypingAndPaste_BlockInvalidCharactersWithoutChangingTheDraft() => host.Run(() =>
+    {
+        using var flow = CreateFlow();
+        flow.Input.Text = "draft";
+        foreach (string text in new[] { "more-1", ",", "Ż", "\t", "\u007F" })
+        {
+            bool invalid = text != "more-1";
+            var composition = new TextComposition(InputManager.Current, flow.Input, text);
+            var typing = new TextCompositionEventArgs(Keyboard.PrimaryDevice, composition)
+            {
+                RoutedEvent = TextCompositionManager.PreviewTextInputEvent
+            };
+            flow.Input.RaiseEvent(typing);
+            typing.Handled.Should().Be(invalid);
+
+            var clipboard = new DataObject(DataFormats.UnicodeText, text);
+            var paste = new DataObjectPastingEventArgs(clipboard, false, DataFormats.UnicodeText)
+            {
+                RoutedEvent = DataObject.PastingEvent
+            };
+            flow.Input.RaiseEvent(paste);
+            paste.CommandCancelled.Should().Be(invalid);
+            flow.Input.Text.Should().Be("draft");
+        }
+    });
+
+    [Theory]
+    [InlineData("New,tag")]
+    [InlineData("Żółw")]
+    [InlineData("New\u00A0")]
+    public Task Enter_WhenInvalidTextReachesTheViewModel_LeavesItOpenForEditing(string text) => host.Run(() =>
+    {
+        using var flow = CreateFlow();
+        flow.Input.Text = text;
+
+        Press(flow, Key.Enter).Handled.Should().BeTrue();
+        Pump();
+
+        flow.Dialogs.Verify(dialog => dialog.ShowError(
+            It.Is<string>(message => message.Contains("invalid characters")), "Error", DialogButtons.OK), Times.Once);
+        flow.Repo.Verify(repo => repo.GetOrCreate(It.IsAny<Tag>()), Times.Never);
+        flow.Input.Text.Should().Be(text);
+        flow.Input.IsEnabled.Should().BeTrue();
+        flow.Control.IsCommitting.Should().BeFalse();
+        flow.Host.Tags.Should().ContainSingle();
+        Tokens(flow).Should().ContainSingle();
     });
 
     [Fact]
@@ -91,7 +162,7 @@ public class TagInputTests(WpfTestHost host)
     public Task DuplicateEnter_DoesNotAddOrRenameTheSharedTag() => host.Run(() =>
     {
         using var flow = CreateFlow();
-        flow.Input.Text = "ALPHA";
+        flow.Input.Text = " ALPHA ";
 
         Press(flow, Key.Enter);
         Pump();
@@ -140,7 +211,8 @@ public class TagInputTests(WpfTestHost host)
         flow.VM.AllTags.Should().HaveCount(3);
     });
 
-    private static Flow CreateFlow()
+    private static Flow CreateFlow(
+        Action<DependencyObject, ToastOptions>? showToast = null, params Tag[] storedTags)
     {
         // Register the same embedded key as the app without starting App or running migrations.
         using (var stream = typeof(App).Assembly.GetManifestResourceStream("FlashMemo.SyncfusionLicense"))
@@ -161,15 +233,17 @@ public class TagInputTests(WpfTestHost host)
             new() { Id = 3, UserId = 7, Name = "Gamma" }
         ];
         var repo = new Mock<ITagRepo>(MockBehavior.Strict);
-        repo.Setup(value => value.GetFromUser(7)).ReturnsAsync(tags);
+        repo.Setup(value => value.GetFromUser(7)).ReturnsAsync([.. tags, .. storedTags]);
         var tagHost = new TagHost();
         tagHost.Tags.Add(new TagVM(tags[0]));
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         dialogs.Setup(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK))
             .Returns(DialogResult.OK);
-        var vm = new CardTagsVMF(repo.Object, Mock.Of<IVMEventBus>(), Helpers.GetSafetyNet(dialogs.Object))
+        var vm = new CardTagsVMF(repo.Object, Mock.Of<IVMEventBus>(), Helpers.GetSafetyNet(dialogs.Object), dialogs.Object)
             .CreateAsync(7, tagHost).GetAwaiter().GetResult();
-        var control = new TagInput { DataContext = vm, Width = 500 };
+        var control = showToast is null ? new TagInput() : new TagInput(showToast);
+        control.DataContext = vm;
+        control.Width = 500;
         var input = (SfTextBoxExt)control.FindName("Input");
         var source = new HwndSource(new HwndSourceParameters("FlashMemo tag input test")
         {

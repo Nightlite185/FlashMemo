@@ -26,7 +26,7 @@ public class TagRepo(IDbContextFactory<AppDbContext> factory): DbDependentClass(
             .Select(c => c.Tags)
             .SingleAsync();
     }
-    public async Task<Tag> GetOrCreate(Tag newTag)
+    public async Task<(Tag Tag, bool alreadyExisted)> GetOrCreate(Tag newTag)
     {
         await using var db = GetDb;
 
@@ -35,14 +35,14 @@ public class TagRepo(IDbContextFactory<AppDbContext> factory): DbDependentClass(
             .SingleOrDefaultAsync(t => t.UserId == newTag.UserId && t.Name == newTag.Name);
 
         if (await findExisting() is Tag existing)
-            return existing;
+            return (existing, true);
 
         await db.Tags.AddAsync(newTag);
 
         try
         {
             await db.SaveChangesAsync();
-            return newTag;
+            return (newTag, false);
         }
 
         catch (DbUpdateException e) when (e.InnerException is SqliteException { SqliteExtendedErrorCode: SqliteUniqueConstraint })
@@ -50,7 +50,7 @@ public class TagRepo(IDbContextFactory<AppDbContext> factory): DbDependentClass(
             // Another caller may have created this same user/name after our lookup.
             // Other persistence failures still propagate to the caller's SafetyNet.
             if (await findExisting() is Tag concurrent)
-                return concurrent;
+                return (concurrent, true);
 
             throw;
         }
@@ -62,18 +62,37 @@ public class TagRepo(IDbContextFactory<AppDbContext> factory): DbDependentClass(
             .Where(t => t.Id == tagId)
             .ExecuteDeleteAsync();
     }
-    public async Task SaveEdited(Tag updated)
+    public async Task Remove(IEnumerable<long> ids)
+    {
+        await using var db = GetDb;
+        await db.Tags
+            .Where(t => ids.Contains(t.Id))
+            .ExecuteDeleteAsync();
+    }
+    /// <inheritdoc/>
+    /// <exception cref="DbUpdateConcurrencyException"></exception>
+    public async Task<bool> TryRename(long id, string newName)
     {
         await using var db = GetDb;
 
-        var tracked = await db.Tags
-            .SingleAsync(t => t.Id == updated.Id);
+        try
+        {
+            int updated = await db.Tags
+                .Where(tag => tag.Id == id)
+                .ExecuteUpdateAsync(opt => opt
+                .SetProperty(t => t.Name, newName));
 
-        db.Entry(tracked)
-            .CurrentValues
-            .SetValues(updated);
+            if (updated == 0)
+                throw new DbUpdateConcurrencyException(
+                "The tag no longer exists.");
 
-        await db.SaveChangesAsync();
+            return true;
+        }
+
+        catch (SqliteException e)
+        when (e.SqliteExtendedErrorCode == SqliteUniqueConstraint){ 
+            return false; 
+        }
     }
     public async Task<Tag> GetById(long tagId)
     {
@@ -81,5 +100,11 @@ public class TagRepo(IDbContextFactory<AppDbContext> factory): DbDependentClass(
         return await db.Tags
             .AsNoTracking()
             .SingleAsync(t => t.Id == tagId);
+    }
+    public async Task<IReadOnlyCollection<Tag>> GetInvalidTags(long userId)
+    {
+        return (await GetFromUser(userId))
+            .Where(t => !t.HasValidName())
+            .ToArray();
     }
 }

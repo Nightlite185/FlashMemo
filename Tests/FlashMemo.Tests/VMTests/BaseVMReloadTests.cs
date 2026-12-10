@@ -100,9 +100,9 @@ public class BaseVMReloadTests
             .Returns(DialogResult.Cancel);
         var vm = new DecksVM(null!, tree.Object, null!, null!, null!, 7,
             new VMEventBus(), null!, NullLogger<DecksVM>.Instance, dialogs.Object,
-            null!, Helpers.GetSafetyNet(dialogs.Object), null!);
+            null!, Helpers.GetSafetyNet(dialogs.Object), null!, null!);
 
-        await vm.ReloadDomainCommand.ExecuteAsync(null);
+        await vm.TryReloadDomainCommand.ExecuteAsync(null);
 
         tree.VerifyAll();
         dialogs.Verify(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel), Times.Once());

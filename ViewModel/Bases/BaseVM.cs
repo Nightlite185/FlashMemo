@@ -9,6 +9,7 @@ public abstract record NavigationRequest; // base request type
 public record UserSelectNavRequest(long CurrentUserId): NavigationRequest;
 public record BrowseNavRequest(long UserId): NavigationRequest;
 public record UserOptionsNavRequest(long UserId): NavigationRequest;
+public record TagManagerNavRequest(long UserId, bool CleanupMode = false): NavigationRequest;
 public record EditCardNavRequest(long CardId, long UserId): NavigationRequest;
 public record CreateCardNavRequest(IDeckMeta TargetDeck): NavigationRequest;
 public record DeckOptionsNavRequest(long DeckId): NavigationRequest;

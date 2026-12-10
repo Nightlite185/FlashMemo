@@ -2,6 +2,7 @@ using FlashMemo.Model;
 using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
 using FlashMemo.ViewModel.Other;
+using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
 
@@ -159,4 +160,28 @@ public interface IDialogService
     DialogResult ShowError(string message, string title = "Error", DialogButtons buttons = DialogButtons.OK);
     DialogResult ShowInfo(string message, string title = "Info", DialogButtons buttons = DialogButtons.OK);
     void ShowNoCardsFoundToExport();
+    void ShowInvalidPath();
+}
+
+/// <summary>Exports cards to a file. Handles preparation and save failures internally.</summary>
+public interface IExportService
+{
+    /// <summary>Exports the selected cards as text using the supplied separators.</summary>
+    /// <returns>The number of cards saved, zero if there were no cards, or <see langword="null"/> if the export failed or was canceled.</returns>
+    Task<int?> TryExportTxtAsync(string path, long userId, ICollection<long> deckIds,
+        string fieldSeparator, char noteSeparator);
+
+    /// <summary>Exports the selected cards as CSV using the supplied columns and deck tree.</summary>
+    /// <returns>The number of cards saved, zero if there were no cards, or <see langword="null"/> if the export failed or was canceled.</returns>
+    Task<int?> TryExportCsvAsync(string path, long userId, ICollection<long> deckIds,
+        ICollection<DeckNode> deckTree, IEnumerable<CsvExportColumn> columns);
+}
+
+public readonly record struct ImportResult(
+    int ImportedCount, int TotalRows);
+
+public interface IImportService
+{
+    Task<ImportResult?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck);
+    Task<ImportResult?> TryImportCsvAsync(string path, IDeckMeta deck);
 }

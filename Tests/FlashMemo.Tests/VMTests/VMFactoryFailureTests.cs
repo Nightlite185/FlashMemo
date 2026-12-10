@@ -80,6 +80,32 @@ public class VMFactoryFailureTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
+    public async Task TagManager_InitializationCanBeRetriedOrCanceled(bool retry)
+    {
+        var tags = new Mock<ITagRepo>(MockBehavior.Strict);
+        tags.SetupSequence(repo => repo.GetFromUser(7))
+            .ThrowsAsync(new IOException())
+            .ReturnsAsync(new[] { new Tag(1) { UserId = 7, Name = "Science" } });
+        var dialogs = ErrorDialogs(retry);
+        var factory = new TagManagerVMF(tags.Object, Helpers.GetSafetyNet(dialogs.Object),
+            NullLogger<TagManagerVM>.Instance, Mock.Of<IUserOptionsService>(), dialogs.Object);
+
+        var vm = await factory.TryCreateAsync(7);
+
+        if (retry)
+            vm!.Tags.Should().ContainSingle().Which.Name.Should().Be("Science");
+        else
+            vm.Should().BeNull();
+        tags.Verify(repo => repo.GetFromUser(7), Times.Exactly(retry ? 2 : 1));
+        dialogs.Verify(service => service.ShowError(
+            It.Is<string>(message => message.Contains("initialize the tag manager view")),
+            "Error", DialogButtons.RetryCancel), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
     public async Task FailedDisplayCreation_PreservesTheCurrentDisplay(bool review)
     {
         var dialogs = ErrorDialogs(retry: false);

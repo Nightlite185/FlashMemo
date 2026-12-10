@@ -49,9 +49,9 @@ public class WindowVMReplacementTests(WpfTestHost host)
     });
 
     [Fact]
-    public Task SwitchingUsers_WithAnotherWindowOpen_WarnsWithoutSavingOrClosingIt() => host.Run(() =>
+    public Task SwitchingUsers_WithAnotherFlashMemoWindow_WarnsWithoutSavingOrClosingIt() => host.Run(() =>
     {
-        var other = new Window();
+        var other = new TagManagerWindow();
         bool closed = false;
         other.Closed += (_, _) => closed = true;
         var session = new Mock<ILastSessionService>(MockBehavior.Strict);
@@ -59,8 +59,8 @@ public class WindowVMReplacementTests(WpfTestHost host)
         var dialogs = new Mock<IDialogService>();
         var bootstrapper = new MainWindowBootstrapper(null!, session.Object,
             NullLogger<MainWindowBootstrapper>.Instance, dialogs.Object);
-        var login = new LoginService(null!, bootstrapper, cards.Object, session.Object, dialogs.Object,
-            Helpers.GetSafetyNet(dialogs.Object), NullLogger<LoginService>.Instance);
+        var login = new LoginService(null!, bootstrapper, null!, cards.Object, session.Object, dialogs.Object,
+            Helpers.GetSafetyNet(dialogs.Object), NullLogger<LoginService>.Instance, null!);
 
         try
         {
@@ -75,15 +75,18 @@ public class WindowVMReplacementTests(WpfTestHost host)
     });
 
     [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public Task SwitchingUsers_WithOnlyMainAndChooserWindows_IsAllowed(bool hasMain, bool hasChooser)
+    [InlineData(false, false, false)]
+    [InlineData(false, true, false)]
+    [InlineData(true, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(false, true, true)]
+    public Task SwitchingUsers_WithoutOtherFlashMemoWindows_IsAllowed(
+        bool hasMain, bool hasChooser, bool hasExternalWindow)
         => host.Run(() =>
     {
         var main = hasMain ? new MainWindow() : null;
         var chooser = hasChooser ? new UserSelectWindow() : null;
+        var external = hasExternalWindow ? new Window() : null;
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var bootstrapper = new MainWindowBootstrapper(null!, null!,
             NullLogger<MainWindowBootstrapper>.Instance, dialogs.Object);
@@ -95,6 +98,7 @@ public class WindowVMReplacementTests(WpfTestHost host)
         }
         finally
         {
+            external?.Close();
             chooser?.Close();
             main?.Close();
         }

@@ -1,11 +1,13 @@
 using FlashMemo.Model;
 using FlashMemo.Model.Persistence;
+using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Factories;
 using FlashMemo.ViewModel.Other;
 using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -14,6 +16,22 @@ namespace FlashMemo.Tests.ServiceTests;
 
 public class LoginServiceTests
 {
+    [Fact]
+    public void StartupServices_CanResolveLoginAndUserSelection()
+    {
+        var logs = Directory.CreateTempSubdirectory("FlashMemo-StartupTests-");
+        try
+        {
+            using var services = App.ConfigureServices(logs.FullName).BuildServiceProvider();
+            services.GetRequiredService<WindowService>().Should().NotBeNull();
+            services.GetRequiredService<ILoginService>().Should().BeOfType<LoginService>();
+        }
+        finally
+        {
+            logs.Delete(recursive: true);
+        }
+    }
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(true, false)]
@@ -56,7 +74,7 @@ public class LoginServiceTests
 
         await flow.Login.ChangeUser(2);
 
-        flow.Phases.Should().Equal("save", "load cache", "unbury", "heatmap", "decks", "activate main", "remember");
+        flow.Phases.Should().Equal("save", "check tags", "load cache", "unbury", "heatmap", "decks", "activate main", "remember");
         flow.OriginalCache.UserId.Should().Be(1);
         flow.OriginalCache.LastUsedDeckId.Should().Be(11);
         flow.ActiveCache.Should().BeSameAs(flow.LoadedCache);
@@ -210,7 +228,7 @@ public class LoginServiceTests
             var heatmap = new HeatmapVMF(Activity.Object, Options.Object, bus.Object, NullLogger<HeatmapVM>.Instance,
                 Dialogs.Object, net);
             var decks = new DecksVMF(null!, Tree.Object, bus.Object, heatmap, Session.Object, Options.Object, null!,
-                NullLogger<DecksVM>.Instance, Dialogs.Object, null!, net, null!);
+                NullLogger<DecksVM>.Instance, Dialogs.Object, null!, net, null!, null!);
             var main = new MainVMF(new DisplayControlFactory(decks, null!, null!), null!, Session.Object,
                 bus.Object, NullLogger<MainVM>.Instance, Dialogs.Object, net);
             Boot.Setup(boot => boot.ActivateMainVM(It.IsAny<MainVM>())).Callback<MainVM>(vm =>
@@ -218,7 +236,11 @@ public class LoginServiceTests
                 ActivatedVM = vm;
                 Phases.Add("activate main");
             });
-            Login = new LoginService(main, Boot.Object, Cards.Object, Session.Object, Dialogs.Object, net, Logger.Object);
+            var tags = new Mock<ITagRepo>(MockBehavior.Strict);
+            tags.Setup(repo => repo.GetInvalidTags(2)).Callback(() => Phases.Add("check tags"))
+                .ReturnsAsync(Array.Empty<Tag>());
+            Login = new LoginService(main, Boot.Object, null!, Cards.Object, Session.Object, Dialogs.Object,
+                net, Logger.Object, tags.Object);
         }
 
         public void Dispose() => ActivatedVM?.OnClosed();

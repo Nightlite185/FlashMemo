@@ -6,7 +6,7 @@ using FlashMemo.Helpers;
 
 namespace FlashMemo.Tests.ViewTests;
 
-[CollectionDefinition("WPF")]
+[CollectionDefinition("WPF", DisableParallelization = true)]
 public class WpfTestCollection : ICollectionFixture<WpfTestHost>;
 
 // WPF controls share one STA thread. Never start FlashMemo.App or open a window:

@@ -24,7 +24,7 @@ public class DatabaseGeneratedIdTests : IDisposable
             .AddNewDeck(Deck.CreateNew("deck", user.Id, null));
         deck.Id.Should().BePositive();
 
-        var tag = await new TagRepo(factory)
+        var (tag, _) = await new TagRepo(factory)
             .GetOrCreate(Tag.CreateNew("tag", user.Id));
         tag.Id.Should().BePositive();
 

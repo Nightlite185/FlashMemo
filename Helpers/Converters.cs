@@ -8,7 +8,7 @@ using System.Windows.Media;
 using AutoMapper;
 using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
-using FlashMemo.ViewModel.Popups;
+using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Wrappers;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
@@ -115,7 +115,7 @@ public partial class EnumToReadableTextConverter : IValueConverter
 
         var enumText = value.ToString() ?? string.Empty;
 
-        if (value is ExportFormat) 
+        if (value is FileFormat) 
             return value.ToString()!;
         
         if (enumText.Length == 0)

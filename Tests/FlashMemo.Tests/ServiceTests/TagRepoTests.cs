@@ -22,10 +22,13 @@ public sealed class TagRepoTests : IDisposable
         var reused = await repo.GetOrCreate(Tag.CreateNew("study", 7));
         var otherUser = await repo.GetOrCreate(Tag.CreateNew("Study", 8));
 
-        first.Id.Should().BePositive();
-        reused.Id.Should().Be(first.Id);
-        reused.Name.Should().Be("Study");
-        otherUser.Id.Should().NotBe(first.Id);
+        first.Tag.Id.Should().BePositive();
+        first.alreadyExisted.Should().BeFalse();
+        reused.Tag.Id.Should().Be(first.Tag.Id);
+        reused.Tag.Name.Should().Be("Study");
+        reused.alreadyExisted.Should().BeTrue();
+        otherUser.Tag.Id.Should().NotBe(first.Tag.Id);
+        otherUser.alreadyExisted.Should().BeFalse();
         await using var db = factory.CreateDbContext();
         (await db.Tags.CountAsync()).Should().Be(2);
     }
@@ -42,8 +45,9 @@ public sealed class TagRepoTests : IDisposable
         var racingFactory = new Mock<IDbContextFactory<AppDbContext>>();
         racingFactory.Setup(value => value.CreateDbContext()).Returns(() => new AppDbContext(options));
 
-        var tag = await new TagRepo(racingFactory.Object).GetOrCreate(Tag.CreateNew("Study", 7));
+        var (tag, alreadyExisted) = await new TagRepo(racingFactory.Object).GetOrCreate(Tag.CreateNew("Study", 7));
 
+        alreadyExisted.Should().BeTrue();
         tag.Id.Should().BePositive();
         await using var db = factory.CreateDbContext();
         (await db.Tags.SingleAsync()).Id.Should().Be(tag.Id);

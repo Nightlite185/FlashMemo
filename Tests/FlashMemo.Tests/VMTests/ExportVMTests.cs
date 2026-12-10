@@ -4,12 +4,12 @@ using CsvHelper;
 using FlashMemo.Model;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
+using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Factories;
 using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
 using Moq;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FlashMemo.Tests.VMTests;
 
@@ -22,28 +22,34 @@ public class ExportVMTests : IDisposable
     {
         var vm = await CreateViewModel();
 
-        Path.GetExtension(vm.ExportPath).Should().Be(".txt");
+        Path.GetExtension(vm.MyPath).Should().Be(".txt");
         vm.HasErrors.Should().BeFalse();
         vm.ConfirmCommand.CanExecute(null).Should().BeTrue();
     }
 
     [Theory]
-    [InlineData("", false)]
-    [InlineData("   ", false)]
-    [InlineData("export", false)]
-    [InlineData("export.csv", false)]
-    [InlineData("export.txt.csv", false)]
-    [InlineData("invalid?.txt", false)]
-    [InlineData("export.txt", true)]
-    [InlineData("export.TXT", true)]
-    public async Task ExportPath_ReportsErrorsAndControlsConfirmation(string fileName, bool valid)
+    [InlineData(FileFormat.txt, "", false)]
+    [InlineData(FileFormat.txt, "   ", false)]
+    [InlineData(FileFormat.txt, "export", false)]
+    [InlineData(FileFormat.txt, "export.csv", false)]
+    [InlineData(FileFormat.txt, "export.txt.csv", false)]
+    [InlineData(FileFormat.txt, "invalid?.txt", false)]
+    [InlineData(FileFormat.txt, "export.txt", true)]
+    [InlineData(FileFormat.txt, "export.TXT", true)]
+    [InlineData(FileFormat.csv, "export", false)]
+    [InlineData(FileFormat.csv, "export.txt", false)]
+    [InlineData(FileFormat.csv, "export.csv.txt", false)]
+    [InlineData(FileFormat.csv, "export.csv", true)]
+    [InlineData(FileFormat.csv, "export.CSV", true)]
+    public async Task ExportPath_ReportsErrorsAndControlsConfirmation(FileFormat format, string fileName, bool valid)
     {
         var vm = await CreateViewModel();
-        vm.ExportPath = string.IsNullOrWhiteSpace(fileName)
+        vm.Format = format;
+        vm.MyPath = string.IsNullOrWhiteSpace(fileName)
             ? fileName
             : Path.Combine(Path.GetTempPath(), fileName);
 
-        vm.GetErrors(nameof(ExportVM.ExportPath)).Any().Should().Be(!valid);
+        vm.GetErrors(nameof(ExportVM.MyPath)).Any().Should().Be(!valid);
         vm.ConfirmCommand.CanExecute(null).Should().Be(valid);
     }
 
@@ -51,9 +57,9 @@ public class ExportVMTests : IDisposable
     public async Task FolderPath_IsRejected()
     {
         var vm = await CreateViewModel();
-        vm.ExportPath = Path.GetTempPath();
+        vm.MyPath = Path.GetTempPath();
 
-        vm.GetErrors(nameof(ExportVM.ExportPath)).Should().NotBeEmpty();
+        vm.GetErrors(nameof(ExportVM.MyPath)).Should().NotBeEmpty();
         vm.ConfirmCommand.CanExecute(null).Should().BeFalse();
     }
 
@@ -64,8 +70,8 @@ public class ExportVMTests : IDisposable
         int commandChanges = 0;
         vm.ConfirmCommand.CanExecuteChanged += (_, _) => commandChanges++;
 
-        vm.ExportPath = Path.Combine(Path.GetTempPath(), "export.csv");
-        vm.ExportPath = Path.Combine(Path.GetTempPath(), "export.txt");
+        vm.MyPath = Path.Combine(Path.GetTempPath(), "export.csv");
+        vm.MyPath = Path.Combine(Path.GetTempPath(), "export.txt");
 
         vm.HasErrors.Should().BeFalse();
         vm.ConfirmCommand.CanExecute(null).Should().BeTrue();
@@ -74,10 +80,14 @@ public class ExportVMTests : IDisposable
 
     [Theory]
     [InlineData(NoteSeparator.Tab, "\t")]
+    [InlineData(NoteSeparator.Tab, "::\t")]
     [InlineData(NoteSeparator.Enter, "\n")]
+    [InlineData(NoteSeparator.Enter, "::\n")]
     [InlineData(NoteSeparator.Space, " ")]
+    [InlineData(NoteSeparator.Space, " - ")]
     [InlineData(NoteSeparator.SemiColon, ";")]
-    public async Task MatchingSeparators_AreReportedOnBothInputs_AndClearWhenNoteSeparatorChanges(
+    [InlineData(NoteSeparator.SemiColon, "::;::")]
+    public async Task OverlappingSeparators_AreReportedOnBothInputs_AndClearWhenNoteSeparatorChanges(
         NoteSeparator separator, string text)
     {
         var vm = await CreateViewModel();
@@ -98,7 +108,7 @@ public class ExportVMTests : IDisposable
     public async Task ChangingFieldSeparator_ClearsBothSeparatorErrors()
     {
         var vm = await CreateViewModel();
-        vm.FieldSeparator = ";";
+        vm.FieldSeparator = "::;::";
         vm.NoteSep = NoteSeparator.SemiColon;
 
         vm.HasErrors.Should().BeTrue();
@@ -123,19 +133,19 @@ public class ExportVMTests : IDisposable
     public async Task ChangingFormat_UpdatesTheExtensionAndClearsUnsupportedFormatErrors()
     {
         var vm = await CreateViewModel();
-        vm.Format = (ExportFormat)99;
-        vm.ExportPath = Path.Combine(Path.GetTempPath(), "export.csv");
+        vm.Format = (FileFormat)99;
+        vm.MyPath = Path.Combine(Path.GetTempPath(), "export.csv");
 
         vm.GetErrors(nameof(ExportVM.Format)).Should().NotBeEmpty();
         vm.ConfirmCommand.CanExecute(null).Should().BeFalse();
 
-        vm.Format = ExportFormat.txt;
+        vm.Format = FileFormat.txt;
 
         vm.GetErrors(nameof(ExportVM.Format)).Should().BeEmpty();
-        Path.GetExtension(vm.ExportPath).Should().Be(".txt");
-        vm.GetErrors(nameof(ExportVM.ExportPath)).Should().BeEmpty();
+        Path.GetExtension(vm.MyPath).Should().Be(".txt");
+        vm.GetErrors(nameof(ExportVM.MyPath)).Should().BeEmpty();
 
-        vm.ExportPath = Path.Combine(Path.GetTempPath(), "export.txt");
+        vm.MyPath = Path.Combine(Path.GetTempPath(), "export.txt");
 
         vm.HasErrors.Should().BeFalse();
         vm.ConfirmCommand.CanExecute(null).Should().BeTrue();
@@ -151,13 +161,13 @@ public class ExportVMTests : IDisposable
         var tags = vm.CsvColumns.Single(col => col.Name == "Tags");
         tags.IsSelected = true;
 
-        vm.Format = ExportFormat.csv;
+        vm.Format = FileFormat.csv;
 
-        Path.GetExtension(vm.ExportPath).Should().Be(".csv");
+        Path.GetExtension(vm.MyPath).Should().Be(".csv");
         vm.HasErrors.Should().BeFalse();
         vm.ConfirmCommand.CanExecute(null).Should().BeTrue();
 
-        vm.Format = ExportFormat.txt;
+        vm.Format = FileFormat.txt;
 
         vm.FieldSeparator.Should().Be(";");
         vm.NoteSep.Should().Be(NoteSeparator.SemiColon);
@@ -170,12 +180,12 @@ public class ExportVMTests : IDisposable
     {
         var vm = await CreateViewModel();
         vm.FieldSeparator = "";
-        vm.Format = ExportFormat.csv;
+        vm.Format = FileFormat.csv;
         vm.Validate();
 
         vm.HasErrors.Should().BeFalse();
 
-        vm.Format = ExportFormat.txt;
+        vm.Format = FileFormat.txt;
 
         vm.GetErrors(nameof(ExportVM.FieldSeparator)).Should().NotBeEmpty();
     }
@@ -184,15 +194,73 @@ public class ExportVMTests : IDisposable
     public async Task ResetCsvColumns_RestoresDefaultsAfterSelectingAll()
     {
         var vm = await CreateViewModel();
+        vm.Format = FileFormat.csv;
         vm.CsvColumns.Where(col => col.IsDefault).Select(col => col.Name)
             .Should().Equal("Front content", "Back content", "Deck", "Due date");
 
+        foreach (var column in vm.CsvColumns)
+            column.IsSelected = false;
+        vm.ConfirmCommand.CanExecute(null).Should().BeFalse();
+
         vm.SelectAllCsvColumnsCommand.Execute(null);
         vm.CsvColumns.Should().OnlyContain(col => col.IsSelected);
+        vm.ConfirmCommand.CanExecute(null).Should().BeTrue();
+
+        foreach (var column in vm.CsvColumns)
+            column.IsSelected = false;
+        vm.ConfirmCommand.CanExecute(null).Should().BeFalse();
 
         vm.ResetCsvColumnsCommand.Execute(null);
 
         vm.CsvColumns.Should().OnlyContain(col => col.IsSelected == col.IsDefault);
+        vm.ConfirmCommand.CanExecute(null).Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("Front content")]
+    [InlineData("Back content")]
+    public async Task RequiredCsvColumn_UpdatesValidationAndNotifiesConfirmation(string columnName)
+    {
+        var vm = await CreateViewModel();
+        vm.Format = FileFormat.csv;
+        var column = vm.CsvColumns.Single(option => option.Name == columnName);
+        var commandStates = new List<bool>();
+        vm.ConfirmCommand.CanExecuteChanged += (_, _) =>
+            commandStates.Add(vm.ConfirmCommand.CanExecute(null));
+
+        column.IsSelected = false;
+
+        vm.GetErrors(nameof(ExportVM.CsvColumns)).Should().NotBeEmpty();
+        vm.ConfirmCommand.CanExecute(null).Should().BeFalse();
+
+        column.IsSelected = true;
+
+        vm.GetErrors(nameof(ExportVM.CsvColumns)).Should().BeEmpty();
+        vm.ConfirmCommand.CanExecute(null).Should().BeTrue();
+        commandStates.Should().Equal(false, true);
+    }
+
+    [Fact]
+    public async Task SwitchingFormats_OnlyRequiresCsvContentColumnsForCsv()
+    {
+        var vm = await CreateViewModel();
+        vm.Format = FileFormat.csv;
+        vm.CsvColumns.Single(column => column.Name == "Front content").IsSelected = false;
+        vm.ConfirmCommand.CanExecute(null).Should().BeFalse();
+        var commandStates = new List<bool>();
+        vm.ConfirmCommand.CanExecuteChanged += (_, _) =>
+            commandStates.Add(vm.ConfirmCommand.CanExecute(null));
+
+        vm.Format = FileFormat.txt;
+
+        vm.GetErrors(nameof(ExportVM.CsvColumns)).Should().BeEmpty();
+        vm.ConfirmCommand.CanExecute(null).Should().BeTrue();
+
+        vm.Format = FileFormat.csv;
+
+        vm.GetErrors(nameof(ExportVM.CsvColumns)).Should().NotBeEmpty();
+        vm.ConfirmCommand.CanExecute(null).Should().BeFalse();
+        commandStates.Should().Equal(true, false);
     }
 
     [Fact]
@@ -244,11 +312,11 @@ public class ExportVMTests : IDisposable
         ];
         int closed = 0;
         var (vm, query) = await CreateExportViewModel([root, otherRoot], cards, () => closed++);
-        vm.Format = ExportFormat.csv;
+        vm.Format = FileFormat.csv;
 
         await vm.ConfirmCommand.ExecuteAsync(null);
 
-        var records = ReadCsv(vm.ExportPath);
+        var records = ReadCsv(vm.MyPath);
         records[0].Should().Equal("Front content", "Back content", "Deck", "Due date");
         records.Skip(1).Select(row => row[2]).Should().Equal(
             "Languages, \"daily\"",
@@ -267,13 +335,13 @@ public class ExportVMTests : IDisposable
             CardsOrder.Created, SortingDirection.Ascending), Times.Once);
         query.VerifyNoOtherCalls();
         closed.Should().Be(1);
-        exportDirectory.GetFiles().Should().ContainSingle(file => file.FullName == vm.ExportPath);
+        exportDirectory.GetFiles().Should().ContainSingle(file => file.FullName == vm.MyPath);
     }
 
     [Theory]
-    [InlineData(ExportFormat.txt)]
-    [InlineData(ExportFormat.csv)]
-    public async Task Export_WhenOverwriteIsDeclined_PreservesFileAndKeepsPopupOpen(ExportFormat format)
+    [InlineData(FileFormat.txt)]
+    [InlineData(FileFormat.csv)]
+    public async Task Export_WhenOverwriteIsDeclined_PreservesFileAndKeepsPopupOpen(FileFormat format)
     {
         string path = Path.Combine(exportDirectory.FullName, $"existing.{format}");
         await File.WriteAllTextAsync(path, "Existing export\r\nKeep this: żółw");
@@ -286,12 +354,11 @@ public class ExportVMTests : IDisposable
         dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), It.IsAny<string>(), DialogButtons.YesNo))
             .Callback(() => confirmations++)
             .Returns(DialogResult.No);
-        var vm = new ExportVM(7, query.Object, new ExportService(serializer.Object),
-            dialogs.Object, () => closed++, [1], [CreateDeck(1, "Deck")],
-            NullLogger<ExportVM>.Instance, Helpers.GetSafetyNet(dialogs.Object))
+        var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+        var vm = new ExportVM(7, exporter, () => closed++, [1], [CreateDeck(1, "Deck")])
         {
             Format = format,
-            ExportPath = path
+            MyPath = path
         };
 
         await vm.ConfirmCommand.ExecuteAsync(null);
@@ -306,12 +373,12 @@ public class ExportVMTests : IDisposable
     }
 
     [Theory]
-    [InlineData(ExportFormat.txt, true)]
-    [InlineData(ExportFormat.csv, true)]
-    [InlineData(ExportFormat.txt, false)]
-    [InlineData(ExportFormat.csv, false)]
+    [InlineData(FileFormat.txt, true)]
+    [InlineData(FileFormat.csv, true)]
+    [InlineData(FileFormat.txt, false)]
+    [InlineData(FileFormat.csv, false)]
     public async Task Export_WhenDestinationIsNewOrOverwriteIsConfirmed_WritesFileBeforeClosing(
-        ExportFormat format, bool destinationExists)
+        FileFormat format, bool destinationExists)
     {
         string path = Path.Combine(exportDirectory.FullName, $"export.{format}");
         if (destinationExists)
@@ -329,21 +396,21 @@ public class ExportVMTests : IDisposable
         dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), It.IsAny<string>(), DialogButtons.YesNo))
             .Callback(() => confirmations++)
             .Returns(DialogResult.Yes);
-        var vm = new ExportVM(7, query.Object, new ExportService(serializer.Object), dialogs.Object, () =>
+        var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+        var vm = new ExportVM(7, exporter, () =>
         {
             closed++;
             contentWhenClosed = File.Exists(path) ? File.ReadAllText(path) : null;
-        }, [1], [deck],
-            NullLogger<ExportVM>.Instance, Helpers.GetSafetyNet(dialogs.Object))
+        }, [1], [deck])
         {
             Format = format,
-            ExportPath = path
+            MyPath = path
         };
 
         await vm.ConfirmCommand.ExecuteAsync(null);
 
         string exportedContent = await File.ReadAllTextAsync(path);
-        if (format == ExportFormat.txt)
+        if (format == FileFormat.txt)
             exportedContent.Should().Be("front 1 - back 1\n");
         else
         {
@@ -374,11 +441,11 @@ public class ExportVMTests : IDisposable
         selected.AddChild(child);
         var (vm, query) = await CreateExportViewModel(
             [selected], [CreateCard(selected), CreateCard(child)]);
-        vm.Format = ExportFormat.csv;
+        vm.Format = FileFormat.csv;
 
         await vm.ConfirmCommand.ExecuteAsync(null);
 
-        ReadCsv(vm.ExportPath).Skip(1).Select(row => row[2])
+        ReadCsv(vm.MyPath).Skip(1).Select(row => row[2])
             .Should().Equal("Selected", "Selected/Child");
         query.Verify(service => service.GetCardsWhere(
             It.Is<Filters>(filters => filters.DeckIds.SequenceEqual(new long[] { 2, 3 })),
@@ -406,11 +473,11 @@ public class ExportVMTests : IDisposable
             : [root, descendant, otherRoot];
         var (vm, query) = await CreateExportViewModel(selection,
             [CreateCard(root), CreateCard(child), CreateCard(grandchild), CreateCard(otherRoot)]);
-        vm.Format = ExportFormat.csv;
+        vm.Format = FileFormat.csv;
 
         await vm.ConfirmCommand.ExecuteAsync(null);
 
-        ReadCsv(vm.ExportPath).Skip(1).Select(row => row[2]).Should().Equal(
+        ReadCsv(vm.MyPath).Skip(1).Select(row => row[2]).Should().Equal(
             "Root", "Root/Child", "Root/Child/Grandchild", "Other root");
         query.Verify(service => service.GetCardsWhere(
             It.Is<Filters>(filters => filters.DeckIds.Count == 4
@@ -431,38 +498,44 @@ public class ExportVMTests : IDisposable
         query.Setup(service => service.GetAllFromUser(7)).ReturnsAsync(cards);
         var serializer = CreateSerializer(cards);
         bool closed = false;
-        var vm = new ExportVM(7, query.Object, new ExportService(serializer.Object),
-            Mock.Of<IDialogService>(), () => closed = true, [], [],
-            NullLogger<ExportVM>.Instance, Helpers.GetSafetyNet());
-        vm.Format = ExportFormat.csv;
-        vm.ExportPath = Path.Combine(exportDirectory.FullName, "all-cards.csv");
+        var exporter = new ExportService(serializer.Object, query.Object, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
+        var vm = new ExportVM(7, exporter, () => closed = true, [], []);
+        vm.Format = FileFormat.csv;
+        vm.MyPath = Path.Combine(exportDirectory.FullName, "all-cards.csv");
 
         await vm.ConfirmCommand.ExecuteAsync(null);
 
-        ReadCsv(vm.ExportPath)[1].Should().Equal("front 1", "back 1", "Standalone", "N/A");
+        ReadCsv(vm.MyPath)[1].Should().Equal("front 1", "back 1", "Standalone", "N/A");
         query.Verify(service => service.GetAllFromUser(7), Times.Once);
         query.VerifyNoOtherCalls();
         serializer.Verify(service => service.Serialize(cards), Times.Once);
         closed.Should().BeTrue();
     }
 
-    [Fact]
-    public async Task CsvExport_OnlyWritesSelectedColumns()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CsvExport_OnlyWritesRequiredAndSelectedOptionalColumns(bool includeDeck)
     {
         var root = CreateDeck(1, "Root");
         var child = CreateDeck(2, "Child");
         root.AddChild(child);
         var (vm, _) = await CreateExportViewModel([root], [CreateCard(child)]);
-        vm.Format = ExportFormat.csv;
+        vm.Format = FileFormat.csv;
         foreach (var column in vm.CsvColumns)
-            column.IsSelected = column.Name == "Deck";
+            column.IsSelected = column.Name is "Front content" or "Back content"
+                || (includeDeck && column.Name == "Deck");
 
         await vm.ConfirmCommand.ExecuteAsync(null);
 
-        var records = ReadCsv(vm.ExportPath);
+        var records = ReadCsv(vm.MyPath);
         records.Should().HaveCount(2);
-        records[0].Should().Equal("Deck");
-        records[1].Should().Equal("Root/Child");
+        records[0].Should().Equal(includeDeck
+            ? ["Front content", "Back content", "Deck"]
+            : ["Front content", "Back content"]);
+        records[1].Should().Equal(includeDeck
+            ? ["front 2", "back 2", "Root/Child"]
+            : ["front 2", "back 2"]);
     }
 
     [Fact]
@@ -478,7 +551,7 @@ public class ExportVMTests : IDisposable
 
         await vm.ConfirmCommand.ExecuteAsync(null);
 
-        (await File.ReadAllTextAsync(vm.ExportPath)).Should().Be("front 1 | back 1;front 2 | back 2;");
+        (await File.ReadAllTextAsync(vm.MyPath)).Should().Be("front 1 | back 1;front 2 | back 2;");
         query.Verify(service => service.GetCardsWhere(
             It.Is<Filters>(filters => filters.UserId == 7
                 && filters.DeckIds.SequenceEqual(new long[] { 1, 2 })),
@@ -494,7 +567,7 @@ public class ExportVMTests : IDisposable
             It.IsAny<Filters>(), CardsOrder.Created, SortingDirection.Ascending)).ReturnsAsync(cards);
         var serializer = CreateSerializer(cards);
         var vm = await CreateViewModel(query.Object, serializer.Object, cancel, deckTree, userId: 7);
-        vm.ExportPath = Path.Combine(exportDirectory.FullName, "export.txt");
+        vm.MyPath = Path.Combine(exportDirectory.FullName, "export.txt");
         return (vm, query);
     }
 
@@ -536,11 +609,11 @@ public class ExportVMTests : IDisposable
         var counter = new Mock<ICountingService>();
         counter.Setup(c => c.AllCardsInDecks(It.IsAny<IEnumerable<long>>())).ReturnsAsync(1);
 
-        var vm = await new ExportVMF(
-                cardQuery ?? Mock.Of<ICardQueryService>(),
-                new ExportService(serializer ?? Mock.Of<INoteSerializer>()),
-                counter.Object, Mock.Of<IDialogService>(),
-                NullLogger<ExportVM>.Instance, Helpers.GetSafetyNet())
+        var dialogs = Mock.Of<IDialogService>();
+        var net = Helpers.GetSafetyNet(dialogs);
+        var exporter = new ExportService(serializer ?? Mock.Of<INoteSerializer>(),
+            cardQuery ?? Mock.Of<ICardQueryService>(), dialogs, net);
+        var vm = await new ExportVMF(exporter, counter.Object, dialogs, net)
             .TryCreateAsync(userId, deckTree ?? [CreateDeck(1, "Deck")], cancel ?? (() => { }));
 
         vm.Should().NotBeNull();

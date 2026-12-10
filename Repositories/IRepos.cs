@@ -35,10 +35,13 @@ public interface ITagRepo
 {
     Task<ICollection<Tag>> GetFromUser(long userId);
     Task<ICollection<Tag>> GetFromCard(long cardId);
-    Task<Tag> GetOrCreate(Tag newTag);
+    Task<(Tag Tag, bool alreadyExisted)> GetOrCreate(Tag newTag);
     Task Remove(long tagId);
-    Task SaveEdited(Tag updated);
+    Task Remove(IEnumerable<long> ids);
+    /// <returns>'true' if there weren't any name collisions and succeeded in renaming, 'false' if there were collisions, and no db write was performed.</returns>
+    Task<bool> TryRename(long id, string newName);
     Task<Tag> GetById(long tagId);
+    Task<IReadOnlyCollection<Tag>> GetInvalidTags(long userId);
 }
 
 public interface IUserRepo

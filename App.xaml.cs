@@ -162,7 +162,9 @@ public partial class App : Application
             bool loggedIn = await sp.GetRequiredService<ILoginService>()
                 .ChangeUser((long)lss.LastUserId);
 
-            if (!loggedIn) Shutdown(exitCode: 1);
+            // Login may have opened the chooser and activated another profile before returning.
+            if (!loggedIn && !IsFatalShutdownStarted && !Windows.OfType<MainWindow>().Any(w => w.IsVisible))
+                Shutdown();
         }
     }
     private static async Task CheckLicenses()
@@ -180,7 +182,7 @@ public partial class App : Application
         if (!string.IsNullOrWhiteSpace(key))
             SyncfusionLicenseProvider.RegisterLicense(key);
     }
-    private static ServiceCollection ConfigureServices()
+    internal static ServiceCollection ConfigureServices(string? logDirectory = null)
     {
         ServiceCollection sc = new();
 
@@ -188,6 +190,7 @@ public partial class App : Application
         sc.AddSingleton<MainWindow>(); //* only one MainWindow per runtime
         sc.AddTransient<BrowseWindow>();
         sc.AddTransient<UserOptionsWindow>();
+        sc.AddTransient<TagManagerWindow>();
         sc.AddTransient<EditCardWindow>();
         sc.AddTransient<CreateCardWindow>();
         sc.AddTransient<UserSelectWindow>();
@@ -195,7 +198,9 @@ public partial class App : Application
         #endregion
         
         #region VM FACTORIES
+        sc.AddSingleton<TagManagerVMF>();
         sc.AddSingleton<ExportVMF>();
+        sc.AddSingleton<ImportVMF>();
         sc.AddSingleton<RescheduleVMF>();
         sc.AddSingleton<DeckOptionsMenuVMF>();
         sc.AddSingleton<DeckSelectVMF>();
@@ -222,6 +227,7 @@ public partial class App : Application
         sc.AddSingleton<INoteComparer, XamlNoteComparer>();
         sc.AddSingleton<INoteSerializer, XamlNoteSerializer>();
         sc.AddSingleton<IExportService, ExportService>();
+        sc.AddSingleton<IImportService, ImportService>();
         sc.AddSingleton<IDialogService, WpfDialogService>();
         sc.AddSingleton<SafetyNet>();
         sc.AddSingleton<ILoginService, LoginService>();
@@ -257,7 +263,7 @@ public partial class App : Application
         #endregion
 
         #region LOGGER
-        string logDirectory = Path.Combine(
+        logDirectory ??= Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "FlashMemo", "Logs");
 

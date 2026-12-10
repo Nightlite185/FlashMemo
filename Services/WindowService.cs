@@ -1,4 +1,6 @@
 using System.Windows;
+using FlashMemo.Helpers;
+using FlashMemo.Model.Persistence;
 using FlashMemo.View;
 using FlashMemo.ViewModel;
 using FlashMemo.ViewModel.Bases;
@@ -8,20 +10,10 @@ using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.Services;
 
-public class WindowService(IServiceProvider sp, BrowseVMF bVMF, CardEditorVMF ecVMF, 
-                            CreateCardVMF ccVMF, UserSelectVMF usVMF, UserOptionsMenuVMF uoVMF,
-                            DeckOptionsMenuVMF domVMF, SafetyNet net, ILogger<WindowService> logger)
+public class WindowService(IServiceProvider sp, BrowseVMF browseVMF, CardEditorVMF editCardVMF, 
+                            CreateCardVMF createCardVMF, UserSelectVMF userSelectVMF, UserOptionsMenuVMF userOptionsVMF,
+                            DeckOptionsMenuVMF deckOptionsMenuVMF, SafetyNet net, ILogger<WindowService> logger)
 {
-    #region private fields
-    private readonly IServiceProvider sp = sp;
-    private readonly BrowseVMF browseVMF = bVMF;
-    private readonly CardEditorVMF editCardVMF = ecVMF;
-    private readonly CreateCardVMF createCardVMF = ccVMF;
-    private readonly UserSelectVMF userSelectVMF = usVMF;
-    private readonly UserOptionsMenuVMF userOptionsVMF = uoVMF;
-    private readonly DeckOptionsMenuVMF deckOptionsMenuVMF = domVMF;
-    #endregion
-
     private async Task NavRequestHandler(NavigationRequest req)
     {
         switch (req)
@@ -47,10 +39,18 @@ public class WindowService(IServiceProvider sp, BrowseVMF bVMF, CardEditorVMF ec
                 await ShowUserOptions(e);
                 break;
 
+            case TagManagerNavRequest e:
+                await ShowTagManager(e.UserId, e.CleanupMode);
+                break;
+
             case DeckOptionsNavRequest e:
                 await ShowDeckOptions(e);
                 break;
         }
+    }
+    private static bool IsOpen<TWindow>() where TWindow: Window
+    {
+        return App.Current.Windows.Any(win => win is TWindow);
     }
 
     #region window showing dispatchers
@@ -83,6 +83,9 @@ public class WindowService(IServiceProvider sp, BrowseVMF bVMF, CardEditorVMF ec
     /// </param>
     internal async Task ShowUserSelect(long? currentUserId)
     {
+        if (IsOpen<UserSelectWindow>())
+            return;
+
         var vm = await userSelectVMF.TryCreateAsync(currentUserId);
         if (vm is null) return;
 
@@ -94,6 +97,16 @@ public class WindowService(IServiceProvider sp, BrowseVMF bVMF, CardEditorVMF ec
         if (vm is null) return;
 
         TryWireAndShow(vm, sp.GetRequiredService<UserOptionsWindow>);
+    }
+
+    internal async Task<bool?> ShowTagManager(long userId, bool cleanupMode = false)
+    {
+        var vm = await sp.GetRequiredService<TagManagerVMF>()
+            .TryCreateAsync(userId, cleanupMode);
+            
+        if (vm is null) return null;
+
+        return TryWireAndShow(vm, sp.GetRequiredService<TagManagerWindow>) ? vm.CleanupConfirmed : null;
     }
 
     private async Task ShowDeckOptions(DeckOptionsNavRequest e)

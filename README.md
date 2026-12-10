@@ -24,10 +24,10 @@ FlashMemo is inspired by Anki's approach to spaced repetition. Its scheduling im
   - interval multipliers;
   - daily lesson and review limits;
   - card ordering and sorting.
-- Create and edit formatted front/back notes with reusable tags.
+- Create and edit formatted front/back notes and manage reusable tags for each profile.
 - Browse, search, sort, and filter cards by deck, tag, state, status, dates, and interval.
 - Perform bulk card operations including moving, rescheduling, postponing, burying, suspending, forgetting, and deleting.
-- Export selected decks and their subdecks to **TXT** with configurable separators or **CSV** with selectable columns and hierarchical deck paths.
+- Import **CSV** and **TXT** cards into a selected deck, or export selected decks and their subdecks with configurable TXT separators and selectable CSV columns.
 - Track study activity through a yearly heatmap, review streaks, answer ratios, average answer time, and review-volume statistics.
 - Maintain independent local profiles, preferences, and session state for multiple users.
 - Store all data locally in SQLite and apply EF Core migrations automatically on startup.
@@ -52,6 +52,14 @@ Create rich front-and-back notes, organize them with reusable tags, and choose t
 
 ![Rich card editor](Assets/Screenshots/create_card.png)
 
+### Manage tags
+
+Open **More actions** → **Tag Manager** to add or rename tags and remove selected tags from your profile. Deleting a tag removes it from every card that uses it. You can control the deletion prompt in **User Options**.
+
+Tag names use printable ASCII characters, excluding commas. FlashMemo trims leading and trailing spaces and preserves spaces inside a name. Names are case-insensitive, so `Biology` and `biology` refer to the same tag. Card fronts and backs support Unicode.
+
+If a profile contains older tags with commas, control characters, or non-ASCII characters, FlashMemo prompts you to clean them up before signing in. Rename or delete the highlighted tags, then close Tag Manager to continue. If invalid names remain, you can choose another profile or exit.
+
 ### Export your cards
 
 Select one or more decks, open the context menu, and choose **Export**. Cards in their subdecks are included automatically. Exported front/back content is plain text, with formatting removed.
@@ -62,6 +70,23 @@ Select one or more decks, open the context menu, and choose **Export**. Cards in
 Existing files require confirmation before they are replaced. Export writes a temporary file before replacing the destination, and failed writes can be retried.
 
 ![CSV export options](Assets/Screenshots/export_menu.png)
+
+### Import cards
+
+Select one destination deck in **Decks**, open its context menu, and choose **Import**. CSV and TXT files must use UTF-8, with or without a byte order mark (BOM). FlashMemo skips cards with a blank front or back and reports how many it imported.
+
+**TXT** imports use the separators you choose in the dialog. By default, each line is one card and ` - ` separates its front and back, as in `Capital of Poland? - Warsaw`. Match these settings to the file when importing a TXT export.
+
+**CSV** files need a comma-separated header row containing `Front content` and `Back content`. Optional columns can carry tags and scheduling data. Put multiple tags in one quoted, comma-separated field. Every card goes into the selected destination deck, and the `Deck` column serves as a reference.
+
+All CSV date fields use `dd/MM/yyyy` with literal slashes on import and export. For example, `12/05/2026` means 12 May 2026.
+
+Include `State` and the relevant scheduling columns to carry review or learning schedules into the destination deck. A missing `State` starts the card as new. Values in `Interval days` must be between 0 and 3,650 days. Review cards with a zero or missing interval use the destination deck's graduation interval, and learning cards use its learning-stage durations.
+
+```csv
+Front content,Back content,Tags,State,Due date,Interval days
+Capital of Poland?,Warsaw,"geography,Europe",Review,12/05/2026,14
+```
 
 ### Track study progress
 
@@ -100,7 +125,7 @@ Each deck can use a reusable preset controlling daily limits, learning stages, i
 | Persistence | Entity Framework Core, SQLite, EF Core migrations |
 | MVVM tooling | CommunityToolkit.Mvvm |
 | Object mapping | AutoMapper |
-| Export | CsvHelper, plain-text conversion from WPF rich text |
+| Import and export | CsvHelper, conversion between plain text and WPF rich text |
 | Testing | xUnit, FluentAssertions, Moq.AutoMock, in-memory SQLite |
 
 ## Project structure
@@ -149,11 +174,11 @@ No account, cloud service, or external database is required.
 dotnet test FlashMemo.sln --configuration Release
 ```
 
-The test suite covers scheduling behavior, EF Core query translation, daily review limits, statistics, database initialization, session isolation, card creation/review workflows, filtering, and TXT/CSV export. Export tests exercise rich-text conversion, selected deck hierarchies, CSV metadata and escaping, overwrite confirmation, and file-write retries and cleanup.
+The test suite covers scheduling behavior, EF Core query translation, daily review limits, statistics, database initialization, session isolation, card creation and review workflows, filtering, and TXT/CSV transfers. Transfer tests exercise rich-text conversion, CSV dates across locales, TXT separators, export overwrite confirmation, and import rollback. Tag Manager tests cover duplicate names and sign-in cleanup.
 
 ## Current scope
 
-FlashMemo v1.0 supports standard front/back notes and is designed for offline, single-device use.
+FlashMemo supports standard front/back notes and is designed for offline, single-device use.
 
 ## What this project demonstrates
 

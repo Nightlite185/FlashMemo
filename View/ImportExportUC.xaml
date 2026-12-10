@@ -4,7 +4,6 @@
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              x:Name="Root"
-             xmlns:local="clr-namespace:FlashMemo.View"
              xmlns:popups="clr-namespace:FlashMemo.ViewModel.Popups"
              xmlns:bases="clr-namespace:FlashMemo.ViewModel.Bases"
              xmlns:sys="clr-namespace:System;assembly=System.Runtime"
@@ -322,19 +321,10 @@
 
                         <StackPanel Grid.Column="1">
                             <ComboBox x:Name="FormatComboBox"
+                                      Style="{StaticResource TransferComboBoxStyle}"
+                                      ItemsSource="{Binding Source={StaticResource FileFormats}}"
                                       ItemTemplate="{StaticResource EnumOptionTemplate}"
-                                      SelectedItem="{Binding Format, Mode=TwoWay, ValidatesOnNotifyDataErrors=True}">
-                                <ComboBox.Style>
-                                    <Style TargetType="ComboBox" BasedOn="{StaticResource TransferComboBoxStyle}">
-                                        <Setter Property="ItemsSource" Value="{Binding Source={StaticResource FileFormats}}"/>
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsImport, ElementName=Root}" Value="True">
-                                                <Setter Property="ItemsSource" Value="{x:Static local:ImportExportUC.ImportFormats}"/>
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </ComboBox.Style>
-                            </ComboBox>
+                                      SelectedItem="{Binding Format, Mode=TwoWay, ValidatesOnNotifyDataErrors=True}"/>
                             <ItemsControl Style="{StaticResource TransferValidationMessagesStyle}"
                                           ItemsSource="{Binding ElementName=FormatComboBox, Path=(Validation.Errors)}"/>
                         </StackPanel>

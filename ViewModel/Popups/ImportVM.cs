@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;
@@ -22,11 +21,6 @@ public sealed class ImportVM : ImportExportVMBase
         ErrorsChanged += (_, _) => ConfirmCommand.NotifyCanExecuteChanged();
         Validate();
     }
-
-    protected override ValidationResult? ValidateFormat(FileFormat value)
-        => value is FileFormat.txt or FileFormat.csv
-            ? ValidationResult.Success
-            : new ValidationResult("Choose TXT or CSV to import.");
 
     protected override async Task Confirm()
     {

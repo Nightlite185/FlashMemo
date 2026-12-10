@@ -175,10 +175,6 @@ public interface IExportService
     /// <returns>The number of cards saved, zero if there were no cards, or <see langword="null"/> if the export failed or was canceled.</returns>
     Task<int?> TryExportCsvAsync(string path, long userId, ICollection<long> deckIds,
         ICollection<DeckNode> deckTree, IEnumerable<CsvExportColumn> columns);
-
-    /// <summary>Reports that Flame export is currently unsupported.</summary> // TODO update this doc when done
-    /// <returns><see langword="null"/> because no Flame file can be exported yet.</returns>
-    Task<int?> TryExportFlameAsync(string path, long userId, ICollection<long> deckIds);
 }
 
 public readonly record struct ImportResult(
@@ -188,5 +184,4 @@ public interface IImportService
 {
     Task<ImportResult?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck);
     Task<ImportResult?> TryImportCsvAsync(string path, IDeckMeta deck);
-    Task<ImportResult?> TryImportFlameAsync(string path, IDeckMeta deck);
 }

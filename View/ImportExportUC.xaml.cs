@@ -12,8 +12,6 @@ public partial class ImportExportUC : UserControl
     public static readonly DependencyProperty IsImportProperty = DependencyProperty.Register(
         nameof(IsImport), typeof(bool), typeof(ImportExportUC), new PropertyMetadata(false));
 
-    public static IReadOnlyList<FileFormat> ImportFormats { get; } = [FileFormat.txt, FileFormat.csv];
-
     public bool IsImport
     {
         get => (bool)GetValue(IsImportProperty);

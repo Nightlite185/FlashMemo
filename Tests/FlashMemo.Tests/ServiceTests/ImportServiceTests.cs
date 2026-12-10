@@ -520,8 +520,6 @@ public sealed class ImportServiceTests : IDisposable
     [InlineData(FileFormat.csv, true)]
     [InlineData(FileFormat.txt, false)]
     [InlineData(FileFormat.txt, true)]
-    [InlineData(FileFormat.flamePkg, false)]
-    [InlineData(FileFormat.flamePkg, true)]
     public async Task Import_WhenPathIsMissingOrADirectory_ShowsInvalidPath(FileFormat format, bool isDirectory)
     {
         string path = Path.Combine(importDirectory.FullName, $"cards.{format}");
@@ -538,7 +536,6 @@ public sealed class ImportServiceTests : IDisposable
         {
             FileFormat.csv => await service.TryImportCsvAsync(path, deck),
             FileFormat.txt => await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, deck),
-            FileFormat.flamePkg => await service.TryImportFlameAsync(path, deck),
             _ => throw new ArgumentOutOfRangeException(nameof(format))
         };
 

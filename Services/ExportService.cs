@@ -41,13 +41,6 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
         });
     }
 
-    /// <inheritdoc/>
-    public Task<int?> TryExportFlameAsync(string path, long userId, ICollection<long> deckIds)
-    {
-        dialogs.ShowError("Flame export is not supported yet.");
-        return Task.FromResult<int?>(null);
-    }
-
     private async Task<int?> TryExportAsync(string path, long userId, ICollection<long> deckIds,
         FileFormat format, Func<IList<CardEntity>, string?> prepareContent)
     {

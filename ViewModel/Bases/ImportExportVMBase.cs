@@ -5,14 +5,14 @@ using FlashMemo.Helpers;
 
 namespace FlashMemo.ViewModel.Bases;
 
-public enum FileFormat { txt, csv, flamePkg }
+public enum FileFormat { txt, csv }
 public enum NoteSeparator { Tab, Enter, Space, SemiColon }
 
 public abstract partial class ImportExportVMBase(Action cancel, string path = "") : PopupVMBase(cancel)
 {
     #region properties
     [ObservableProperty] [NotifyDataErrorInfo]
-    [CustomValidation(typeof(ImportExportVMBase), nameof(ValidateFormatProperty))]
+    [EnumDataType(typeof(FileFormat), ErrorMessage = "Choose a supported file format.")]
     public partial FileFormat Format { get; set; } = FileFormat.txt;
 
     [ObservableProperty] [NotifyDataErrorInfo]
@@ -54,9 +54,6 @@ public abstract partial class ImportExportVMBase(Action cancel, string path = ""
         => ValidateProperty(FieldSeparator, nameof(FieldSeparator));
 
     // CustomValidation attributes require public static methods; delegate to overridable instance methods.
-    public static ValidationResult? ValidateFormatProperty(FileFormat value, ValidationContext context)
-        => ((ImportExportVMBase)context.ObjectInstance).ValidateFormat(value);
-
     public static ValidationResult? ValidatePathProperty(string? value, ValidationContext context)
         => ((ImportExportVMBase)context.ObjectInstance).ValidatePath(value);
 
@@ -68,11 +65,6 @@ public abstract partial class ImportExportVMBase(Action cancel, string path = ""
 
     public static ValidationResult? ValidateSeparatorsProperty(object? value, ValidationContext context)
         => ((ImportExportVMBase)context.ObjectInstance).ValidateSeparators();
-
-    protected virtual ValidationResult? ValidateFormat(FileFormat value)
-        => Enum.IsDefined(value)
-            ? ValidationResult.Success
-            : new ValidationResult("Choose a supported file format.");
 
     protected virtual ValidationResult? ValidateNoteSeparator(NoteSeparator value)
     {

@@ -54,17 +54,13 @@ public partial class ExportVM(long userId, IExportService exporter, Action cance
 
     protected override void HandleFormatChanged(FileFormat value)
     {
-        if (value is FileFormat.txt or FileFormat.csv && !string.IsNullOrWhiteSpace(MyPath))
+        if (Enum.IsDefined(value) && !string.IsNullOrWhiteSpace(MyPath))
             MyPath = Path.ChangeExtension(MyPath, $".{value}");
 
         base.HandleFormatChanged(value);
         ValidateCsvColumns();
     }
 
-    protected override ValidationResult? ValidateFormat(FileFormat value)
-        => value is FileFormat.txt or FileFormat.csv
-            ? base.ValidateFormat(value) // TODO: remove when flame released.
-            : new ValidationResult("Choose a supported export format.");
     #endregion
     
     #region methods
@@ -86,9 +82,6 @@ public partial class ExportVM(long userId, IExportService exporter, Action cance
             FileFormat.csv => await exporter.TryExportCsvAsync(
                 MyPath, userId, flatDeckIds,
                 deckTree, columns.ToArray()),
-
-            FileFormat.flamePkg => await exporter.TryExportFlameAsync(
-                MyPath, userId, flatDeckIds),
 
             _ => throw new NotSupportedException($"{Format} not supported")
         };

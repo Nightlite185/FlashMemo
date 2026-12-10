@@ -135,13 +135,6 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         return new ImportResult(processed.NewCards.Count, totalRows);
     }
 
-    public async Task<ImportResult?> TryImportFlameAsync(string path, IDeckMeta deck)
-    {
-        if (!AssertValidPath(path))
-            return null;
-
-        throw new NotImplementedException();
-    }
     #endregion
     
     #region private helpers

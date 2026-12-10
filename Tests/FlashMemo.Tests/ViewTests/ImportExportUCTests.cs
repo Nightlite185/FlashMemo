@@ -30,12 +30,14 @@ public class ImportExportUCTests(WpfTestHost host)
         var view = new ImportExportUC { DataContext = vm };
         view.Measure(new Size(540, 1_200));
         view.Arrange(new Rect(0, 0, 540, 1_200));
+        var format = (ComboBox)view.FindName("FormatComboBox");
         var csvOptions = (ContentControl)view.FindName("CsvOptions");
         var header = (ContentControl)view.FindName("TransferHeader");
         var path = (TextBox)view.FindName("FilePathTextBox");
 
         vm.MyPath = "";
         view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+        format.Items.Cast<FileFormat>().Should().Equal(FileFormat.txt, FileFormat.csv);
         Validation.GetErrors(path).Should().ContainSingle().Which.ErrorContent.ToString().Should().Be("Choose a file.");
         Validation.GetHasError(header).Should().BeFalse();
         Validation.GetHasError(csvOptions).Should().BeFalse();

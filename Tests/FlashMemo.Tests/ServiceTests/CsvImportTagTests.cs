@@ -63,7 +63,7 @@ public sealed class CsvImportTagTests : IDisposable
         var dbFactory = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         const string message = "The CSV has an invalid value in the 'Tags' column."
-            + " Tag names must use printable ASCII characters without commas.";
+            + " Tag names must use ASCII characters without commas.";
         dialogs.Setup(dialog => dialog.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
         var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 

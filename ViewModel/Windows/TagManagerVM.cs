@@ -13,19 +13,20 @@ namespace FlashMemo.ViewModel.Windows;
 
 public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogService dialogs,
                                   IUserOptionsService optService, ILogger<TagManagerVM> logger,
-                                  long userId, HashSet<long>? invalidTagIds = null)
+                                  long userId, bool cleanupMode = false)
                                   : ObservableObject, IViewModel, IClosingAware
 {
     public bool? CleanupConfirmed { get; private set; }
-
-    // TODO: expose the invalid tags somehow so the UI can show red around those, and update when removing / renaming to valid name.
     public ObservableCollection<TagVM> Tags { get; set; } = null!;
+    
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(CreateTagCommand))]
     public partial string NewTagNameField { get; set; } = "";
+    
     [ObservableProperty]
     public partial bool HasDuplicateNewTagName { get; private set; }
 
-    partial void OnNewTagNameFieldChanged(string value) => HasDuplicateNewTagName = false;
+    partial void OnNewTagNameFieldChanged(string value)
+        => HasDuplicateNewTagName = false;
 
     internal async Task InitAsync()
     {
@@ -56,11 +57,7 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
             actionTried: "remove the selected tag(s).",
             retry: false);
 
-        if (success)
-        {
-            Tags.RemoveRange(toRemove);
-            RemoveInvalids(toRemove);
-        }
+        if (success) Tags.RemoveRange(toRemove);
     }
 
     [RelayCommand]
@@ -75,7 +72,7 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
             return;
         }
 
-        bool success = await tag.RenameAsync(async name =>
+        await tag.RenameAsync(async name =>
         {
             var renamed = await net.TryUnsafe<bool>(
                 action: () => tagRepo.TryRename(tag.Id, name),
@@ -90,8 +87,6 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
 
             return renamed.Value;
         });
-
-        if (success) RemoveInvalid(tag);
     }
 
     private bool CanCreateTag => !string.IsNullOrWhiteSpace(NewTagNameField);
@@ -134,18 +129,6 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
     }
     #endregion
     
-    private void RemoveInvalids(ICollection<TagVM> toRemove)
-    {
-        if (invalidTagIds is null || invalidTagIds.Count == 0)
-            return;
-
-        foreach(var rm in toRemove)
-            invalidTagIds.Remove(rm.Id);
-    }
-    private void RemoveInvalid(TagVM tag)
-    {
-        invalidTagIds?.Remove(tag.Id);
-    }
     private async Task<bool> CanDelete()
     {
         bool confirmRemoval = true;
@@ -173,10 +156,9 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
 
         return true;
     }
-
     public async Task<bool> CanCloseAsync()
     {
-        if (invalidTagIds is not null)
+        if (cleanupMode)
         {
             var lookup = await net.TryUnsafe(
                 () => tagRepo.GetInvalidTags(userId),

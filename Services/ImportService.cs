@@ -106,7 +106,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             string message = $"The CSV has an invalid value in the '{invalidColumn}' column.";
 
             if (invalidColumn == "Tags")
-                message += " Tag names must use printable ASCII characters without commas.";
+                message += " Tag names must use ASCII characters without commas.";
 
             dialogs.ShowError(message);
             return null;

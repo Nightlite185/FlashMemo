@@ -90,6 +90,7 @@
                                     <ControlTemplate TargetType="ListBoxItem">
                                         <Border x:Name="RowBorder" Background="{StaticResource NavBgBrush}"
                                                 BorderBrush="Transparent" BorderThickness="1"
+                                                ToolTip="{Binding Name}"
                                                 CornerRadius="6" Padding="9,4" Margin="0,0,0,4">
                                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
                                         </Border>
@@ -103,6 +104,11 @@
                                             <Trigger Property="IsKeyboardFocused" Value="True">
                                                 <Setter TargetName="RowBorder" Property="BorderBrush" Value="#54B9FF"/>
                                             </Trigger>
+                                            <DataTrigger Binding="{Binding HasValidName}" Value="False">
+                                                <Setter TargetName="RowBorder" Property="BorderBrush" Value="#FF8080"/>
+                                                <Setter TargetName="RowBorder" Property="ToolTip"
+                                                        Value="Invalid tag name. Use ASCII characters without commas."/>
+                                            </DataTrigger>
                                         </ControlTemplate.Triggers>
                                     </ControlTemplate>
                                 </Setter.Value>
@@ -123,7 +129,7 @@
                                           IsChecked="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}, Mode=OneWay}"/>
 
                                 <TextBlock Grid.Column="1" VerticalAlignment="Center"
-                                           Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"
+                                           Text="{Binding Name}" TextTrimming="CharacterEllipsis"
                                            Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisConverter}}"/>
                                 <StackPanel Grid.Column="1"
                                             Visibility="{Binding IsRenaming, Converter={StaticResource BoolToVisConverter}}">

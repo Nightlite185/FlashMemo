@@ -37,7 +37,7 @@ public class TagManagerWindowTests(WpfTestHost host)
         var service = new WindowService(null!, null!, null!, null!, null!, null!, null!,
             net, NullLogger<WindowService>.Instance);
         var vm = new TagManagerVM(tags.Object, net, dialogs.Object, null!, NullLogger<TagManagerVM>.Instance,
-            userId, [savedTag.Id]);
+            userId, cleanupMode: true);
         var window = new TagManagerWindow();
         service.WireEvents(vm, window);
         bool closed = false;
@@ -232,6 +232,63 @@ public class TagManagerWindowTests(WpfTestHost host)
             repo.GetFromUser(user.Id).GetAwaiter().GetResult().Should().BeEmpty();
             Layout(content, size);
             emptyMessage.Visibility.Should().Be(Visibility.Visible);
+            dialogs.VerifyNoOtherCalls();
+        }
+        finally
+        {
+            window.Close();
+        }
+    });
+
+    [Fact]
+    public Task InvalidTagRows_ShowAWarningUntilRenamedOrDeleted() => host.Run(() =>
+    {
+        using var dbFactory = new FakeDbFactory();
+        var user = new TestsDbSeeder(dbFactory).SeedUser();
+        var options = new UserOptionsService(dbFactory);
+        options.Update(user.Id, user.Options with { ConfirmTagDeletion = false }).GetAwaiter().GetResult();
+        var renameTag = new Tag { UserId = user.Id, Name = "old,tag" };
+        var deleteTag = new Tag { UserId = user.Id, Name = "another,tag" };
+        using (var db = dbFactory.CreateDbContext())
+        {
+            db.Tags.AddRange(renameTag, deleteTag);
+            db.SaveChanges();
+        }
+
+        var repo = new TagRepo(dbFactory);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var factory = new TagManagerVMF(repo, Helpers.GetSafetyNet(dialogs.Object),
+            NullLogger<TagManagerVM>.Instance, options, dialogs.Object);
+        var vm = factory.TryCreateAsync(user.Id).GetAwaiter().GetResult()!;
+        var window = new TagManagerWindow { DataContext = vm };
+        try
+        {
+            var content = (FrameworkElement)window.Content;
+            var size = new Size(560, 440);
+            Layout(content, size);
+
+            var list = (ListBox)window.FindName("TagList");
+            var toRename = vm.Tags.Single(tag => tag.Id == renameTag.Id);
+            var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(toRename);
+            var border = (Border)row.Template.FindName("RowBorder", row);
+            ((SolidColorBrush)border.BorderBrush).Color.Should().Be(Color.FromRgb(255, 128, 128));
+            border.ToolTip.Should().Be("Invalid tag name. Use ASCII characters without commas.");
+
+            FindButton(row, "Rename").Command.Execute(null);
+            var renameBox = Descendants(row).OfType<TextBox>().Single();
+            renameBox.SetCurrentValue(TextBox.TextProperty, "Fixed tag");
+            ((SolidColorBrush)border.BorderBrush).Color.Should().Be(Color.FromRgb(255, 128, 128));
+            var save = FindButton(row, "Save");
+            RunAsyncCommand(save.Command, save.CommandParameter);
+            ((SolidColorBrush)border.BorderBrush).Color.Should().Be(Colors.Transparent);
+            border.ToolTip.Should().Be("Fixed tag");
+
+            var toDelete = vm.Tags.Single(tag => tag.Id == deleteTag.Id);
+            var deleteRow = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(toDelete);
+            var delete = FindButton(deleteRow, "Delete");
+            RunAsyncCommand(delete.Command, delete.CommandParameter);
+            list.Items.Cast<object>().Should().ContainSingle().Which.Should().BeSameAs(toRename);
+            repo.GetInvalidTags(user.Id).GetAwaiter().GetResult().Should().BeEmpty();
             dialogs.VerifyNoOtherCalls();
         }
         finally

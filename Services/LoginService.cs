@@ -83,7 +83,7 @@ public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, IServic
             buttons: DialogButtons.OKCancel) is DialogResult.OK)
         {
             bool? cleanupConfirmed = await windows
-                .ShowTagManager(userId, lookup.Value);
+                .ShowTagManager(userId, cleanupMode: true);
                 
             if (cleanupConfirmed is true)
                 return true;

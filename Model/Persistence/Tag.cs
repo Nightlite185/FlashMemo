@@ -20,7 +20,7 @@ namespace FlashMemo.Model.Persistence
         public static Tag CreateNew(string name, long userId)
         {
             if (!HasValidName(name))
-                throw new ArgumentException("Tag names must use printable ASCII characters without commas.", nameof(name));
+                throw new ArgumentException("Tag names must use ASCII characters without commas.", nameof(name));
 
             return new()
             {

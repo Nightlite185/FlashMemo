@@ -40,7 +40,7 @@ public class WindowService(IServiceProvider sp, BrowseVMF browseVMF, CardEditorV
                 break;
 
             case TagManagerNavRequest e:
-                await ShowTagManager(e.UserId);
+                await ShowTagManager(e.UserId, e.CleanupMode);
                 break;
 
             case DeckOptionsNavRequest e:
@@ -99,10 +99,10 @@ public class WindowService(IServiceProvider sp, BrowseVMF browseVMF, CardEditorV
         TryWireAndShow(vm, sp.GetRequiredService<UserOptionsWindow>);
     }
 
-    internal async Task<bool?> ShowTagManager(long userId, IReadOnlyCollection<Tag>? invalidTags = null)
+    internal async Task<bool?> ShowTagManager(long userId, bool cleanupMode = false)
     {
         var vm = await sp.GetRequiredService<TagManagerVMF>()
-            .TryCreateAsync(userId, invalidTags: invalidTags);
+            .TryCreateAsync(userId, cleanupMode);
             
         if (vm is null) return null;
 

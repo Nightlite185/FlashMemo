@@ -38,7 +38,7 @@ public partial class CardTagsVM(ITagRepo tr, IVMEventBus bus, long userId, Safet
 
         if (!Tag.HasValidName(tagName))
         {
-            dialogs.ShowError("The tag name contains invalid characters. Use printable ASCII characters without commas.");
+            dialogs.ShowError("The tag name contains invalid characters. Use ASCII characters without commas.");
             return null;
         }
 

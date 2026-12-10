@@ -162,7 +162,9 @@ public partial class App : Application
             bool loggedIn = await sp.GetRequiredService<ILoginService>()
                 .ChangeUser((long)lss.LastUserId);
 
-            if (!loggedIn) Shutdown(exitCode: 1);
+            // Login may have opened the chooser and activated another profile before returning.
+            if (!loggedIn && !IsFatalShutdownStarted && !Windows.OfType<MainWindow>().Any(w => w.IsVisible))
+                Shutdown();
         }
     }
     private static async Task CheckLicenses()

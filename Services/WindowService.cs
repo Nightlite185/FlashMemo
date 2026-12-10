@@ -1,5 +1,6 @@
 using System.Windows;
 using FlashMemo.Helpers;
+using FlashMemo.Model.Persistence;
 using FlashMemo.View;
 using FlashMemo.ViewModel;
 using FlashMemo.ViewModel.Bases;
@@ -98,12 +99,14 @@ public class WindowService(IServiceProvider sp, BrowseVMF browseVMF, CardEditorV
         TryWireAndShow(vm, sp.GetRequiredService<UserOptionsWindow>);
     }
 
-    private async Task ShowTagManager(long userId)
+    internal async Task<bool?> ShowTagManager(long userId, IReadOnlyCollection<Tag>? invalidTags = null)
     {
-        var vm = await sp.GetRequiredService<TagManagerVMF>().TryCreateAsync(userId);
-        if (vm is null) return;
+        var vm = await sp.GetRequiredService<TagManagerVMF>()
+            .TryCreateAsync(userId, invalidTags: invalidTags);
+            
+        if (vm is null) return null;
 
-        TryWireAndShow(vm, sp.GetRequiredService<TagManagerWindow>);
+        return TryWireAndShow(vm, sp.GetRequiredService<TagManagerWindow>) ? vm.CleanupConfirmed : null;
     }
 
     private async Task ShowDeckOptions(DeckOptionsNavRequest e)

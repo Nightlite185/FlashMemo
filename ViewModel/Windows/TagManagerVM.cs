@@ -13,9 +13,11 @@ namespace FlashMemo.ViewModel.Windows;
 
 public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogService dialogs,
                                   IUserOptionsService optService, ILogger<TagManagerVM> logger,
-                                  long userId, Func<bool, Task>? closing = null, HashSet<long>? invalidTagIds = null) 
-                                  : ObservableObject, IViewModel, IClosedHandler
+                                  long userId, HashSet<long>? invalidTagIds = null)
+                                  : ObservableObject, IViewModel, IClosingAware
 {
+    public bool? CleanupConfirmed { get; private set; }
+
     // TODO: expose the invalid tags somehow so the UI can show red around those, and update when removing / renaming to valid name.
     public ObservableCollection<TagVM> Tags { get; set; } = null!;
     [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(CreateTagCommand))]
@@ -171,6 +173,21 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
 
         return true;
     }
-    public void OnClosed() => closing?.Invoke(
-        invalidTagIds?.Count == 0);
+
+    public async Task<bool> CanCloseAsync()
+    {
+        if (invalidTagIds is not null)
+        {
+            var lookup = await net.TryUnsafe(
+                () => tagRepo.GetInvalidTags(userId),
+                actionTried: "recheck the saved tag names",
+                retry: true);
+
+            CleanupConfirmed = (lookup.Success)
+                ? lookup.Value.Count == 0
+                : null;
+        }
+
+        return true;
+    }
 }

@@ -9,9 +9,7 @@ namespace FlashMemo.ViewModel.Factories;
 public class TagManagerVMF(ITagRepo tagRepo, SafetyNet net, ILogger<TagManagerVM> logger,
                             IUserOptionsService optServ, IDialogService dialogs)
 {
-    /// <param name="closing">Calls on closing. Pass in bool telling whether all invalid tags were resolved.</param>
-    public async Task<TagManagerVM?> TryCreateAsync(long userId, Func<bool, Task>? closing = null,
-                                                    IReadOnlyCollection<Tag>? invalidTags = null)
+    public async Task<TagManagerVM?> TryCreateAsync(long userId, IReadOnlyCollection<Tag>? invalidTags = null)
     {
         var result = await net.TryUnsafe(
             action: async () =>
@@ -23,7 +21,7 @@ public class TagManagerVMF(ITagRepo tagRepo, SafetyNet net, ILogger<TagManagerVM
                 var vm = new TagManagerVM(
                     tagRepo, net, dialogs,
                     optServ, logger, userId,
-                    closing, invalidTagIds);
+                    invalidTagIds);
 
                 await vm.InitAsync();
                 return vm;

@@ -5,6 +5,7 @@ using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.Input;
+using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.Tests.Fakes.Model;
@@ -21,6 +22,56 @@ namespace FlashMemo.Tests.ViewTests;
 [Collection("WPF")]
 public class TagManagerWindowTests(WpfTestHost host)
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task CleanupClose_WaitsForTheSavedTagCheckAndClosesEitherWay(bool invalidTagsRemain) => host.Run(() =>
+    {
+        const long userId = 7;
+        var savedTag = new Tag(1) { UserId = userId, Name = "old,tag" };
+        var lookup = new TaskCompletionSource<IReadOnlyCollection<Tag>>();
+        var tags = new Mock<ITagRepo>(MockBehavior.Strict);
+        tags.Setup(repo => repo.GetInvalidTags(userId)).Returns(lookup.Task);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var net = Helpers.GetSafetyNet(dialogs.Object);
+        var service = new WindowService(null!, null!, null!, null!, null!, null!, null!,
+            net, NullLogger<WindowService>.Instance);
+        var vm = new TagManagerVM(tags.Object, net, dialogs.Object, null!, NullLogger<TagManagerVM>.Instance,
+            userId, [savedTag.Id]);
+        var window = new TagManagerWindow();
+        service.WireEvents(vm, window);
+        bool closed = false;
+        bool? cleanupConfirmedOnClose = null;
+        window.Closed += (_, _) =>
+        {
+            closed = true;
+            cleanupConfirmedOnClose = vm.CleanupConfirmed;
+        };
+
+        try
+        {
+            window.Close();
+            closed.Should().BeFalse();
+            vm.CleanupConfirmed.Should().BeNull();
+
+            lookup.SetResult(invalidTagsRemain ? [savedTag] : []);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+
+            closed.Should().BeTrue();
+            cleanupConfirmedOnClose.Should().Be(!invalidTagsRemain);
+            tags.Verify(repo => repo.GetInvalidTags(userId), Times.Once);
+            dialogs.VerifyNoOtherCalls();
+        }
+        finally
+        {
+            if (!closed)
+            {
+                lookup.TrySetResult([]);
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.Background);
+            }
+        }
+    });
+
     [Fact]
     public Task MainMenu_UsesTheSignedInUsersCommands() => host.Run(() =>
     {

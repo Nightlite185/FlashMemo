@@ -1,5 +1,6 @@
 using FlashMemo.Model;
 using FlashMemo.Model.Persistence;
+using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Factories;
 using FlashMemo.ViewModel.Other;
@@ -73,7 +74,7 @@ public class LoginServiceTests
 
         await flow.Login.ChangeUser(2);
 
-        flow.Phases.Should().Equal("save", "load cache", "unbury", "heatmap", "decks", "activate main", "remember");
+        flow.Phases.Should().Equal("save", "check tags", "load cache", "unbury", "heatmap", "decks", "activate main", "remember");
         flow.OriginalCache.UserId.Should().Be(1);
         flow.OriginalCache.LastUsedDeckId.Should().Be(11);
         flow.ActiveCache.Should().BeSameAs(flow.LoadedCache);
@@ -235,8 +236,11 @@ public class LoginServiceTests
                 ActivatedVM = vm;
                 Phases.Add("activate main");
             });
+            var tags = new Mock<ITagRepo>(MockBehavior.Strict);
+            tags.Setup(repo => repo.GetInvalidTags(2)).Callback(() => Phases.Add("check tags"))
+                .ReturnsAsync(Array.Empty<Tag>());
             Login = new LoginService(main, Boot.Object, null!, Cards.Object, Session.Object, Dialogs.Object,
-                net, Logger.Object, null!, null!);
+                net, Logger.Object, tags.Object);
         }
 
         public void Dispose() => ActivatedVM?.OnClosed();

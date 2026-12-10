@@ -9,7 +9,7 @@ namespace FlashMemo.Services;
 public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, IServiceProvider sp,
                             ICardService cardService, ILastSessionService lastSession,
                             IDialogService dialogs, SafetyNet net, ILogger<LoginService> logger, 
-                            ITagRepo tagRepo, TagManagerVMF tagsVMF): ILoginService
+                            ITagRepo tagRepo): ILoginService
 {
     public async Task<bool> ChangeUser(long userId)
     {
@@ -22,6 +22,9 @@ public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, IServic
             logger.LogError(e, 
                 "Failed to save the previous user's session before switching users");
         }
+
+        if (!await ValidateTags(userId))
+            return false;
 
         await lastSession.LoadUserCacheAsync(userId);
 
@@ -63,40 +66,39 @@ public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, IServic
 
     private async Task<bool> ValidateTags(long userId)
     {
-        async Task onClosing(bool resolvedTags)
-        {
-            if (resolvedTags)
-            {
-                // TODO: continue app initialization. Maybe make tag manager a dialog so it returns on close
-                // instead of needing a callback, but I think every dialog needs a parent so it might not work if mainwindow doesnt exist yet.
+        var lookup = await net.TryUnsafe(
+            () => tagRepo.GetInvalidTags(userId),
+            actionTried: "check the selected user's tags",
+            retry: true);
 
-                await ChangeUser(userId);
-                return;
-            }
-
-            var ans = dialogs.ShowInfo(
-                message: "Tags were left unresolved. Click 'OK' to select an other user, or 'Cancel' - to close the app.",
-                buttons: DialogButtons.OKCancel);
-
-            // The user selector itself depends on ILoginService so we use sp directly.
-            if (ans is DialogResult.OK)
-            {
-                await sp.GetRequiredService<WindowService>()
-                    .ShowUserSelect(userId);
-            }
-
-            else boot.Shutdown();
-        }
-
-        var invalids = await tagRepo
-            .GetInvalidTags(userId);
-
-        if (invalids.Count == 0)
+        if (lookup.Success && lookup.Value.Count == 0)
             return true;
 
-        await tagsVMF.TryCreateAsync(
-            userId, onClosing, invalids);
-            
+        // Resolve on demand because the user selector depends on ILoginService.
+        var windows = sp.GetRequiredService<WindowService>();
+
+        if (lookup.Success && dialogs.ShowInfo(
+            message: "This user has invalid tags. Tag names can only use ASCII characters except commas."
+                + " Select 'OK' to fix the tags, or 'Cancel' to choose another user.",
+            buttons: DialogButtons.OKCancel) is DialogResult.OK)
+        {
+            bool? cleanupConfirmed = await windows
+                .ShowTagManager(userId, lookup.Value);
+                
+            if (cleanupConfirmed is true)
+                return true;
+
+            if (cleanupConfirmed is false && dialogs.ShowInfo(
+                message: "This user still has invalid tags. Select 'OK' to choose another user or 'Cancel' to exit FlashMemo.",
+                buttons: DialogButtons.OKCancel) is not DialogResult.OK)
+            {
+                boot.Shutdown();
+                return false;
+            }
+        }
+
+        // An open selector stays open when this login returns false.
+        await windows.ShowUserSelect(currentUserId: null);
         return false;
     }
 }

@@ -60,7 +60,7 @@ public class WindowVMReplacementTests(WpfTestHost host)
         var bootstrapper = new MainWindowBootstrapper(null!, session.Object,
             NullLogger<MainWindowBootstrapper>.Instance, dialogs.Object);
         var login = new LoginService(null!, bootstrapper, null!, cards.Object, session.Object, dialogs.Object,
-            Helpers.GetSafetyNet(dialogs.Object), NullLogger<LoginService>.Instance, null!, null!);
+            Helpers.GetSafetyNet(dialogs.Object), NullLogger<LoginService>.Instance, null!);
 
         try
         {

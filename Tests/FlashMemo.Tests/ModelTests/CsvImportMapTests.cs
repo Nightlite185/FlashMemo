@@ -88,6 +88,21 @@ public class CsvImportMapTests : IDisposable
     }
 
     [Fact]
+    public void ExportedTags_TrimLegacyNamesAndKeepInternalSpaces()
+    {
+        var card = new CardEntity
+        {
+            Tags = [new Tag { Name = " biology class " }, new Tag { Name = " lab  notes " }]
+        };
+        var note = StandardNote.Create("front", "back");
+
+        var exported = new CsvExportDTO(card, note, "Deck");
+
+        exported.Tags.Should().Be("biology class,lab  notes");
+        card.Tags.Select(tag => tag.Name).Should().Equal(" biology class ", " lab  notes ");
+    }
+
+    [Fact]
     public void RequiredColumnsOnly_LeaveOptionalPropertiesNull()
     {
         var row = Read("Back content,Front content\r\nback,front\r\n")

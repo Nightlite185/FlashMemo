@@ -29,9 +29,9 @@ public class TagInputTests(WpfTestHost host)
     public Task Enter_SavesBeforePublishingAndKeepsFailedTextAvailable(bool succeeds) => host.Run(() =>
     {
         using var flow = CreateFlow();
-        flow.Input.Text = "  New tag  ";
+        flow.Input.Text = "  biology  class  ";
         var completion = new TaskCompletionSource<(Tag Tag, bool alreadyExisted)>();
-        flow.Repo.Setup(repo => repo.GetOrCreate(It.Is<Tag>(tag => tag.Name == "New tag")))
+        flow.Repo.Setup(repo => repo.GetOrCreate(It.Is<Tag>(tag => tag.Name == "biology  class")))
             .Returns(completion.Task);
 
         Press(flow, Key.Enter).Handled.Should().BeTrue();
@@ -43,7 +43,7 @@ public class TagInputTests(WpfTestHost host)
         Press(flow, Key.Enter);
         flow.Repo.Verify(repo => repo.GetOrCreate(It.IsAny<Tag>()), Times.Once);
 
-        var saved = new Tag { Id = 4, UserId = 7, Name = "New tag" };
+        var saved = new Tag { Id = 4, UserId = 7, Name = "biology  class" };
         if (succeeds) completion.SetResult((saved, false));
         else completion.SetException(new IOException());
         Pump();
@@ -52,7 +52,7 @@ public class TagInputTests(WpfTestHost host)
         flow.Input.IsEnabled.Should().BeTrue();
         if (!succeeds)
         {
-            flow.Input.Text.Should().Be("  New tag  ");
+            flow.Input.Text.Should().Be("  biology  class  ");
             flow.Host.Tags.Should().ContainSingle();
             flow.VM.SelectedTags.Should().ContainSingle();
             Tokens(flow).Should().ContainSingle();
@@ -162,7 +162,7 @@ public class TagInputTests(WpfTestHost host)
     public Task DuplicateEnter_DoesNotAddOrRenameTheSharedTag() => host.Run(() =>
     {
         using var flow = CreateFlow();
-        flow.Input.Text = "ALPHA";
+        flow.Input.Text = " ALPHA ";
 
         Press(flow, Key.Enter);
         Pump();

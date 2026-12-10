@@ -25,7 +25,7 @@ namespace FlashMemo.Model.Persistence
             return new()
             {
                 UserId = userId,
-                Name = name,
+                Name = name.Trim(),
             };
         }
     }

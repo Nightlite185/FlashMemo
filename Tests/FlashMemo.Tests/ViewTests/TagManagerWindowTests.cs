@@ -158,15 +158,15 @@ public class TagManagerWindowTests(WpfTestHost host)
             RunAsyncCommand(remove.Command);
             vm!.Tags.Should().BeEmpty();
 
-            input.SetCurrentValue(TextBox.TextProperty, "Science");
+            input.SetCurrentValue(TextBox.TextProperty, " Biology  class ");
             add.IsEnabled.Should().BeTrue();
             RunAsyncCommand(add.Command);
             input.Text.Should().BeEmpty();
             add.IsEnabled.Should().BeFalse();
-            input.SetCurrentValue(TextBox.TextProperty, "science");
+            input.SetCurrentValue(TextBox.TextProperty, " biology  class ");
             RunAsyncCommand(add.Command);
             vm.Tags.Should().ContainSingle();
-            input.Text.Should().Be("science");
+            input.Text.Should().Be(" biology  class ");
             var addError = (TextBlock)window.FindName("NewTagNameError");
             AssertDuplicateError(input, addError);
             add.IsEnabled.Should().BeTrue();
@@ -195,13 +195,13 @@ public class TagManagerWindowTests(WpfTestHost host)
             var renameError = ((StackPanel)renameBox.Parent).Children.OfType<TextBlock>().Single();
             var save = FindButton(row, "Save");
 
-            renameBox.SetCurrentValue(TextBox.TextProperty, "history");
+            renameBox.SetCurrentValue(TextBox.TextProperty, " history ");
             RunAsyncCommand(save.Command, save.CommandParameter);
             renameBox.Text.Should().Be("history");
             vm.Tags[0].IsRenaming.Should().BeTrue();
             AssertDuplicateError(renameBox, renameError);
             repo.GetFromUser(user.Id).GetAwaiter().GetResult()
-                .Select(tag => tag.Name).Should().BeEquivalentTo("Science", "History");
+                .Select(tag => tag.Name).Should().BeEquivalentTo("Biology  class", "History");
 
             renameBox.SetCurrentValue(TextBox.TextProperty, "HISTORY");
             renameError.Visibility.Should().Be(Visibility.Collapsed);
@@ -211,17 +211,17 @@ public class TagManagerWindowTests(WpfTestHost host)
             Press(renameBox, source, Key.Delete).Handled.Should().BeFalse();
             Press(renameBox, source, Key.Escape).Handled.Should().BeTrue();
             vm.Tags[0].IsRenaming.Should().BeFalse();
-            vm.Tags[0].Name.Should().Be("Science");
+            vm.Tags[0].Name.Should().Be("Biology  class");
 
             var menu = row.ContextMenu;
             menu.PlacementTarget = row;
             Layout(menu, new Size(160, 100));
             ((MenuItem)menu.Items[0]).Command.Execute(null);
-            renameBox.SetCurrentValue(TextBox.TextProperty, "SCIENCE");
+            renameBox.SetCurrentValue(TextBox.TextProperty, " BIOLOGY  CLASS ");
             renameError.Visibility.Should().Be(Visibility.Collapsed);
             Press(renameBox, source, Key.Enter).Handled.Should().BeTrue();
             repo.GetFromUser(user.Id).GetAwaiter().GetResult()
-                .Select(tag => tag.Name).Should().BeEquivalentTo("SCIENCE", "History");
+                .Select(tag => tag.Name).Should().BeEquivalentTo("BIOLOGY  CLASS", "History");
 
             tagList.SelectAll();
             tagList.SelectedItems.Count.Should().Be(2);
@@ -235,7 +235,7 @@ public class TagManagerWindowTests(WpfTestHost host)
             hoverDelete.Command.Should().BeSameAs(delete.Command);
             hoverDelete.CommandParameter.Should().BeSameAs(delete.CommandParameter);
             RunAsyncCommand(delete.Command, delete.CommandParameter);
-            vm.Tags.Should().ContainSingle().Which.Name.Should().Be("SCIENCE");
+            vm.Tags.Should().ContainSingle().Which.Name.Should().Be("BIOLOGY  CLASS");
 
             Press(row, source, Key.Delete).Handled.Should().BeTrue();
             repo.GetFromUser(user.Id).GetAwaiter().GetResult().Should().BeEmpty();

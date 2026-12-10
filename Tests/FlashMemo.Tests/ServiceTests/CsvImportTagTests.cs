@@ -131,7 +131,9 @@ public sealed class CsvImportTagTests : IDisposable
             db.Tags.Add(existing);
             await db.SaveChangesAsync();
         }
-        string path = await WriteCsv(["\tstudy", "STUDY", "Fresh\u00A0", "fresh"], ["Study\r\n", "FRESH"]);
+        string path = await WriteCsv(
+            ["\tstudy", "STUDY", "  Fresh  topics\u00A0", "fresh  topics"],
+            ["Study\r\n", " FRESH  TOPICS "]);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
 
@@ -140,7 +142,7 @@ public sealed class CsvImportTagTests : IDisposable
         dialogs.VerifyNoOtherCalls();
         await using var verificationDb = factory.CreateDbContext();
         var tags = await verificationDb.Tags.ToArrayAsync();
-        tags.Select(tag => tag.Name).Should().BeEquivalentTo([seedExistingTag ? "Study" : "study", "Fresh"]);
+        tags.Select(tag => tag.Name).Should().BeEquivalentTo([seedExistingTag ? "Study" : "study", "Fresh  topics"]);
         if (seedExistingTag)
             tags.Should().ContainSingle(tag => tag.Id == existing.Id && tag.Name == "Study");
         var cards = await verificationDb.Cards.Include(card => card.Tags).ToArrayAsync();

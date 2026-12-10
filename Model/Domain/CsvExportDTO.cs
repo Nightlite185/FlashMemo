@@ -17,7 +17,7 @@ public record CsvExportDTO
         BackContent = sn.BackContent;
         Deck = fullDeckPath;
 
-        Tags = string.Join(separator: ',', card.Tags);
+        Tags = string.Join(',', card.Tags.Select(tag => tag.Name.Trim()));
         
         IntervalDays = (card.State == CardState.Learning)
             ? LearningIntervalPlaceholder 

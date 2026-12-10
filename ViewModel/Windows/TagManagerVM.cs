@@ -63,15 +63,16 @@ public partial class TagManagerVM(ITagRepo tagRepo, SafetyNet net, IDialogServic
     [RelayCommand]
     private async Task RenameTag(TagVM tag)
     {
-        if (tag.TempName is null)
+        if (tag.TempName is not string draft)
             return;
 
-        if (!Tag.HasValidName(tag.TempName))
+        if (!Tag.HasValidName(draft))
         {
             dialogs.ShowError("Valid tag name can only consist of ASCII characters, excluding commas.");
             return;
         }
 
+        tag.TempName = draft.Trim();
         await tag.RenameAsync(async name =>
         {
             var renamed = await net.TryUnsafe<bool>(

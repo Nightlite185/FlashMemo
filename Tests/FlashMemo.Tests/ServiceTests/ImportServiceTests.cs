@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Windows.Documents;
 using CsvHelper;
 using FlashMemo.Helpers;
@@ -217,20 +218,63 @@ public sealed class ImportServiceTests : IDisposable
     }
 
     [Theory]
-    [InlineData(FileFormat.csv)]
-    [InlineData(FileFormat.txt)]
-    public Task Import_PersistsXamlThatReviewAndEditorCanLoad(FileFormat format)
+    [InlineData(FileFormat.csv, false)]
+    [InlineData(FileFormat.txt, false)]
+    [InlineData(FileFormat.csv, true)]
+    [InlineData(FileFormat.txt, true)]
+    public Task Import_PersistsXamlThatReviewAndEditorCanLoad(FileFormat format, bool hasBom)
         => Helpers.RunOnSta(async () =>
     {
         const string front = "  Żółw 🐢, \"quoted\" & <Bold>literal</Bold>\r\nsecond line\n\nlast line  ";
         const string back = "<FlowDocument xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Paragraph>literal XAML</Paragraph></FlowDocument>\n日本語\tanswer";
 
-        var card = await ImportFile(format, front, back);
+        var card = await ImportFile(format, front, back, new UTF8Encoding(hasBom));
 
         var note = card.Note.Should().BeOfType<StandardNote>().Subject;
         AssertLoadableContent(note.FrontContent, front);
         AssertLoadableContent(note.BackContent, back);
     });
+
+    [Theory]
+    [InlineData(FileFormat.csv, 65001, false)]
+    [InlineData(FileFormat.txt, 65001, false)]
+    [InlineData(FileFormat.csv, 65001, true)]
+    [InlineData(FileFormat.txt, 65001, true)]
+    [InlineData(FileFormat.csv, 1200, true)]
+    [InlineData(FileFormat.txt, 1200, true)]
+    [InlineData(FileFormat.csv, 1201, true)]
+    [InlineData(FileFormat.txt, 1201, true)]
+    [InlineData(FileFormat.csv, 12000, true)]
+    [InlineData(FileFormat.txt, 12000, true)]
+    [InlineData(FileFormat.csv, 12001, true)]
+    [InlineData(FileFormat.txt, 12001, true)]
+    public async Task Import_WhenInputIsNotUtf8_ShowsOkAndDoesNotOpenDatabase(FileFormat format, int codePage, bool hasBom)
+    {
+        string path = Path.Combine(importDirectory.FullName, $"cards.{format}");
+        string content = format == FileFormat.csv
+            ? "Front content,Back content,Tags\r\nfirst,back,study\r\nsecond,café,study\r\n"
+            : "first - back;second - café";
+        var encoding = Encoding.GetEncoding(codePage);
+        // Use Latin-1 bytes for the malformed UTF-8 cases, including after a UTF-8 BOM.
+        var contentEncoding = codePage == Encoding.UTF8.CodePage ? Encoding.Latin1 : encoding;
+        byte[] preamble = hasBom ? encoding.GetPreamble() : [];
+        await File.WriteAllBytesAsync(path, [..preamble, ..contentEncoding.GetBytes(content)]);
+
+        var dbFactory = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        const string message = "Invalid encoding. Please save the file as UTF-8 and try again.";
+        dialogs.Setup(dialog => dialog.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+
+        var result = format == FileFormat.csv
+            ? await service.TryImportCsvAsync(path, new Deck())
+            : await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, new Deck());
+
+        result.Should().BeNull();
+        dialogs.Verify(dialog => dialog.ShowError(message, "Error", DialogButtons.OK), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+        dbFactory.VerifyNoOtherCalls();
+    }
 
     [Theory]
     [InlineData("Front content,Tags\r\nfront,first-tag\r\n")]
@@ -617,9 +661,9 @@ public sealed class ImportServiceTests : IDisposable
     }
 
     private Task<CardEntity> Import(params (string Header, string Value)[] columns)
-        => ImportFile(FileFormat.csv, "front", "back", columns);
+        => ImportFile(FileFormat.csv, "front", "back", new UTF8Encoding(false), columns);
 
-    private async Task<CardEntity> ImportFile(FileFormat format, string front, string back,
+    private async Task<CardEntity> ImportFile(FileFormat format, string front, string back, Encoding encoding,
         params (string Header, string Value)[] columns)
     {
         var deck = await CreateImportDeck();
@@ -636,11 +680,11 @@ public sealed class ImportServiceTests : IDisposable
                 csv.WriteField(value);
             csv.NextRecord();
             csv.Flush();
-            await File.WriteAllTextAsync(path, writer.ToString());
+            await File.WriteAllTextAsync(path, writer.ToString(), encoding);
         }
         else
         {
-            await File.WriteAllTextAsync(path, front + " - " + back);
+            await File.WriteAllTextAsync(path, front + " - " + back, encoding);
         }
 
         var service = new ImportService(factory, Mock.Of<IDialogService>(), Helpers.GetSafetyNet(), new XamlNoteSerializer());

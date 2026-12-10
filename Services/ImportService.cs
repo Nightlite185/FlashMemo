@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.IO;
+using System.Text;
+using System.Text.Unicode;
 using CsvHelper;
 using CsvHelper.TypeConversion;
 using FlashMemo.Helpers;
@@ -21,16 +23,15 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             return null;
 
         var read = await net.TryUnsafe(
-            action: () => File.ReadAllTextAsync(path),
+            action: () => ReadImportText(path),
             actionTried: "read the file at given path",
             retry: true);
-
-        if (!read.Success) return null;
+        if (!read.Success || read.Value is not string content) return null;
 
         char delimiter = noteSep.ToChar();
         string text = noteSep == NoteSeparator.Enter
-            ? read.Value.ReplaceLineEndings("\n")
-            : read.Value;
+            ? content.ReplaceLineEndings("\n")
+            : content;
 
         // TXT export writes a separator after the last note as well.
         if (text.EndsWith(delimiter))
@@ -85,7 +86,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     }
 
     /// <summary>
-    /// Offers retry or cancel for CSV read failures and reports invalid states, learning stages, or tags with an OK dialog.
+    /// Offers retry or cancel for CSV read failures. Invalid encoding, states, learning stages, or tags get an OK dialog.
     /// Canceling or rejecting the file returns <see langword="null"/> before any database writes.
     /// </summary>
     public async Task<ImportResult?> TryImportCsvAsync(string path, IDeckMeta deck)
@@ -97,10 +98,9 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             action: () => ReadCsvRows(path),
             actionTried: "process the csv file; it may have been corrupted, or has invalid formatting.",
             retry: true);
+        if (!read.Success || read.Value is not { } parsed) return null;
 
-        if (!read.Success) return null;
-
-        var (rows, totalRows, invalidColumn) = read.Value;
+        var (rows, totalRows, invalidColumn) = parsed;
         if (invalidColumn is not null)
         {
             string message = $"The CSV has an invalid value in the '{invalidColumn}' column.";
@@ -159,9 +159,30 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     private static bool HasNoteContent(string? front, string? back)
         => !string.IsNullOrWhiteSpace(front) && !string.IsNullOrWhiteSpace(back);
 
-    private static async Task<(IReadOnlyCollection<CsvImportDTO> rows, int totalRows, string? invalidColumn)> ReadCsvRows(string path)
+    private async Task<string?> ReadImportText(string path)
     {
-        using var reader = new StreamReader(path);
+        byte[] bytes = await File.ReadAllBytesAsync(path);
+
+        if (!Utf8.IsValid(bytes))
+        {
+            dialogs.ShowError("Invalid encoding. Please save the file as UTF-8 and try again.");
+            return null;
+        }
+
+        var bom = Encoding.UTF8.Preamble;
+        int start = bytes.AsSpan().StartsWith(bom) 
+            ? bom.Length : 0;
+            
+        return Encoding.UTF8.GetString(
+            bytes.AsSpan(start));
+    }
+
+    private async Task<(IReadOnlyCollection<CsvImportDTO> rows, int totalRows, string? invalidColumn)?> ReadCsvRows(string path)
+    {
+        var content = await ReadImportText(path);
+        if (content is null) return null;
+
+        using var reader = new StringReader(content);
         using var csv = new CsvReader(reader, CultureInfo.InvariantCulture);
         csv.Context.RegisterClassMap<CsvImportMap>();
 

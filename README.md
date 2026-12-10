@@ -63,6 +63,10 @@ Existing files require confirmation before they are replaced. Export writes a te
 
 ![CSV export options](Assets/Screenshots/export_menu.png)
 
+### Import cards
+
+Select a deck, open its context menu, and choose **Import**. CSV and TXT imports require UTF-8, with or without a byte order mark (BOM).
+
 ### Track study progress
 
 Review lifetime activity, answer behavior, study pace, peak hours, and streaks from the statistics dashboard.

@@ -125,9 +125,7 @@ public interface IDeckOptionsService
 
 public interface INoteComparer
 {
-    bool AreEqual(NoteComparable first, NoteComparable second);
-    NoteComparable FromModel(Note savedNote);
-    NoteComparable FromEditor(NoteTypes noteType, string frontContent, string backContent);
+    bool AreEqual(Note first, Note second);
 }
 
 public interface IActivityVMBuilder

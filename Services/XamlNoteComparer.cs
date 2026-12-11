@@ -17,44 +17,20 @@ public class XamlNoteComparer: INoteComparer
     structural: visually equivalent markup can still compare differently. */
     private RichTextBox? normalizationEditor;
 
-    public bool AreEqual(NoteComparable first, NoteComparable second)
+    public bool AreEqual(Note first, Note second)
     {
-        return (first, second) switch
-        {
-            (StandardNoteComparable a, StandardNoteComparable b) =>
-                string.Equals(a.Front, b.Front, StringComparison.Ordinal)
-                && string.Equals(a.Back, b.Back, StringComparison.Ordinal),
+        if (first is not StandardNote firstNote || second is not StandardNote secondNote)
+            throw new NotSupportedException(
+                $"Comparison between '{first.GetType().Name}' and '{second.GetType().Name}' is not supported yet.");
 
-            _ when first.Type != second.Type => false,
-            _ => throw new NotSupportedException(
-                $"Comparison for note type '{first.Type}' is not supported yet.")
-        };
-    }
-
-    public NoteComparable FromModel(Note savedNote)
-    {
-        return savedNote switch
-        {
-            StandardNote note => new StandardNoteComparable(
-                NormalizeContent(note.FrontContent),
-                NormalizeContent(note.BackContent)),
-
-            _ => throw new NotSupportedException(
-                $"Note type '{savedNote.GetType().Name}' is not supported yet.")
-        };
-    }
-
-    public NoteComparable FromEditor(NoteTypes noteType, string frontContent, string backContent)
-    {
-        return noteType switch
-        {
-            NoteTypes.Standard => new StandardNoteComparable(
-                NormalizeContent(frontContent),
-                NormalizeContent(backContent)),
-
-            _ => throw new NotSupportedException(
-                $"Note type '{noteType}' is not supported yet.")
-        };
+        return string.Equals(
+            NormalizeContent(firstNote.FrontContent),
+            NormalizeContent(secondNote.FrontContent),
+            StringComparison.Ordinal)
+        && string.Equals(
+            NormalizeContent(firstNote.BackContent),
+            NormalizeContent(secondNote.BackContent),
+            StringComparison.Ordinal);
     }
 
     private string NormalizeContent(string? xamlOrText)

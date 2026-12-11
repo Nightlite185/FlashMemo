@@ -47,10 +47,14 @@ public partial class EditableCardVM: ObservableObject
 
     public bool IsSameAsSavedNote(string frontContent, string backContent)
     {
-        var saved = noteComparer.FromModel(lastSaved.Note);
-        var edited = noteComparer.FromEditor(Note.Type, frontContent, backContent);
+        if (Note.Type != NoteTypes.Standard)
+            throw new NotSupportedException(
+            $"Note type '{Note.Type}' is not supported yet.");
 
-        return noteComparer.AreEqual(saved, edited);
+        var edited = StandardNote.Create(
+            frontContent, backContent);
+
+        return noteComparer.AreEqual(lastSaved.Note, edited);
     }
 
     public CardEntity ToEntity()

@@ -28,6 +28,7 @@ public partial class EditableCardVM: ObservableObject
     public List<TagVM> Tags { get; init; } = [];
     public long Id => lastSaved.Id;
     public long DeckId => lastSaved.DeckId;
+    public long UserId => lastSaved.UserId;
     // Context operations use persisted state rather than the editor's pending changes.
     internal CardEntity SavedEntity => lastSaved;
     #endregion

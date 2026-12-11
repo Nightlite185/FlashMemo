@@ -15,9 +15,9 @@ namespace FlashMemo.ViewModel.Windows;
 
 public partial class CreateCardVM(ICardRepo cardRepo, IDeckMeta targetDeck, DeckSelectVMF deckSelectVMF,
                                   IUserOptionsService userOptServ, ICardQueryService cardQuery, 
-                                  ILastSessionService lastSession, IVMEventBus bus, ILogger<CreateCardVM> logger,
-                                  IDeckRepo deckRepo, ILogger<CreateCardVM> log, IDialogService dialogService, SafetyNet net, 
-                                  IDialogService dialogs): BaseVM(bus, log, dialogService, net), ICloseRequest, IPopupHost, ICardTagsVMHost
+                                  ILastSessionService lastSession, IVMEventBus bus, IDeckRepo deckRepo, 
+                                  ILogger<CreateCardVM> logger, IDialogService dialogs, SafetyNet net)
+                                  : BaseVM(bus, logger, dialogs, net), ICloseRequest, IPopupHost, ICardTagsVMHost
 {
     private const int HistoryCap = 10;
     private long UserId => CurrentDeck.UserId;

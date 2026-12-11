@@ -1,10 +1,15 @@
+using System.Security.Cryptography;
+using System.Text;
+
 namespace FlashMemo.Model.Persistence;
 
 public enum NoteTypes { Standard }
 
 public abstract class Note
 {
+    public abstract void RecomputeHash();
     public long Id { get; set; }
+    public byte[] HashedContent { get; set; } = null!;
     public void MapTo(Note other)
     {
         switch (this)
@@ -34,7 +39,19 @@ public class StandardNote: Note
         return new()
         {
             FrontContent = front,
-            BackContent = back
+            BackContent = back,
+            HashedContent = HashContent(front, back)
         };
     }
+
+    private static byte[] HashContent(string front, string back)
+    {
+        string content = $"{front.Length}:{front}{back}";
+        
+        return SHA256.HashData(
+            Encoding.UTF8.GetBytes(content));
+    }
+
+    public override void RecomputeHash() =>
+        HashedContent = HashContent(FrontContent, BackContent);
 }

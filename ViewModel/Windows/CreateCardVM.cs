@@ -13,19 +13,15 @@ using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Windows;
 
-public partial class CreateCardVM(ICardRepo cr, IDeckMeta targetDeck, DeckSelectVMF dsVMF, 
-                                ILastSessionService lss, IVMEventBus bus, IDeckRepo repo,
-                                ILogger<CreateCardVM> log, IDialogService dialogService, SafetyNet net)
-                                : BaseVM(bus, log, dialogService, net), ICloseRequest, IPopupHost, ICardTagsVMHost
+public partial class CreateCardVM(ICardRepo cardRepo, IDeckMeta targetDeck, DeckSelectVMF deckSelectVMF,
+                                  IUserOptionsService userOptServ, ICardQueryService cardQuery, 
+                                  ILastSessionService lastSession, IVMEventBus bus, ILogger<CreateCardVM> logger,
+                                  IDeckRepo deckRepo, ILogger<CreateCardVM> log, IDialogService dialogService, SafetyNet net, 
+                                  IDialogService dialogs): BaseVM(bus, log, dialogService, net), ICloseRequest, IPopupHost, ICardTagsVMHost
 {
-    #region private things
     private const int HistoryCap = 10;
-    private readonly DeckSelectVMF deckSelectVMF = dsVMF;
-    private readonly ILastSessionService lastSession = lss;
-    private readonly IDeckRepo deckRepo = repo;
-    private readonly ICardRepo cardRepo = cr;
-    #endregion
-    
+    private long UserId => CurrentDeck.UserId;
+
     #region public properties
     [ObservableProperty]
     public partial NewCardVM WipCard { get; private set; } = new();
@@ -83,9 +79,13 @@ public partial class CreateCardVM(ICardRepo cr, IDeckMeta targetDeck, DeckSelect
 
     public async Task<bool> AddCard()
     {
+        var noteEntity = WipCard.Note.ToEntity();
+
+        if (!await ConfirmDuplicate(noteEntity))
+            return false;
+
         var card = CardEntity.CreateNew(
-            WipCard.Note.ToEntity(),
-            CurrentDeck,
+            noteEntity, CurrentDeck,
             WipCard.Tags.ToEntities());
 
         var result = await net.TryUnsafe(
@@ -114,7 +114,6 @@ public partial class CreateCardVM(ICardRepo cr, IDeckMeta targetDeck, DeckSelect
     [RelayCommand]
     private void Close() => OnCloseRequest?.Invoke();
 
-
     [RelayCommand]
     private async Task ShowDeckSelect()
     {
@@ -132,6 +131,29 @@ public partial class CreateCardVM(ICardRepo cr, IDeckMeta targetDeck, DeckSelect
             () => NavigateTo(new EditCardNavRequest(card.Id, CurrentDeck.UserId)),
             actionTried: "open the card editor",
             retry: false);
+    }
+
+    private async Task<bool> ConfirmDuplicate(Note note)
+    {
+        bool check = true;
+
+        try
+        {
+            check = (await userOptServ.GetFromUser(UserId)).CheckDuplicates;
+        }
+
+        catch (Exception e)
+        {
+            logger.LogError(e, 
+                "Failed to load user {UserId} preferences about duplicate checking. Asking for confirmation anyway",
+                UserId);
+        }
+
+        return !check || !await cardQuery.HasDuplicates(note, UserId)
+            || dialogs.ShowWarning(
+                message: "Duplicate of the card you're about to add has been detected. Add anyway?",
+                title: "Duplicate",
+                buttons: DialogButtons.YesNo) is DialogResult.Yes;
     }
     #endregion
 }

@@ -10,6 +10,15 @@ public class CardQueryService(IDbContextFactory<AppDbContext> factory, ICounting
     : DbDependentClass(factory), ICardQueryService
 {
     #region Public methods
+    public async Task<bool> HasDuplicates(Note note, long userId)
+    {
+        await using var db = GetDb;
+
+        return await db.Cards
+            .Where(c => c.UserId == userId && c.Id != note.Id) // TODO include note type checking.
+            .Select(c => c.Note)
+            .AnyAsync(n => n.HashedContent.SequenceEqual(note.HashedContent));
+    }
     public async Task<IList<CardEntity>> GetCardsWhere(Filters filters, CardsOrder order, SortingDirection dir)
     {
         await using var db = GetDb;

@@ -40,6 +40,7 @@ public interface ICardQueryService
     Task<IList<CardEntity>> GetCardsWhere(
         Filters filters, CardsOrder order, SortingDirection dir);
 
+    Task<bool> HasDuplicates(Note note, long userId);
     Task<(ICollection<CardEntity>, CardsCount)> GetForStudy(long deckId, long userId);
     Task<IList<CardEntity>> GetAllFromUser(long userId);
     Task<IList<CardEntity>> GetAllFromDeck(long deckId);

@@ -1,4 +1,6 @@
 using System.Security.Cryptography;
+using System.Windows.Controls;
+using FlashMemo.Helpers;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
 using FlashMemo.Tests.Fakes.Model;
@@ -12,11 +14,16 @@ namespace FlashMemo.Tests.ServiceTests;
 
 public class NoteHasherTests
 {
-    [Fact]
-    public void RegenerateFromPlainText_OnlyReplacesTheHash()
+    [Theory]
+    [InlineData("\n", "\r")]
+    [InlineData("\r\n", "\r\n")]
+    [InlineData("\r", "\n")]
+    [InlineData("\u0085", "\u2028")]
+    [InlineData("\u2029", "\f")]
+    public void RegenerateFromPlainText_NormalizesLineEndingsAndOnlyUpdatesTheHash(string frontNewline, string backNewline)
     {
-        const string front = " a\nb ";
-        const string back = "c\rd\t ";
+        string front = $" a{frontNewline}b ";
+        string back = $"c{backNewline}d\t ";
         var note = new StandardNote { Id = 19, FrontContent = front, BackContent = back, HashedContent = [0] };
         var hasher = new NoteHasher(null!, null!, null!, NullLogger<NoteHasher>.Instance);
 
@@ -50,6 +57,23 @@ public class NoteHasherTests
 
         original.HashedContent.Should().HaveCount(32);
         changed.HashedContent.Should().NotEqual(original.HashedContent!);
+    });
+
+    [Theory]
+    [InlineData("ab", "c", "a", "bc")]
+    [InlineData("caf\u00e9", "back", "cafe\u0301", "back")]
+    public Task TryRegenerate_PreservesFieldBoundariesAndUnicodeCodePoints(
+        string front, string back, string otherFront, string otherBack) => Helpers.RunOnSta(() =>
+    {
+        var serializer = new XamlNoteSerializer();
+        var hasher = new NoteHasher(serializer, Helpers.GetSafetyNet(), null!, NullLogger<NoteHasher>.Instance);
+        var note = serializer.Deserialize(front, back);
+        var other = serializer.Deserialize(otherFront, otherBack);
+
+        hasher.TryRegenerate(note).Should().BeTrue();
+        hasher.TryRegenerate(other).Should().BeTrue();
+
+        other.HashedContent.Should().NotEqual(note.HashedContent!);
     });
 
     [Fact]
@@ -133,6 +157,47 @@ public class NoteHasherTests
         logger.Verify(log => log.Log(LogLevel.Warning, It.IsAny<EventId>(),
             It.Is<It.IsAnyType>((state, _) => state.ToString() == $"Skipping unreadable note {unreadable.Id} during hash backfill"),
             It.IsAny<Exception>(), It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
+    });
+
+    [Theory]
+    [InlineData("\u0085")]
+    [InlineData("\u2028")]
+    [InlineData("\u2029")]
+    public Task TryRegenerate_TreatsUnicodeSeparatorsAsWindowsNewlines(string separator)
+        => Helpers.RunOnSta(() =>
+    {
+        var editor = new RichTextBox();
+        editor.AppendText("before" + separator + "after");
+        var xaml = XamlSerializer.ToXaml(editor.Document);
+        var text = XamlSerializer.GetPlainText(xaml, trimSpaces: false);
+        text.Should().Be("before" + separator + "after");
+
+        var serializer = new XamlNoteSerializer();
+        var withUnicodeSeparator = StandardNote.CreateHashless(xaml, string.Empty);
+        var withWindowsNewline = serializer.Deserialize("before\r\nafter", string.Empty);
+        var hasher = new NoteHasher(serializer, Helpers.GetSafetyNet(), null!, NullLogger<NoteHasher>.Instance);
+        hasher.TryRegenerate(withUnicodeSeparator).Should().BeTrue();
+        hasher.TryRegenerate(withWindowsNewline).Should().BeTrue();
+        withUnicodeSeparator.HashedContent.Should().Equal(withWindowsNewline.HashedContent!);
+    });
+
+    [Fact(Skip = "Plain-text extraction currently adds list markers to the hash input.")]
+    public Task TryRegenerate_IgnoresListMarkerStyle() => Helpers.RunOnSta(() =>
+    {
+        const string bullets = """
+            <FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <List MarkerStyle="Disc"><ListItem><Paragraph>front</Paragraph></ListItem></List>
+            </FlowDocument>
+            """;
+        string numbers = bullets.Replace("MarkerStyle=\"Disc\"", "MarkerStyle=\"Decimal\"", StringComparison.Ordinal);
+        var bulleted = StandardNote.CreateHashless(bullets, string.Empty);
+        var numbered = StandardNote.CreateHashless(numbers, string.Empty);
+        var hasher = new NoteHasher(new XamlNoteSerializer(), Helpers.GetSafetyNet(), null!, NullLogger<NoteHasher>.Instance);
+
+        hasher.TryRegenerate(bulleted).Should().BeTrue();
+        hasher.TryRegenerate(numbered).Should().BeTrue();
+
+        numbered.HashedContent.Should().Equal(bulleted.HashedContent!);
     });
 
     private sealed class UnsupportedNote : Note { }

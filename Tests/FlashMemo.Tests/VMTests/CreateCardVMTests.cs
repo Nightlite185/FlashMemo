@@ -7,6 +7,7 @@ using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq.AutoMock;
 using Moq;
 
@@ -25,9 +26,9 @@ public class CreateCardVMTests : IDisposable
         return mocker;
     }
 
-    private async Task<CreateCardVM> Init()
+    private async Task<CreateCardVM> Init(AutoMocker? mocker = null)
     {
-        var mocker = CreateMocker();
+        mocker ??= CreateMocker();
         var seeder = new TestsDbSeeder(factory);
         var cardRepo = new CardRepo(factory);
 
@@ -37,7 +38,7 @@ public class CreateCardVMTests : IDisposable
 
         mocker.Use<IDeckMeta>(targetDeck);
         mocker.Use<ICardRepo>(cardRepo);
-        mocker.Use(Helpers.GetSafetyNet());
+        mocker.Use(Helpers.GetSafetyNet(mocker.Get<IDialogService>()));
         
         return mocker.CreateInstance<CreateCardVM>();
     }
@@ -162,6 +163,94 @@ public class CreateCardVMTests : IDisposable
         vm.History.Should().Equal(previous);
         mocker.GetMock<IVMEventBus>().Verify(bus => bus.NotifyDomain(), Times.Never);
         dialogs.Verify(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK), Times.Once);
+    }
+
+    [Theory]
+    [InlineData(true, DialogResult.Yes)]
+    [InlineData(true, DialogResult.No)]
+    [InlineData(false, DialogResult.No)]
+    public Task AddCard_WhenAnUnrelatedSubdeckHasAMatch_RespectsPreferenceAndConfirmation(
+        bool checkDuplicates, DialogResult answer) => Helpers.RunOnSta(async () =>
+    {
+        var mocker = new AutoMocker();
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        if (checkDuplicates)
+            dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), "Duplicate", DialogButtons.YesNo))
+                .Returns(answer);
+        mocker.Use(dialogs.Object);
+
+        var options = new UserOptionsService(factory);
+        var serializer = new XamlNoteSerializer();
+        var hasher = new NoteHasher(serializer, Helpers.GetSafetyNet(dialogs.Object), factory, NullLogger<NoteHasher>.Instance);
+        mocker.Use<IUserOptionsService>(options);
+        mocker.Use<INoteHasher>(hasher);
+        mocker.Use<ICardQueryService>(new CardQueryService(factory, null!, null!));
+        var vm = await Init(mocker);
+        long userId = vm.CurrentDeck.UserId;
+        await options.Update(userId, UserOptions.CreateDefault() with { CheckDuplicates = checkDuplicates });
+
+        var existing = serializer.Deserialize("Front", "Back");
+        hasher.TryRegenerate(existing).Should().BeTrue();
+        await using (var db = factory.CreateDbContext())
+        {
+            var otherRoot = Deck.CreateNew("Other root", userId, parentId: null);
+            var subdeck = Deck.CreateNew("Other subdeck", userId, parentId: null);
+            subdeck.ParentDeck = otherRoot;
+            db.Decks.Add(subdeck);
+            await db.SaveChangesAsync();
+            db.Cards.Add(CardEntity.CreateNew(existing, subdeck, []));
+            await db.SaveChangesAsync();
+        }
+
+        var draft = vm.WipCard;
+        draft.Note = new StandardNoteVM(serializer.Deserialize("Front", "Back"));
+
+        bool shouldSave = !checkDuplicates || answer == DialogResult.Yes;
+        (await vm.AddCard()).Should().Be(shouldSave);
+
+        await using var verification = factory.CreateDbContext();
+        var saved = await verification.Cards.Where(card => card.DeckId == vm.CurrentDeck.Id).ToListAsync();
+        if (shouldSave)
+        {
+            saved.Should().ContainSingle().Which.Note.HashedContent.Should().Equal(existing.HashedContent!);
+            vm.History.Should().ContainSingle();
+            vm.WipCard.Should().NotBeSameAs(draft);
+        }
+        else
+        {
+            saved.Should().BeEmpty();
+            vm.History.Should().BeEmpty();
+            vm.WipCard.Should().BeSameAs(draft);
+        }
+
+        mocker.GetMock<IVMEventBus>().Verify(bus => bus.NotifyDomain(), shouldSave ? Times.Once() : Times.Never());
+        dialogs.Verify(service => service.ShowWarning(It.IsAny<string>(), "Duplicate", DialogButtons.YesNo),
+            checkDuplicates ? Times.Once() : Times.Never());
+        dialogs.VerifyNoOtherCalls();
+    });
+
+    [Fact(Skip = "Duplicate lookup errors currently escape Add Card.")]
+    public async Task AddCard_WhenDuplicateLookupFails_KeepsTheDraft()
+    {
+        var mocker = CreateMocker();
+        var dialogs = mocker.GetMock<IDialogService>();
+        dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", It.IsAny<DialogButtons>()))
+            .Returns(DialogResult.Cancel);
+        mocker.GetMock<IUserOptionsService>().Setup(service => service.GetFromUser(It.IsAny<long>()))
+            .ReturnsAsync(UserOptions.CreateDefault());
+        mocker.GetMock<ICardQueryService>().Setup(service => service.HasDuplicates(It.IsAny<Note>(), It.IsAny<long>()))
+            .ThrowsAsync(new IOException("Duplicate lookup failed"));
+        var vm = await Init(mocker);
+        PrepareTaglessCard(vm);
+        var draft = vm.WipCard;
+
+        (await vm.AddCard()).Should().BeFalse();
+
+        await using var db = factory.CreateDbContext();
+        (await db.Cards.AnyAsync()).Should().BeFalse();
+        vm.WipCard.Should().BeSameAs(draft);
+        vm.History.Should().BeEmpty();
+        dialogs.Verify(service => service.ShowError(It.IsAny<string>(), "Error", It.IsAny<DialogButtons>()), Times.Once);
     }
 
     public void Dispose() => factory.Dispose();

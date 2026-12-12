@@ -40,7 +40,12 @@ public interface ICardQueryService
     Task<IList<CardEntity>> GetCardsWhere(
         Filters filters, CardsOrder order, SortingDirection dir);
 
-    Task<bool> HasDuplicates(Note note, long userId);
+    /// <summary>Checks for another card with the same note type and content hash for this user.</summary>
+    /// <returns>
+    /// <see langword="true"/> if a duplicate exists, <see langword="false"/> if no duplicate exists
+    /// or the note has no content hash, and <see langword="null"/> if the lookup fails and the user cancels retrying.
+    /// </returns>
+    Task<bool?> TryHasDuplicates(Note note, long userId);
     Task<(ICollection<CardEntity>, CardsCount)> GetForStudy(long deckId, long userId);
     Task<IList<CardEntity>> GetAllFromUser(long userId);
     Task<IList<CardEntity>> GetAllFromDeck(long deckId);

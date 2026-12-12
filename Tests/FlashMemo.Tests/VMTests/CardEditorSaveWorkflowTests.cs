@@ -169,7 +169,7 @@ public class CardEditorSaveWorkflowTests
         var hasher = new Mock<INoteHasher>();
         hasher.Setup(hash => hash.TryRegenerate(It.IsAny<Note>())).Returns(true);
         var query = new Mock<ICardQueryService>(MockBehavior.Strict);
-        query.Setup(q => q.HasDuplicates(It.Is<Note>(note => note.Id == saved.NoteId), saved.UserId))
+        query.Setup(q => q.TryHasDuplicates(It.Is<Note>(note => note.Id == saved.NoteId), saved.UserId))
             .ReturnsAsync(true);
 
         bool shouldSave = answer == DialogResult.Yes;
@@ -195,17 +195,15 @@ public class CardEditorSaveWorkflowTests
         dialogs.VerifyNoOtherCalls();
     }
 
-    [Fact(Skip = "Duplicate lookup errors currently escape Save Changes.")]
+    [Fact]
     public async Task Save_WhenDuplicateLookupFails_KeepsTheEditorAndDraft()
     {
         var vm = CreateEditable(CreateSavedCard());
         Edit(vm);
         var service = new Mock<ICardService>(MockBehavior.Strict);
-        var dialogs = new Mock<IDialogService>();
-        dialogs.Setup(dialog => dialog.ShowError(It.IsAny<string>(), "Error", It.IsAny<DialogButtons>()))
-            .Returns(DialogResult.Cancel);
-        var query = new Mock<ICardQueryService>();
-        query.Setup(q => q.HasDuplicates(It.IsAny<Note>(), vm.UserId)).ThrowsAsync(new IOException("Duplicate lookup failed"));
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var query = new Mock<ICardQueryService>(MockBehavior.Strict);
+        query.Setup(q => q.TryHasDuplicates(It.IsAny<Note>(), vm.UserId)).ReturnsAsync((bool?)null);
         var options = new Mock<IUserOptionsService>();
         options.Setup(opt => opt.GetFromUser(vm.UserId)).ReturnsAsync(UserOptions.CreateDefault());
         var hasher = new Mock<INoteHasher>();
@@ -223,7 +221,8 @@ public class CardEditorSaveWorkflowTests
         vm.IsSameAsSavedNote("Original front", "Original back").Should().BeTrue();
         ((StandardNoteVM)vm.Note).FrontContent.Should().Be("Edited front");
         service.VerifyNoOtherCalls();
-        dialogs.Verify(dialog => dialog.ShowError(It.IsAny<string>(), "Error", It.IsAny<DialogButtons>()), Times.Once);
+        query.Verify(q => q.TryHasDuplicates(It.IsAny<Note>(), vm.UserId), Times.Once);
+        dialogs.VerifyNoOtherCalls();
     }
 
     [Theory]
@@ -303,9 +302,9 @@ public class CardEditorSaveWorkflowTests
         vm.ChangeDeck(newDeck);
         vm.Tags.Clear();
         vm.Tags.Add(new TagVM(newTag));
-        var query = new CardQueryService(factory, null!, null!);
-        (await query.HasDuplicates(originalText, original.UserId)).Should().BeTrue();
-        (await query.HasDuplicates(changed, original.UserId)).Should().BeFalse();
+        var query = new CardQueryService(factory, null!, null!, net);
+        (await query.TryHasDuplicates(originalText, original.UserId)).Should().BeTrue();
+        (await query.TryHasDuplicates(changed, original.UserId)).Should().BeFalse();
         var editor = new CardEditorVM(new CardService(factory, mapper), cardRepo, Mock.Of<IVMEventBus>(),
             hasher, null!, vm, new UserOptionsService(factory), NullLogger<CardEditorVM>.Instance,
             dialogs.Object, net, query);
@@ -327,8 +326,8 @@ public class CardEditorSaveWorkflowTests
         (await verificationDb.Set<Note>().CountAsync()).Should().Be(1);
         (await verificationDb.CardLogs.CountAsync()).Should().Be(1);
         vm.IsSameAsSavedNote(changed.FrontContent, changed.BackContent).Should().BeTrue();
-        (await query.HasDuplicates(originalText, original.UserId)).Should().BeFalse();
-        (await query.HasDuplicates(changed, original.UserId)).Should().BeTrue();
+        (await query.TryHasDuplicates(originalText, original.UserId)).Should().BeFalse();
+        (await query.TryHasDuplicates(changed, original.UserId)).Should().BeTrue();
         dialogs.VerifyNoOtherCalls();
     });
 

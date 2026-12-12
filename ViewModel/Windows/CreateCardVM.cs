@@ -150,7 +150,14 @@ public partial class CreateCardVM(ICardRepo cardRepo, IDeckMeta targetDeck, Deck
                 UserId);
         }
 
-        return !check || !await cardQuery.HasDuplicates(note, UserId)
+        if (!check) return true;
+
+        var hasDuplicates = await cardQuery
+            .TryHasDuplicates(note, UserId);
+
+        if (hasDuplicates is null) return false;
+
+        return hasDuplicates is false
             || dialogs.ShowWarning(
                 message: "Duplicate of the card you're about to add has been detected. Add anyway?",
                 title: "Duplicate",

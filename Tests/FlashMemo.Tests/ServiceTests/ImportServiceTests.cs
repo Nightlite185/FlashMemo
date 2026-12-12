@@ -262,12 +262,13 @@ public sealed class ImportServiceTests : IDisposable
 
         var serializer = new XamlNoteSerializer();
         var candidate = serializer.Deserialize(front, back);
-        var hasher = new NoteHasher(serializer, Helpers.GetSafetyNet(), factory, NullLogger<NoteHasher>.Instance);
+        var net = Helpers.GetSafetyNet();
+        var hasher = new NoteHasher(serializer, net, factory, NullLogger<NoteHasher>.Instance);
         hasher.TryRegenerate(candidate).Should().BeTrue();
         note.HashedContent.Should().HaveCount(32).And.Equal(candidate.HashedContent!);
 
-        var query = new CardQueryService(factory, null!, null!);
-        (await query.HasDuplicates(candidate, card.UserId)).Should().BeTrue();
+        var query = new CardQueryService(factory, null!, null!, net);
+        (await query.TryHasDuplicates(candidate, card.UserId)).Should().BeTrue();
     });
 
     [Theory]

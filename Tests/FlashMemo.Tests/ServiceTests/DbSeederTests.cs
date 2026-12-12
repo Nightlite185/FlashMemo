@@ -126,15 +126,16 @@ public sealed class DbSeederTests : IDisposable
             await db.Database.MigrateAsync();
         }
 
-        var hasher = new NoteHasher(serializer, Helpers.GetSafetyNet(), factory.Object, NullLogger<NoteHasher>.Instance);
+        var net = Helpers.GetSafetyNet();
+        var hasher = new NoteHasher(serializer, net, factory.Object, NullLogger<NoteHasher>.Instance);
         hasher.TryRegenerate(candidate).Should().BeTrue();
-        var query = new CardQueryService(factory.Object, null!, null!);
-        (await query.HasDuplicates(candidate, 7)).Should().BeFalse();
+        var query = new CardQueryService(factory.Object, null!, null!, net);
+        (await query.TryHasDuplicates(candidate, 7)).Should().BeFalse();
 
         await hasher.HashExistingNotes(7);
 
-        (await query.HasDuplicates(candidate, 7)).Should().BeTrue();
-        (await query.HasDuplicates(candidate, 8)).Should().BeFalse();
+        (await query.TryHasDuplicates(candidate, 7)).Should().BeTrue();
+        (await query.TryHasDuplicates(candidate, 8)).Should().BeFalse();
         await using var verification = factory.Object.CreateDbContext();
         var notes = await verification.Set<StandardNote>().ToDictionaryAsync(note => note.Id);
         notes[7].HashedContent.Should().Equal(candidate.HashedContent!);

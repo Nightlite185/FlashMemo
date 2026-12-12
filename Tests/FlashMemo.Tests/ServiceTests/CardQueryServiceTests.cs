@@ -4,6 +4,7 @@ using FlashMemo.Tests.Fakes.Model;
 using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -32,7 +33,7 @@ public class CardQueryServiceTests
             await db.SaveChangesAsync();
         }
 
-        var cards = await new CardQueryService(factory, null!, null!).GetAllFromUser(7);
+        var cards = await new CardQueryService(factory, null!, null!, Helpers.GetSafetyNet()).GetAllFromUser(7);
 
         var loaded = cards.Should().ContainSingle().Subject;
         loaded.Id.Should().Be(card.Id);
@@ -46,7 +47,7 @@ public class CardQueryServiceTests
     [InlineData("Different", "Back", false)]
     [InlineData("Front", "Different", false)]
     [InlineData("Back", "Front", false)]
-    public Task HasDuplicates_MatchesBothSidesAndIgnoresInlineFormatting(string front, string back, bool matches)
+    public Task TryHasDuplicates_MatchesBothSidesAndIgnoresInlineFormatting(string front, string back, bool matches)
         => Helpers.RunOnSta(async () =>
     {
         using var factory = new FakeDbFactory();
@@ -79,12 +80,12 @@ public class CardQueryServiceTests
             await db.SaveChangesAsync();
         }
 
-        var query = new CardQueryService(factory, null!, null!);
-        (await query.HasDuplicates(candidate, deck.UserId)).Should().Be(matches);
+        var query = new CardQueryService(factory, null!, null!, Helpers.GetSafetyNet());
+        (await query.TryHasDuplicates(candidate, deck.UserId)).Should().Be(matches);
     });
 
     [Fact]
-    public async Task HasDuplicates_ExcludesTheCurrentNoteAndOtherUsersNotes()
+    public async Task TryHasDuplicates_ExcludesTheCurrentNoteAndOtherUsersNotes()
     {
         using var factory = new FakeDbFactory();
         var seeder = new TestsDbSeeder(factory);
@@ -110,16 +111,16 @@ public class CardQueryServiceTests
             await db.SaveChangesAsync();
         }
 
-        var query = new CardQueryService(factory, null!, null!);
-        (await query.HasDuplicates(candidate, deck.UserId)).Should().BeTrue();
-        (await query.HasDuplicates(candidate, otherUser.Id)).Should().BeTrue();
-        (await query.HasDuplicates(saved, deck.UserId)).Should().BeFalse();
-        (await query.HasDuplicates(other, otherUser.Id)).Should().BeFalse();
-        (await query.HasDuplicates(StandardNote.CreateHashless("Front", "Back"), deck.UserId)).Should().BeFalse();
+        var query = new CardQueryService(factory, null!, null!, Helpers.GetSafetyNet());
+        (await query.TryHasDuplicates(candidate, deck.UserId)).Should().BeTrue();
+        (await query.TryHasDuplicates(candidate, otherUser.Id)).Should().BeTrue();
+        (await query.TryHasDuplicates(saved, deck.UserId)).Should().BeFalse();
+        (await query.TryHasDuplicates(other, otherUser.Id)).Should().BeFalse();
+        (await query.TryHasDuplicates(StandardNote.CreateHashless("Front", "Back"), deck.UserId)).Should().BeFalse();
     }
 
     [Fact]
-    public async Task HasDuplicates_RequiresTheSameMappedNoteType()
+    public async Task TryHasDuplicates_RequiresTheSameMappedNoteType()
     {
         await using var connection = new SqliteConnection("Data Source=:memory:");
         await connection.OpenAsync();
@@ -144,10 +145,38 @@ public class CardQueryServiceTests
             await db.SaveChangesAsync();
         }
 
-        var query = new CardQueryService(factory.Object, null!, null!);
-        (await query.HasDuplicates(candidate, deck.UserId)).Should().BeFalse();
-        (await query.HasDuplicates(new OtherNote { HashedContent = candidate.HashedContent }, deck.UserId))
+        var query = new CardQueryService(factory.Object, null!, null!, Helpers.GetSafetyNet());
+        (await query.TryHasDuplicates(candidate, deck.UserId)).Should().BeFalse();
+        (await query.TryHasDuplicates(new OtherNote { HashedContent = candidate.HashedContent }, deck.UserId))
             .Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData(DialogResult.Cancel, null, 1)]
+    [InlineData(DialogResult.Retry, false, 2)]
+    public async Task TryHasDuplicates_WhenLookupFails_LogsAndHonorsRetryOrCancel(
+        DialogResult answer, bool? expected, int attempts)
+    {
+        using var dbFactory = new FakeDbFactory();
+        var failure = new InvalidOperationException("Database unavailable");
+        var factory = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
+        factory.SetupSequence(f => f.CreateDbContext())
+            .Throws(failure)
+            .Returns(dbFactory.CreateDbContext);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        const string message = "Something went wrong while trying to check for duplicate cards";
+        dialogs.Setup(d => d.ShowError(message, "Error", DialogButtons.RetryCancel)).Returns(answer);
+        var logger = new Mock<ILogger<SafetyNet>>();
+        var query = new CardQueryService(factory.Object, null!, null!, new SafetyNet(logger.Object, dialogs.Object));
+        var candidate = StandardNote.CreateHashless("Front", "Back");
+        candidate.HashedContent = [1];
+
+        (await query.TryHasDuplicates(candidate, 7)).Should().Be(expected);
+
+        factory.Verify(f => f.CreateDbContext(), Times.Exactly(attempts));
+        dialogs.Verify(d => d.ShowError(message, "Error", DialogButtons.RetryCancel), Times.Once);
+        logger.Verify(log => log.Log(LogLevel.Error, It.IsAny<EventId>(), It.IsAny<It.IsAnyType>(),
+            failure, It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
     }
 
     private sealed class OtherNote : Note { }

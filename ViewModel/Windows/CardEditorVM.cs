@@ -91,7 +91,14 @@ public partial class CardEditorVM(ICardService cardService, ICardRepo cardRepo, 
                 Card.UserId);
         }
 
-        return !check || !await cardQuery.HasDuplicates(note, Card.UserId)
+        if (!check) return true;
+
+        var hasDuplicates = await cardQuery
+            .TryHasDuplicates(note, Card.UserId);
+            
+        if (hasDuplicates is null) return false;
+
+        return hasDuplicates is false
             || dialogs.ShowWarning(
                 message: "Duplicate of the card you're about to save has been detected. Save edits anyway?",
                 title: "Duplicate",

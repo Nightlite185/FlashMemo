@@ -321,7 +321,7 @@ public class CardCtxMenuEntityWorkflowTests
         var counter = new Mock<ICountingService>();
         counter.Setup(value => value.CalculateTakings(7, It.IsAny<CardsByStateQ>(), It.IsAny<DeckOptionsEntity>()))
             .ReturnsAsync(new LessonReviewTake(10, 10));
-        var query = new CardQueryService(factory, counter.Object, preferences);
+        var query = new CardQueryService(factory, counter.Object, preferences, Helpers.GetSafetyNet());
         CardEntity source = sourceKind switch
         {
             "study" => (await query.GetForStudy(3, 7)).Item1.Single(),

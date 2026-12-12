@@ -181,10 +181,11 @@ public class CreateCardVMTests : IDisposable
 
         var options = new UserOptionsService(factory);
         var serializer = new XamlNoteSerializer();
-        var hasher = new NoteHasher(serializer, Helpers.GetSafetyNet(dialogs.Object), factory, NullLogger<NoteHasher>.Instance);
+        var net = Helpers.GetSafetyNet(dialogs.Object);
+        var hasher = new NoteHasher(serializer, net, factory, NullLogger<NoteHasher>.Instance);
         mocker.Use<IUserOptionsService>(options);
         mocker.Use<INoteHasher>(hasher);
-        mocker.Use<ICardQueryService>(new CardQueryService(factory, null!, null!));
+        mocker.Use<ICardQueryService>(new CardQueryService(factory, null!, null!, net));
         var vm = await Init(mocker);
         long userId = vm.CurrentDeck.UserId;
         await options.Update(userId, UserOptions.CreateDefault() with { CheckDuplicates = checkDuplicates });
@@ -229,17 +230,15 @@ public class CreateCardVMTests : IDisposable
         dialogs.VerifyNoOtherCalls();
     });
 
-    [Fact(Skip = "Duplicate lookup errors currently escape Add Card.")]
+    [Fact]
     public async Task AddCard_WhenDuplicateLookupFails_KeepsTheDraft()
     {
         var mocker = CreateMocker();
-        var dialogs = mocker.GetMock<IDialogService>();
-        dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", It.IsAny<DialogButtons>()))
-            .Returns(DialogResult.Cancel);
         mocker.GetMock<IUserOptionsService>().Setup(service => service.GetFromUser(It.IsAny<long>()))
             .ReturnsAsync(UserOptions.CreateDefault());
-        mocker.GetMock<ICardQueryService>().Setup(service => service.HasDuplicates(It.IsAny<Note>(), It.IsAny<long>()))
-            .ThrowsAsync(new IOException("Duplicate lookup failed"));
+        var query = mocker.GetMock<ICardQueryService>();
+        query.Setup(service => service.TryHasDuplicates(It.IsAny<Note>(), It.IsAny<long>()))
+            .ReturnsAsync((bool?)null);
         var vm = await Init(mocker);
         PrepareTaglessCard(vm);
         var draft = vm.WipCard;
@@ -250,7 +249,9 @@ public class CreateCardVMTests : IDisposable
         (await db.Cards.AnyAsync()).Should().BeFalse();
         vm.WipCard.Should().BeSameAs(draft);
         vm.History.Should().BeEmpty();
-        dialogs.Verify(service => service.ShowError(It.IsAny<string>(), "Error", It.IsAny<DialogButtons>()), Times.Once);
+        query.Verify(service => service.TryHasDuplicates(It.IsAny<Note>(), vm.CurrentDeck.UserId), Times.Once);
+        mocker.GetMock<IVMEventBus>().Verify(bus => bus.NotifyDomain(), Times.Never);
+        mocker.GetMock<IDialogService>().VerifyNoOtherCalls();
     }
 
     public void Dispose() => factory.Dispose();

@@ -104,9 +104,9 @@ public class NoteHasherTests
         var saved = await verification.Set<StandardNote>().SingleAsync();
         saved.HashedContent.Should().Equal(candidate.HashedContent!);
 
-        var query = new CardQueryService(factory, null!, null!);
-        (await query.HasDuplicates(candidate, deck.UserId)).Should().BeTrue();
-        (await query.HasDuplicates(withoutWhitespace, deck.UserId)).Should().BeFalse();
+        var query = new CardQueryService(factory, null!, null!, Helpers.GetSafetyNet());
+        (await query.TryHasDuplicates(candidate, deck.UserId)).Should().BeTrue();
+        (await query.TryHasDuplicates(withoutWhitespace, deck.UserId)).Should().BeFalse();
     });
 
     [Fact]

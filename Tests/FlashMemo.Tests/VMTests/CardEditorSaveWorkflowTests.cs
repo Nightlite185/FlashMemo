@@ -100,9 +100,14 @@ public class CardEditorSaveWorkflowTests
             .Returns(completion.Task);
         var bus = new Mock<IVMEventBus>();
         var dialogs = new Mock<IDialogService>();
+        var hasher = new Mock<INoteHasher>();
+        hasher.Setup(noteHasher => noteHasher.TryRegenerate(It.IsAny<Note>())).Returns(true);
+        var options = new Mock<IUserOptionsService>();
+        options.Setup(userOptions => userOptions.GetFromUser(vm.UserId))
+            .ReturnsAsync(new UserOptions { CheckDuplicates = false });
         var editor = new CardEditorVM(service.Object, Mock.Of<ICardRepo>(), bus.Object,
-            null!, vm, NullLogger<CardEditorVM>.Instance, dialogs.Object,
-            Helpers.GetSafetyNet(dialogs.Object));
+            hasher.Object, null!, vm, options.Object, NullLogger<CardEditorVM>.Instance, dialogs.Object,
+            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<ICardQueryService>());
         bool closed = false;
         editor.OnCloseRequest += () =>
         {
@@ -147,8 +152,9 @@ public class CardEditorSaveWorkflowTests
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), "Unsaved changes", DialogButtons.YesNo))
             .Returns(discard ? DialogResult.Yes : DialogResult.No);
-        var editor = new CardEditorVM(null!, null!, Mock.Of<IVMEventBus>(), null!, card,
-            NullLogger<CardEditorVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+        var editor = new CardEditorVM(null!, null!, Mock.Of<IVMEventBus>(),
+            noteHasher: null!, deckSelectVMF: null!, card, userOptServ: null!, NullLogger<CardEditorVM>.Instance,
+            dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), cardQuery: null!);
 
         editor.CanClose("Original front", "Original back").Should().BeTrue();
         if (change == "tag") card.Tags.Clear();

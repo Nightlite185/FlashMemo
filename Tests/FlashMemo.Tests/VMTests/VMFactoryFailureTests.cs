@@ -37,6 +37,7 @@ public class VMFactoryFailureTests
         }
         var editable = new EditableCardVMF(cards.Object, null!, null!, null!);
         var factory = new CardEditorVMF(null!, cards.Object, null!, editable, null!, null!, null!,
+            noteHasher: null!, userOptServ: null!, cardQuery: null!,
             NullLogger<CardEditorVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
 
         var vm = await factory.TryCreateAsync(1, 7);
@@ -60,7 +61,8 @@ public class VMFactoryFailureTests
         var net = Helpers.GetSafetyNet(dialogs.Object);
         var factory = new DeckSelectVMF(builder.Object, NullLogger<DeckSelectVM>.Instance, dialogs.Object, net);
         var deck = new Deck { Id = 1, UserId = 7, Name = "Deck" };
-        var vm = new CreateCardVM(null!, deck, factory, null!, null!, null!,
+        var vm = new CreateCardVM(null!, deck, factory, userOptServ: null!, cardQuery: null!, noteHasher: null!,
+            lastSession: null!, bus: null!, deckRepo: null!,
             NullLogger<CreateCardVM>.Instance, dialogs.Object, net);
         var original = new RescheduleVMF(NullLogger<RescheduleVM>.Instance, dialogs.Object, net)
             .Create(_ => Task.CompletedTask, () => { });

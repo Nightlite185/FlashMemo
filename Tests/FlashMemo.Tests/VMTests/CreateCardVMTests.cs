@@ -15,9 +15,19 @@ namespace FlashMemo.Tests.VMTests;
 public class CreateCardVMTests : IDisposable
 {
     private readonly FakeDbFactory factory = new();
-    private async Task<CreateCardVM> Init()
+
+    private static AutoMocker CreateMocker()
     {
         var mocker = new AutoMocker();
+        mocker.GetMock<INoteHasher>().Setup(service => service.TryRegenerate(It.IsAny<Note>())).Returns(true);
+        mocker.GetMock<IUserOptionsService>().Setup(service => service.GetFromUser(It.IsAny<long>()))
+            .ReturnsAsync(new UserOptions { CheckDuplicates = false });
+        return mocker;
+    }
+
+    private async Task<CreateCardVM> Init()
+    {
+        var mocker = CreateMocker();
         var seeder = new TestsDbSeeder(factory);
         var cardRepo = new CardRepo(factory);
 
@@ -128,7 +138,7 @@ public class CreateCardVMTests : IDisposable
     [Fact]
     public async Task FailedSave_KeepsDraftAndHistoryAndDoesNotNotifyDomain()
     {
-        var mocker = new AutoMocker();
+        var mocker = CreateMocker();
         var dialogs = mocker.GetMock<IDialogService>();
         dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK))
             .Returns(DialogResult.OK);

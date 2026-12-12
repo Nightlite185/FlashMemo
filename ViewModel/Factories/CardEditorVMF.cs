@@ -7,6 +7,7 @@ namespace FlashMemo.ViewModel.Factories;
 
 public class CardEditorVMF(ICardService cardService, ICardRepo cardRepo, CardCtxMenuVMF ctxFactory, EditableCardVMF cardVMF,
                         IVMEventBus bus, DeckSelectVMF deckSelectVMF, CardTagsVMF tagsVMF,
+                        INoteHasher noteHasher, IUserOptionsService userOptServ, ICardQueryService cardQuery,
                         ILogger<CardEditorVM> logger, IDialogService dialogs, SafetyNet net)
 {
     public async Task<CardEditorVM?> TryCreateAsync(long cardId, long userId)
@@ -29,9 +30,9 @@ public class CardEditorVMF(ICardService cardService, ICardRepo cardRepo, CardCtx
 
                 CardEditorVM editorVM = new(
                     cardService, cardRepo,
-                    bus,
-                    deckSelectVMF, cardVM,
-                    logger, dialogs, net);
+                    bus, noteHasher,
+                    deckSelectVMF, cardVM, userOptServ,
+                    logger, dialogs, net, cardQuery);
 
                 var tagsVM = await tagsVMF
                     .CreateAsync(userId, editorVM);

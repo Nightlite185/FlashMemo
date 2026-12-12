@@ -217,7 +217,8 @@ public class CardCtxMenuEntityWorkflowTests
         card.ChangeDeck(new Deck { Id = 88, UserId = 7, Name = "Unsaved deck" });
         var bus = new VMEventBus();
         var editor = new CardEditorVM(Mock.Of<ICardService>(), Mock.Of<ICardRepo>(), bus,
-            null!, card, NullLogger<CardEditorVM>.Instance, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
+            noteHasher: null!, deckSelectVMF: null!, card, userOptServ: null!, NullLogger<CardEditorVM>.Instance,
+            Mock.Of<IDialogService>(), Helpers.GetSafetyNet(), cardQuery: null!);
         var flow = CreateWorkflow(editor, editor, eventBus: bus);
         editor.Initialize(flow.Menu, Mock.Of<ICardTagsVM>());
         CardEntity? persisted = null;

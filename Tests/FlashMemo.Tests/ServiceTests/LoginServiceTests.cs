@@ -239,8 +239,10 @@ public class LoginServiceTests
             var tags = new Mock<ITagRepo>(MockBehavior.Strict);
             tags.Setup(repo => repo.GetInvalidTags(2)).Callback(() => Phases.Add("check tags"))
                 .ReturnsAsync(Array.Empty<Tag>());
+            var hasher = new Mock<INoteHasher>();
+            hasher.Setup(service => service.HashExistingNotes(2)).Returns(Task.CompletedTask);
             Login = new LoginService(main, Boot.Object, null!, Cards.Object, Session.Object, Dialogs.Object,
-                net, Logger.Object, tags.Object);
+                net, Logger.Object, tags.Object, hasher.Object);
         }
 
         public void Dispose() => ActivatedVM?.OnClosed();

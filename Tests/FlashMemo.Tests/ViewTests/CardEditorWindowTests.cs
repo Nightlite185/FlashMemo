@@ -225,8 +225,14 @@ public class CardEditorWindowTests(WpfTestHost host)
             .Returns(DialogResult.No);
         dialogs.Setup(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK)).Returns(DialogResult.OK);
         var service = new Mock<ICardService>(MockBehavior.Strict);
-        var vm = new CardEditorVM(service.Object, null!, new VMEventBus(), null!, card,
-            NullLogger<CardEditorVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+        var hasher = new Mock<INoteHasher>();
+        hasher.Setup(noteHasher => noteHasher.TryRegenerate(It.IsAny<Note>())).Returns(true);
+        var options = new Mock<IUserOptionsService>();
+        options.Setup(userOptions => userOptions.GetFromUser(card.UserId))
+            .ReturnsAsync(new UserOptions { CheckDuplicates = false });
+        var vm = new CardEditorVM(service.Object, null!, new VMEventBus(), hasher.Object, null!, card,
+            options.Object, NullLogger<CardEditorVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object),
+            Mock.Of<ICardQueryService>());
         vm.Initialize(null!, Mock.Of<ICardTagsVM>());
         var window = new EditCardWindow { VM = vm };
         new WindowService(null!, null!, null!, null!, null!, null!, null!,

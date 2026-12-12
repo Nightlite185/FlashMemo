@@ -340,7 +340,7 @@ public class TagManagerWindowTests(WpfTestHost host)
         session.Setup(service => service.SaveStateAsync()).Returns(Task.CompletedTask);
         var cards = new Mock<ICardService>(MockBehavior.Strict);
         var login = new LoginService(null!, boot.Object, services.Object, cards.Object, session.Object,
-            dialogs.Object, net, NullLogger<LoginService>.Instance, tags.Object);
+            dialogs.Object, net, NullLogger<LoginService>.Instance, tags.Object, noteHasher: null!);
         var chooser = new UserSelectWindow();
 
         try

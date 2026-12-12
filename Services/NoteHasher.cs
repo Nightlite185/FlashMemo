@@ -1,13 +1,16 @@
 using System.Security.Cryptography;
 using System.Text;
+using System.Windows.Markup;
+using System.Xml;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.Services;
 
-public class NoteHasher(INoteSerializer serial, SafetyNet net, IDbContextFactory<AppDbContext> dbFactory)
-    : DbDependentClass(dbFactory), INoteHasher
+public class NoteHasher(INoteSerializer serial, SafetyNet net, IDbContextFactory<AppDbContext> dbFactory,
+                        ILogger<NoteHasher> logger): DbDependentClass(dbFactory), INoteHasher
 {
     ///<inheritdoc/>
     public bool TryRegenerate(Note note)
@@ -34,7 +37,13 @@ public class NoteHasher(INoteSerializer serial, SafetyNet net, IDbContextFactory
             .ToArrayAsync();
 
         foreach (var note in notHashed)
-            HashXaml(note, safeSerialize: false);
+        {
+            try { HashXaml(note, safeSerialize: false); }
+            catch (Exception e) when (e is XmlException or XamlParseException or InvalidCastException)
+            {
+                logger.LogWarning(e, "Skipping unreadable note {NoteId} during hash backfill", note.Id);
+            }
+        }
 
         await db.SaveChangesAsync();
     }

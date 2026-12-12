@@ -10,6 +10,7 @@ using FlashMemo.Tests.Fakes.Model;
 using FlashMemo.ViewModel.Bases;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace FlashMemo.Tests.ServiceTests;
@@ -261,7 +262,7 @@ public sealed class ImportServiceTests : IDisposable
 
         var serializer = new XamlNoteSerializer();
         var candidate = serializer.Deserialize(front, back);
-        var hasher = new NoteHasher(serializer, Helpers.GetSafetyNet(), factory);
+        var hasher = new NoteHasher(serializer, Helpers.GetSafetyNet(), factory, NullLogger<NoteHasher>.Instance);
         hasher.TryRegenerate(candidate).Should().BeTrue();
         note.HashedContent.Should().HaveCount(32).And.Equal(candidate.HashedContent!);
 

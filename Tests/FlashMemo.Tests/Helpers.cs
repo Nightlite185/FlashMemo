@@ -22,7 +22,8 @@ public static class Helpers
     {
         serializer ??= new XamlNoteSerializer();
         var net = GetSafetyNet(dialogs);
-        return new ImportService(factory, dialogs, net, serializer, new NoteHasher(serializer, net, factory));
+        var hasher = new NoteHasher(serializer, net, factory, NullLogger<NoteHasher>.Instance);
+        return new ImportService(factory, dialogs, net, serializer, hasher);
     }
 
     public static ExportService CreateExportService(INoteSerializer serializer, IList<CardEntity> cards,

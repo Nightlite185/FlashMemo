@@ -1,6 +1,3 @@
-using System.Security.Cryptography;
-using System.Text;
-
 namespace FlashMemo.Model.Persistence;
 
 public enum NoteTypes { Standard }
@@ -8,7 +5,7 @@ public enum NoteTypes { Standard }
 public abstract class Note
 {
     public long Id { get; set; }
-    public byte[] HashedContent { get; set; } = null!;
+    public byte[]? HashedContent { get; set; }
     public void MapTo(Note other)
     {
         switch (this)

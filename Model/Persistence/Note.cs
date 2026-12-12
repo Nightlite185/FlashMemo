@@ -17,6 +17,7 @@ public abstract class Note
 
                 sn2.FrontContent = sn1.FrontContent;
                 sn2.BackContent = sn1.BackContent;
+                sn2.HashedContent = sn1.HashedContent?.ToArray();
                 break;
 
             default: throw new NotSupportedException(

@@ -12,12 +12,22 @@ public class CardQueryService(IDbContextFactory<AppDbContext> factory, ICounting
     #region Public methods
     public async Task<bool> HasDuplicates(Note note, long userId)
     {
+        var hash = note.HashedContent;
+        if (hash is null) return false;
+
         await using var db = GetDb;
 
+        var noteType = db.Model.FindEntityType(note.GetType())
+            ?.GetDiscriminatorValue() as string
+                ?? throw new NotSupportedException(
+                $"Unmapped note type: {note.GetType().Name}");
+
         return await db.Cards
-            .Where(c => c.UserId == userId && c.Id != note.Id) // TODO include note type checking.
+            .Where(c => c.UserId == userId && c.NoteId != note.Id)
             .Select(c => c.Note)
-            .AnyAsync(n => n.HashedContent.SequenceEqual(note.HashedContent));
+            .AnyAsync(n => EF.Property<string>(n, "NoteType") == noteType
+                && n.HashedContent != null
+                && n.HashedContent.SequenceEqual(hash));
     }
     public async Task<IList<CardEntity>> GetCardsWhere(Filters filters, CardsOrder order, SortingDirection dir)
     {

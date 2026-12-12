@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows.Documents;
 using FlashMemo.Helpers;
 using FlashMemo.Model.Persistence;
@@ -43,6 +44,32 @@ public class XamlNoteSerializerTests
         preserved.backText.Should().Be(back.ReplaceLineEndings(Environment.NewLine));
         trimmed.frontText.Should().Be(preserved.frontText.Trim());
         trimmed.backText.Should().Be(preserved.backText.Trim());
+    });
+
+    [Fact]
+    public Task Serialize_UsesHyphensForGeneratedListMarkersAndPreservesTypedText() => Helpers.RunOnSta(() =>
+    {
+        const string xaml = """
+            <FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation">
+                <Section>
+                    <List MarkerStyle="Decimal" StartIndex="7">
+                        <ListItem>
+                            <Paragraph><Run Text="1. typed&#x9;&#x2022;&#x9;&#x25CB;&#x9;text"/></Paragraph>
+                            <List MarkerStyle="Square"><ListItem><Paragraph>nested</Paragraph></ListItem></List>
+                        </ListItem>
+                        <ListItem><Paragraph>second</Paragraph></ListItem>
+                    </List>
+                </Section>
+                <Paragraph>- typed</Paragraph>
+            </FlowDocument>
+            """;
+        string expected = string.Join(Environment.NewLine, "- 1. typed\t\u2022\t\u25CB\ttext", "- nested", "- second", "- typed");
+
+        var (frontText, _) = new XamlNoteSerializer().Serialize(xaml, string.Empty, trimSpaces: false);
+
+        frontText.Should().Be(expected);
+        new XamlToTextConverter().Convert(xaml, typeof(string), null!, CultureInfo.InvariantCulture)
+            .Should().Be(expected);
     });
 
     [Fact]

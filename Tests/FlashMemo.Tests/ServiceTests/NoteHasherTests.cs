@@ -181,7 +181,7 @@ public class NoteHasherTests
         withUnicodeSeparator.HashedContent.Should().Equal(withWindowsNewline.HashedContent!);
     });
 
-    [Fact(Skip = "Plain-text extraction currently adds list markers to the hash input.")]
+    [Fact]
     public Task TryRegenerate_IgnoresListMarkerStyle() => Helpers.RunOnSta(() =>
     {
         const string bullets = """

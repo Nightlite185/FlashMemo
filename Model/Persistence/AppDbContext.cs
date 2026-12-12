@@ -37,6 +37,7 @@ namespace FlashMemo.Model.Persistence
             mb.Entity<Note>(mb =>
             {
                 mb.HasKey(n => n.Id);
+                mb.HasIndex(n => n.HashedContent);
 
                 mb.ToTable("Notes");
                     

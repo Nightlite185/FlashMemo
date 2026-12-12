@@ -81,7 +81,8 @@ public sealed class DbSeederTests : IDisposable
             IncludeLessonsInReviewLimit = true,
             ConfirmDeckDeletion = true,
             ConfirmUserDeletion = true,
-            ConfirmTagDeletion = true
+            ConfirmTagDeletion = true,
+            CheckDuplicates = true
         });
         (await verificationDb.AppSessionData.SingleAsync()).LastLoadedUserId.Should().Be(user.Id);
         var tag = await verificationDb.Tags.SingleAsync();

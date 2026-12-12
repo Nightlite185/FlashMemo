@@ -66,6 +66,7 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
                     <TextBlock
@@ -172,15 +173,33 @@
                         </CheckBox.LayoutTransform>
                     </CheckBox>
 
-                    <Border
+                    <TextBlock
                         Grid.Row="6"
+                        Text="Check for duplicate cards"
+                        Style="{StaticResource UserOptHintStyle}"
+                        ToolTip="Ask before adding or saving a card that matches another existing card."/>
+
+                    <CheckBox
+                        Grid.Row="6"
+                        Grid.Column="1"
+                        IsChecked="{Binding Options.CheckDuplicates}"
+                        VerticalAlignment="Center"
+                        HorizontalAlignment="Left"
+                        Margin="0,6,0,6">
+                        <CheckBox.LayoutTransform>
+                            <ScaleTransform ScaleX="1.65" ScaleY="1.65"/>
+                        </CheckBox.LayoutTransform>
+                    </CheckBox>
+
+                    <Border
+                        Grid.Row="7"
                         Grid.ColumnSpan="2"
                         BorderBrush="#44FFFFFF"
                         BorderThickness="0,1,0,0"
                         Margin="0,22,0,14"/>
 
                     <TextBlock
-                        Grid.Row="7"
+                        Grid.Row="8"
                         Grid.ColumnSpan="2"
                         Text="Deletion confirmations"
                         Foreground="White"
@@ -189,13 +208,13 @@
                         Margin="0,0,0,8"/>
 
                     <TextBlock
-                        Grid.Row="8"
+                        Grid.Row="9"
                         Text="Confirm card deletion"
                         Style="{StaticResource UserOptHintStyle}"
                         ToolTip="Ask before permanently deleting one or more cards."/>
 
                     <CheckBox
-                        Grid.Row="8"
+                        Grid.Row="9"
                         Grid.Column="1"
                         IsChecked="{Binding Options.ConfirmCardDeletion}"
                         VerticalAlignment="Center"
@@ -207,13 +226,13 @@
                     </CheckBox>
 
                     <TextBlock
-                        Grid.Row="9"
+                        Grid.Row="10"
                         Text="Confirm deck deletion"
                         Style="{StaticResource UserOptHintStyle}"
                         ToolTip="Ask before permanently deleting a deck, its subdecks, and their cards."/>
 
                     <CheckBox
-                        Grid.Row="9"
+                        Grid.Row="10"
                         Grid.Column="1"
                         IsChecked="{Binding Options.ConfirmDeckDeletion}"
                         VerticalAlignment="Center"
@@ -225,13 +244,13 @@
                     </CheckBox>
 
                     <TextBlock
-                        Grid.Row="10"
+                        Grid.Row="11"
                         Text="Confirm preset deletion"
                         Style="{StaticResource UserOptHintStyle}"
                         ToolTip="Ask before permanently deleting a deck-options preset."/>
 
                     <CheckBox
-                        Grid.Row="10"
+                        Grid.Row="11"
                         Grid.Column="1"
                         IsChecked="{Binding Options.ConfirmPresetDeletion}"
                         VerticalAlignment="Center"
@@ -243,13 +262,13 @@
                     </CheckBox>
 
                     <TextBlock
-                        Grid.Row="11"
+                        Grid.Row="12"
                         Text="Confirm user deletion"
                         Style="{StaticResource UserOptHintStyle}"
                         ToolTip="Ask before permanently deleting a user and all of their data."/>
 
                     <CheckBox
-                        Grid.Row="11"
+                        Grid.Row="12"
                         Grid.Column="1"
                         IsChecked="{Binding Options.ConfirmUserDeletion}"
                         VerticalAlignment="Center"
@@ -261,13 +280,13 @@
                     </CheckBox>
 
                     <TextBlock
-                        Grid.Row="12"
+                        Grid.Row="13"
                         Text="Confirm tag deletion"
                         Style="{StaticResource UserOptHintStyle}"
                         ToolTip="Ask before permanently deleting one or more tags."/>
 
                     <CheckBox
-                        Grid.Row="12"
+                        Grid.Row="13"
                         Grid.Column="1"
                         IsChecked="{Binding Options.ConfirmTagDeletion}"
                         VerticalAlignment="Center"

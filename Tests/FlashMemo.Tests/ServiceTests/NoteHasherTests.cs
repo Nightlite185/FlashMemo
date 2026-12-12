@@ -1,0 +1,67 @@
+using FlashMemo.Model.Persistence;
+using FlashMemo.Services;
+using FlashMemo.Tests.Fakes.Model;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+
+namespace FlashMemo.Tests.ServiceTests;
+
+public class NoteHasherTests
+{
+    [Theory]
+    [InlineData(" front", "back")]
+    [InlineData("front ", "back")]
+    [InlineData("front\n", "back")]
+    [InlineData("front", " back")]
+    [InlineData("front", "back ")]
+    [InlineData("front", "back\n")]
+    [InlineData("Front", "back")]
+    [InlineData("front", "Back")]
+    public Task TryRegenerate_WhitespaceAndCaseAffectTheHash(string front, string back)
+        => Helpers.RunOnSta(() =>
+    {
+        var serializer = new XamlNoteSerializer();
+        var hasher = new NoteHasher(serializer, Helpers.GetSafetyNet(), null!);
+        var original = serializer.Deserialize("front", "back");
+        var changed = serializer.Deserialize(front, back);
+
+        hasher.TryRegenerate(original).Should().BeTrue();
+        hasher.TryRegenerate(changed).Should().BeTrue();
+
+        original.HashedContent.Should().HaveCount(32);
+        changed.HashedContent.Should().NotEqual(original.HashedContent!);
+    });
+
+    [Fact]
+    public Task HashExistingNotes_MatchesTheHashOfANewNoteWithWhitespace() => Helpers.RunOnSta(async () =>
+    {
+        using var factory = new FakeDbFactory();
+        var seeder = new TestsDbSeeder(factory);
+        await seeder.SeedDefault();
+        seeder.SeedUser();
+        var deck = seeder.SeedDeck();
+        var serializer = new XamlNoteSerializer();
+        var hasher = new NoteHasher(serializer, Helpers.GetSafetyNet(), factory);
+        var existing = serializer.Deserialize(" front ", "back\n");
+        var candidate = serializer.Deserialize(" front ", "back\n");
+        var withoutWhitespace = serializer.Deserialize("front", "back");
+
+        await using (var db = factory.CreateDbContext())
+        {
+            db.Cards.Add(CardEntity.CreateNew(existing, deck, tags: []));
+            await db.SaveChangesAsync();
+        }
+
+        hasher.TryRegenerate(candidate).Should().BeTrue();
+        hasher.TryRegenerate(withoutWhitespace).Should().BeTrue();
+        await hasher.HashExistingNotes(deck.UserId);
+
+        await using var verification = factory.CreateDbContext();
+        var saved = await verification.Set<StandardNote>().SingleAsync();
+        saved.HashedContent.Should().Equal(candidate.HashedContent!);
+
+        var query = new CardQueryService(factory, null!, null!);
+        (await query.HasDuplicates(candidate, deck.UserId)).Should().BeTrue();
+        (await query.HasDuplicates(withoutWhitespace, deck.UserId)).Should().BeFalse();
+    });
+}

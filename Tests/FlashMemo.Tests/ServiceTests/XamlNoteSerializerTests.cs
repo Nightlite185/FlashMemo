@@ -26,6 +26,25 @@ public class XamlNoteSerializerTests
         AssertContent(note.BackContent, back);
     });
 
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("  leading and trailing  ", "\tindented\t")]
+    [InlineData("first\r\nsecond\n\n", "\nanswer\rnext ")]
+    public Task Serialize_PreservesUserWhitespaceWhenTrimmingIsDisabled(string front, string back)
+        => Helpers.RunOnSta(() =>
+    {
+        INoteSerializer serializer = new XamlNoteSerializer();
+        var note = serializer.Deserialize(front, back);
+
+        var preserved = serializer.Serialize(note.FrontContent, note.BackContent, trimSpaces: false);
+        var trimmed = serializer.Serialize(note.FrontContent, note.BackContent);
+
+        preserved.frontText.Should().Be(front.ReplaceLineEndings(Environment.NewLine));
+        preserved.backText.Should().Be(back.ReplaceLineEndings(Environment.NewLine));
+        trimmed.frontText.Should().Be(preserved.frontText.Trim());
+        trimmed.backText.Should().Be(preserved.backText.Trim());
+    });
+
     [Fact]
     public Task Serialize_ConvertsFormattedMultilineUnicodeNotesWithoutMutatingCards() => Helpers.RunOnSta(() =>
     {

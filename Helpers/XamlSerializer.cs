@@ -23,15 +23,23 @@ public static class XamlSerializer
         return (FlowDocument)XamlReader.Load(xmlReader);
     }
 
-    public static string GetPlainText(string? xaml)
+    public static string GetPlainText(string? xaml, bool trimSpaces = true)
     {
-        return GetPlainText(FromXaml(xaml ?? string.Empty));
+        return GetPlainText(FromXaml(xaml ?? string.Empty), trimSpaces);
     }
 
-    public static string GetPlainText(FlowDocument doc)
+    public static string GetPlainText(FlowDocument doc, bool trimSpaces = true)
     {
-        return new TextRange(
+        string text = new TextRange(
             doc.ContentStart,
-            doc.ContentEnd).Text.Trim();
+            doc.ContentEnd).Text;
+
+        if (trimSpaces)
+            return text.Trim();
+
+        // WPF adds a final paragraph break to the extracted text.
+        return text.EndsWith(Environment.NewLine, StringComparison.Ordinal)
+            ? text[..^Environment.NewLine.Length]
+            : text;
     }
 }

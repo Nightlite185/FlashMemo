@@ -40,7 +40,7 @@ public class NoteHasher(INoteSerializer serial, SafetyNet net, IDbContextFactory
         if (safeSerialize)
         {
             var res = net.TryUnsafeSync(
-                () => serial.Serialize(sn.FrontContent, sn.BackContent),
+                () => serial.Serialize(sn.FrontContent, sn.BackContent, trimSpaces: false),
                 actionTried: "process note's xaml content in order to save it.",
                 retry: false);
 
@@ -51,7 +51,7 @@ public class NoteHasher(INoteSerializer serial, SafetyNet net, IDbContextFactory
         else
         {
             (frontText, backText) = serial.Serialize(
-                sn.FrontContent, sn.BackContent);
+                sn.FrontContent, sn.BackContent, trimSpaces: false);
         }
 
         string content = $"{frontText.Length}:{frontText}{backText}";

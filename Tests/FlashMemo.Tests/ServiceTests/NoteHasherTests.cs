@@ -1,3 +1,4 @@
+using System.Security.Cryptography;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
 using FlashMemo.Tests.Fakes.Model;
@@ -8,6 +9,22 @@ namespace FlashMemo.Tests.ServiceTests;
 
 public class NoteHasherTests
 {
+    [Fact]
+    public void RegenerateFromPlainText_OnlyReplacesTheHash()
+    {
+        const string front = " a\nb ";
+        const string back = "c\rd\t ";
+        var note = new StandardNote { Id = 19, FrontContent = front, BackContent = back, HashedContent = [0] };
+        var hasher = new NoteHasher(null!, null!, null!);
+
+        hasher.RegenerateFromPlainText(note);
+
+        note.HashedContent.Should().Equal(SHA256.HashData("6: a\r\nb c\r\nd\t "u8));
+        note.FrontContent.Should().Be(front);
+        note.BackContent.Should().Be(back);
+        note.Id.Should().Be(19);
+    }
+
     [Theory]
     [InlineData(" front", "back")]
     [InlineData("front ", "back")]
@@ -64,4 +81,18 @@ public class NoteHasherTests
         (await query.HasDuplicates(candidate, deck.UserId)).Should().BeTrue();
         (await query.HasDuplicates(withoutWhitespace, deck.UserId)).Should().BeFalse();
     });
+
+    [Fact]
+    public void RegenerateFromPlainText_RejectsUnsupportedNotes()
+    {
+        var note = new UnsupportedNote();
+        var hasher = new NoteHasher(null!, null!, null!);
+
+        Action regenerate = () => hasher.RegenerateFromPlainText(note);
+
+        regenerate.Should().Throw<NotSupportedException>();
+        note.HashedContent.Should().BeNull();
+    }
+
+    private sealed class UnsupportedNote : Note { }
 }

@@ -61,7 +61,7 @@ public class XamlNoteSerializerTests
             """;
         var originalNote = new StandardNote { Id = 10, FrontContent = front, BackContent = back };
         var first = new CardEntity { Id = 1, NoteId = 10, Note = originalNote };
-        var second = new CardEntity { Id = 2, Note = StandardNote.Create(back, front) };
+        var second = new CardEntity { Id = 2, Note = StandardNote.CreateHashless(back, front) };
 
         var result = new XamlNoteSerializer().Serialize([first, second]).ToArray();
 
@@ -89,7 +89,7 @@ public class XamlNoteSerializerTests
     [InlineData("<FlowDocument xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Paragraph/></FlowDocument>")]
     public Task Serialize_BlankFieldsBecomeEmptyText(string? content) => Helpers.RunOnSta(() =>
     {
-        var card = new CardEntity { Note = StandardNote.Create(content!, content!) };
+        var card = new CardEntity { Note = StandardNote.CreateHashless(content!, content!) };
 
         var result = new XamlNoteSerializer().Serialize([card]);
 

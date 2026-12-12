@@ -11,7 +11,16 @@ public class NoteHasher(INoteSerializer serial, SafetyNet net, IDbContextFactory
 {
     ///<inheritdoc/>
     public bool TryRegenerate(Note note)
-        => HashCore(note, safeSerialize: true);
+        => HashXaml(note, safeSerialize: true);
+
+    ///<inheritdoc/>
+    public void RegenerateFromPlainText(Note note)
+    {
+        if (note is not StandardNote sn)
+            throw new NotSupportedException("Only standard note is supported at the moment.");
+
+        SetHash(sn, sn.FrontContent, sn.BackContent);
+    }
 
     ///<inheritdoc/>
     public async Task HashExistingNotes(long userId)
@@ -25,12 +34,12 @@ public class NoteHasher(INoteSerializer serial, SafetyNet net, IDbContextFactory
             .ToArrayAsync();
 
         foreach (var note in notHashed)
-            HashCore(note, safeSerialize: false);
+            HashXaml(note, safeSerialize: false);
 
         await db.SaveChangesAsync();
     }
 
-    private bool HashCore(Note note, bool safeSerialize)
+    private bool HashXaml(Note note, bool safeSerialize)
     {
         if (note is not StandardNote sn)
             throw new NotSupportedException("Only standard note is supported at the moment.");
@@ -54,11 +63,19 @@ public class NoteHasher(INoteSerializer serial, SafetyNet net, IDbContextFactory
                 sn.FrontContent, sn.BackContent, trimSpaces: false);
         }
 
+        SetHash(sn, frontText, backText);
+        return true;
+    }
+
+    private static void SetHash(StandardNote note, string frontText, string backText)
+    {
+        // Imports accept mixed line endings. Use the same representation as WPF.
+        frontText = frontText.ReplaceLineEndings(Environment.NewLine);
+        backText = backText.ReplaceLineEndings(Environment.NewLine);
+
         string content = $"{frontText.Length}:{frontText}{backText}";
         
-        sn.HashedContent = SHA256.HashData(
+        note.HashedContent = SHA256.HashData(
             Encoding.UTF8.GetBytes(content));
-
-        return true;
     }
 }

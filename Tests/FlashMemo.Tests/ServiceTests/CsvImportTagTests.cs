@@ -65,7 +65,7 @@ public sealed class CsvImportTagTests : IDisposable
         const string message = "The CSV has an invalid value in the 'Tags' column."
             + " Tag names must use ASCII characters without commas.";
         dialogs.Setup(dialog => dialog.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
-        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(dbFactory.Object, dialogs.Object);
 
         (await service.TryImportCsvAsync(path, new Deck())).Should().BeNull();
 
@@ -82,7 +82,7 @@ public sealed class CsvImportTagTests : IDisposable
         await db.SaveChangesAsync();
         string path = await WriteCsv(["Study"]);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
-        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(factory, dialogs.Object);
 
         (await service.TryImportCsvAsync(path, deck)).Should().Be(new ImportResult(1, 1));
 
@@ -135,7 +135,7 @@ public sealed class CsvImportTagTests : IDisposable
             ["\tstudy", "STUDY", "  Fresh  topics\u00A0", "fresh  topics"],
             ["Study\r\n", " FRESH  TOPICS "]);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
-        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(factory, dialogs.Object);
 
         (await service.TryImportCsvAsync(path, deck)).Should().Be(new ImportResult(2, 2));
 
@@ -185,7 +185,7 @@ public sealed class CsvImportTagTests : IDisposable
                 return DialogResult.Retry;
             })
             .Returns(DialogResult.Cancel);
-        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(factory, dialogs.Object);
 
         var result = await service.TryImportCsvAsync(path, deck);
 
@@ -241,7 +241,7 @@ public sealed class CsvImportTagTests : IDisposable
     private async Task<ImportService.ProcessedCsvResult> Process(Deck deck, params string[][] tagRows)
     {
         await using var db = factory.CreateDbContext();
-        var service = new ImportService(factory, Mock.Of<IDialogService>(), Helpers.GetSafetyNet(), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(factory, Mock.Of<IDialogService>());
         var result = await service.TryProcessDTOs(db, tagRows.Select(tags => new CsvImportDTO
         {
             FrontContent = "front", BackContent = "back", Tags = tags

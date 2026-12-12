@@ -114,7 +114,7 @@ public sealed class ImportServiceTests : IDisposable
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var exporter = Helpers.CreateExportService(serializer, [source], dialogs.Object);
         (await exporter.TryExportCsvAsync(path, deck.UserId, [], [], columns)).Should().Be(1);
-        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), serializer);
+        var service = Helpers.CreateImportService(factory, dialogs.Object, serializer);
 
         (await service.TryImportCsvAsync(path, deck)).Should().Be(new ImportResult(1, 1));
 
@@ -175,7 +175,7 @@ public sealed class ImportServiceTests : IDisposable
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         const string message = "The CSV has an invalid value in the 'Interval days' column. Intervals must be between 0 and 3650 days.";
         dialogs.Setup(dialog => dialog.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
-        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(dbFactory.Object, dialogs.Object);
 
         (await service.TryImportCsvAsync(path, new Deck())).Should().BeNull();
 
@@ -247,7 +247,7 @@ public sealed class ImportServiceTests : IDisposable
     [InlineData(FileFormat.txt, false)]
     [InlineData(FileFormat.csv, true)]
     [InlineData(FileFormat.txt, true)]
-    public Task Import_PersistsXamlThatReviewAndEditorCanLoad(FileFormat format, bool hasBom)
+    public Task Import_PersistsLoadableXamlAndHashForDuplicateLookup(FileFormat format, bool hasBom)
         => Helpers.RunOnSta(async () =>
     {
         const string front = "  Żółw 🐢, \"quoted\" & <Bold>literal</Bold>\r\nsecond line\n\nlast line  ";
@@ -258,6 +258,15 @@ public sealed class ImportServiceTests : IDisposable
         var note = card.Note.Should().BeOfType<StandardNote>().Subject;
         AssertLoadableContent(note.FrontContent, front);
         AssertLoadableContent(note.BackContent, back);
+
+        var serializer = new XamlNoteSerializer();
+        var candidate = serializer.Deserialize(front, back);
+        var hasher = new NoteHasher(serializer, Helpers.GetSafetyNet(), factory);
+        hasher.TryRegenerate(candidate).Should().BeTrue();
+        note.HashedContent.Should().HaveCount(32).And.Equal(candidate.HashedContent!);
+
+        var query = new CardQueryService(factory, null!, null!);
+        (await query.HasDuplicates(candidate, card.UserId)).Should().BeTrue();
     });
 
     [Theory]
@@ -289,7 +298,7 @@ public sealed class ImportServiceTests : IDisposable
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         const string message = "Invalid encoding. Please save the file as UTF-8 and try again.";
         dialogs.Setup(dialog => dialog.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
-        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(dbFactory.Object, dialogs.Object);
 
         var result = format == FileFormat.csv
             ? await service.TryImportCsvAsync(path, new Deck())
@@ -324,7 +333,7 @@ public sealed class ImportServiceTests : IDisposable
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         const string message = "Something went wrong while trying to convert CSV rows into cards and tags.";
         dialogs.Setup(dialog => dialog.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
-        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(factory, dialogs.Object);
 
         (await service.TryImportCsvAsync(path, deck)).Should().BeNull();
 
@@ -351,7 +360,7 @@ public sealed class ImportServiceTests : IDisposable
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         string message = $"The CSV has an invalid value in the '{column}' column.";
         dialogs.Setup(dialog => dialog.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
-        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(dbFactory.Object, dialogs.Object);
 
         (await service.TryImportCsvAsync(path, new Deck())).Should().BeNull();
 
@@ -373,7 +382,7 @@ public sealed class ImportServiceTests : IDisposable
         string path = Path.Combine(importDirectory.FullName, "cards.txt");
         await File.WriteAllTextAsync(path, $"first{fieldSeparator}back1{delimiter}second{fieldSeparator}back2{delimiter}");
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
-        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(factory, dialogs.Object);
 
         (await service.TryImportTxtAsync(path, fieldSeparator, noteSeparator, deck)).Should().Be(new ImportResult(2, 2));
 
@@ -396,7 +405,7 @@ public sealed class ImportServiceTests : IDisposable
             ? "Something went wrong while trying to convert the text file into cards"
             : "content at given path has invalid format. Make sure it matches the separators given.";
         dialogs.Setup(dialog => dialog.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
-        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(dbFactory.Object, dialogs.Object);
 
         (await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, new Deck())).Should().BeNull();
 
@@ -426,7 +435,7 @@ public sealed class ImportServiceTests : IDisposable
                 return DialogResult.Retry;
             })
             .Returns(DialogResult.Cancel);
-        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(factory, dialogs.Object);
 
         var result = await service.TryImportTxtAsync(path, " - ", NoteSeparator.Enter, deck);
 
@@ -466,7 +475,7 @@ public sealed class ImportServiceTests : IDisposable
                 return DialogResult.Retry;
             })
             .Returns(DialogResult.Cancel);
-        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(factory, dialogs.Object);
 
         var result = await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, deck);
 
@@ -502,7 +511,7 @@ public sealed class ImportServiceTests : IDisposable
                 return DialogResult.Retry;
             })
             .Returns(DialogResult.Cancel);
-        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(factory, dialogs.Object);
 
         (await service.TryImportCsvAsync(path, deck)).Should().Be(new ImportResult(1, 1));
 
@@ -529,7 +538,7 @@ public sealed class ImportServiceTests : IDisposable
         var dbFactory = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         dialogs.Setup(dialog => dialog.ShowInvalidPath());
-        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(dbFactory.Object, dialogs.Object);
         var deck = new Deck();
 
         var result = format switch
@@ -557,7 +566,7 @@ public sealed class ImportServiceTests : IDisposable
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         const string message = "File at given path doesn't have any cards to import.";
         dialogs.Setup(dialog => dialog.ShowInfo(message, "Info", DialogButtons.OK)).Returns(DialogResult.OK);
-        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(dbFactory.Object, dialogs.Object);
         var deck = new Deck();
 
         var result = format == FileFormat.csv
@@ -584,7 +593,7 @@ public sealed class ImportServiceTests : IDisposable
         string path = Path.Combine(importDirectory.FullName, $"cards.{format}");
         await File.WriteAllTextAsync(path, content);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
-        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(factory, dialogs.Object);
 
         var result = format == FileFormat.csv
             ? await service.TryImportCsvAsync(path, deck)
@@ -610,7 +619,7 @@ public sealed class ImportServiceTests : IDisposable
         await File.WriteAllTextAsync(path, content);
         var dbFactory = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
-        var service = new ImportService(dbFactory.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(dbFactory.Object, dialogs.Object);
         var deck = new Deck();
 
         var result = format == FileFormat.csv
@@ -633,7 +642,7 @@ public sealed class ImportServiceTests : IDisposable
         string path = Path.Combine(importDirectory.FullName, "cards.csv");
         await File.WriteAllTextAsync(path, "Front content,Deck,Back content\r\nfront,Source deck,back\r\n");
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
-        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(factory, dialogs.Object);
 
         (await service.TryImportCsvAsync(path, targetDeck)).Should().Be(new ImportResult(1, 1));
 
@@ -648,7 +657,7 @@ public sealed class ImportServiceTests : IDisposable
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         dialogs.Setup(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
             .Returns(DialogResult.Cancel);
-        var service = new ImportService(factory, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(factory, dialogs.Object);
 
         (await service.TryImportCsvAsync(path, deck)).Should().BeNull();
 
@@ -709,7 +718,7 @@ public sealed class ImportServiceTests : IDisposable
             await File.WriteAllTextAsync(path, front + " - " + back, encoding);
         }
 
-        var service = new ImportService(factory, Mock.Of<IDialogService>(), Helpers.GetSafetyNet(), new XamlNoteSerializer());
+        var service = Helpers.CreateImportService(factory, Mock.Of<IDialogService>());
 
         var result = format == FileFormat.csv
             ? await service.TryImportCsvAsync(path, deck)

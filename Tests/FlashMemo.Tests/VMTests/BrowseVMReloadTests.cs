@@ -181,7 +181,7 @@ public class BrowseVMReloadTests
         UserId = 7,
         DeckId = 1,
         Deck = new Deck { Id = 1, UserId = 7, Name = "Deck" },
-        Note = StandardNote.Create($"Front {id}", $"Back {id}")
+        Note = StandardNote.CreateHashless($"Front {id}", $"Back {id}")
     };
 
     private static CardEntity[] InvalidCards()

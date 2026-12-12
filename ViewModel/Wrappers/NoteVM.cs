@@ -56,7 +56,7 @@ public partial class StandardNoteVM: NoteVM
     {
         if (entity is null)
         {
-            return StandardNote.Create(
+            return StandardNote.CreateHashless(
                 FrontContent, BackContent);
         }
 

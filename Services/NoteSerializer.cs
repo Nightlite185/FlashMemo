@@ -17,7 +17,7 @@ public class XamlNoteSerializer: INoteSerializer
 {
     public StandardNote Deserialize(string frontContent, string backContent)
     {
-        return StandardNote.Create(
+        return StandardNote.CreateHashless(
             DeserializeContent(frontContent),
             DeserializeContent(backContent));
     }

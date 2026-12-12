@@ -15,7 +15,7 @@ public class CardQueryServiceTests
         var deck = new Deck { Id = 1, UserId = 7, Name = "Deck", OptionsId = -1 };
         var otherDeck = new Deck { Id = 2, UserId = 8, Name = "Other deck", OptionsId = -1 };
         var tag = new Tag { Id = 1, UserId = 7, Name = "Tag" };
-        var card = CardEntity.CreateNew(StandardNote.Create("Front", "Back"), deck, [tag]);
+        var card = CardEntity.CreateNew(StandardNote.CreateHashless("Front", "Back"), deck, [tag]);
 
         await using (var db = factory.CreateDbContext())
         {
@@ -24,7 +24,7 @@ public class CardQueryServiceTests
                 new UserEntity { Id = 8, Name = "Other user", Options = UserOptions.CreateDefault() });
             db.Decks.AddRange(deck, otherDeck);
             db.Cards.AddRange(card,
-                CardEntity.CreateNew(StandardNote.Create("Other", "Card"), otherDeck, []));
+                CardEntity.CreateNew(StandardNote.CreateHashless("Other", "Card"), otherDeck, []));
             await db.SaveChangesAsync();
         }
 

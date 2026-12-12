@@ -189,6 +189,9 @@ public interface INoteHasher
 {
     /// <summary>This method handles its own failures</summary>
     bool TryRegenerate(Note note);
+
+    /// <summary>Updates the hash of a standard note whose front and back contain plain text.</summary>
+    void RegenerateFromPlainText(Note note);
     
     /// <summary>This method does not handle its own failures</summary>
     Task HashExistingNotes(long userId);

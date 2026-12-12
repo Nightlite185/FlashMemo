@@ -115,7 +115,7 @@ public class ExportIntegrationTests : IDisposable
         {
             Id = id, UserId = userId, DeckId = deckId,
             Created = new DateTime(2026, 10, 1).AddMinutes(id),
-            Note = StandardNote.Create(
+            Note = StandardNote.CreateHashless(
                 $"<FlowDocument xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Paragraph><Bold>{front}</Bold></Paragraph></FlowDocument>",
                 "<FlowDocument xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Paragraph>answer<LineBreak/>second line</Paragraph></FlowDocument>")
         };

@@ -41,7 +41,7 @@ public class ExportWorkflowTests : IDisposable
     public async Task CsvExport_UsesDeckNameAtConfirmation()
     {
         var deck = new DeckNode(new Deck { Id = 1, Name = "Original" }, []);
-        CardEntity[] cards = [new() { DeckId = 1, Deck = deck.ToEntity(), Note = StandardNote.Create("front", "back") }];
+        CardEntity[] cards = [new() { DeckId = 1, Deck = deck.ToEntity(), Note = StandardNote.CreateHashless("front", "back") }];
         var serializer = new Mock<INoteSerializer>(MockBehavior.Strict);
         serializer.Setup(service => service.Serialize(cards)).Returns(new[] { (cards[0], cards[0].Note) });
         var exporter = Helpers.CreateExportService(serializer.Object, cards);
@@ -62,7 +62,7 @@ public class ExportWorkflowTests : IDisposable
     public async Task Retry_ReusesPreparedContentAndOriginalPath_AndClosesOnlyAfterSuccess()
     {
         int closed = 0;
-        CardEntity[] cards = [new() { Note = StandardNote.Create("front", "back") }];
+        CardEntity[] cards = [new() { Note = StandardNote.CreateHashless("front", "back") }];
         var query = new Mock<ICardQueryService>(MockBehavior.Strict);
         query.Setup(service => service.GetCardsWhere(It.IsAny<Filters>(), CardsOrder.Created, SortingDirection.Ascending))
             .ReturnsAsync(cards);

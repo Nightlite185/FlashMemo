@@ -52,7 +52,7 @@ public partial class EditableCardVM: ObservableObject
             throw new NotSupportedException(
             $"Note type '{Note.Type}' is not supported yet.");
 
-        var edited = StandardNote.Create(
+        var edited = StandardNote.CreateHashless(
             frontContent, backContent);
 
         return noteComparer.AreEqual(lastSaved.Note, edited);

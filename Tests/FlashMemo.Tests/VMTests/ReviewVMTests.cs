@@ -258,7 +258,7 @@ public class ReviewVMTests: IDisposable
 
         db.Cards.Add(
             CardEntity.CreateNew(
-                StandardNote.Create("", ""),
+                StandardNote.CreateHashless("", ""),
                 deck, []));
 
         db.SaveChanges();

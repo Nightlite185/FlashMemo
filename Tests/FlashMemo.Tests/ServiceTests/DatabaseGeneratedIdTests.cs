@@ -29,7 +29,7 @@ public class DatabaseGeneratedIdTests : IDisposable
         tag.Id.Should().BePositive();
 
         var card = await new CardRepo(factory).AddCard(CardEntity.CreateNew(
-            StandardNote.Create("front", "back"), deck, [tag]));
+            StandardNote.CreateHashless("front", "back"), deck, [tag]));
         card.Id.Should().BePositive();
         card.Note.Id.Should().BePositive();
 

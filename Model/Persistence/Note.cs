@@ -32,7 +32,7 @@ public class StandardNote: Note
     public string BackContent { get; set; } = null!;
 
     /// <summary>DO NOT CALL when planning to persist created note. This does not calculate hash for this note.</summary>
-    internal static StandardNote Create(string front, string back)
+    internal static StandardNote CreateHashless(string front, string back)
     {
         return new()
         {

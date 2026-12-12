@@ -589,7 +589,7 @@ public class ExportVMTests : IDisposable
             UserId = 7,
             DeckId = deck.Id,
             Deck = deck.ToEntity(),
-            Note = StandardNote.Create($"front {deck.Id}", $"back {deck.Id}")
+            Note = StandardNote.CreateHashless($"front {deck.Id}", $"back {deck.Id}")
         };
 
     private static List<string[]> ReadCsv(string path)

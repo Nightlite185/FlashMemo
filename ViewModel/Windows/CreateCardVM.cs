@@ -14,7 +14,7 @@ using Microsoft.Extensions.Logging;
 namespace FlashMemo.ViewModel.Windows;
 
 public partial class CreateCardVM(ICardRepo cardRepo, IDeckMeta targetDeck, DeckSelectVMF deckSelectVMF,
-                                  IUserOptionsService userOptServ, ICardQueryService cardQuery, 
+                                  IUserOptionsService userOptServ, ICardQueryService cardQuery, IStdNoteFactory noteFactory,
                                   ILastSessionService lastSession, IVMEventBus bus, IDeckRepo deckRepo, 
                                   ILogger<CreateCardVM> logger, IDialogService dialogs, SafetyNet net)
                                   : BaseVM(bus, logger, dialogs, net), ICloseRequest, IPopupHost, ICardTagsVMHost

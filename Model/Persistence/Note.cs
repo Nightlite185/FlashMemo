@@ -34,7 +34,8 @@ public class StandardNote: Note
     public string FrontContent { get; set; } = null!;
     public string BackContent { get; set; } = null!;
 
-    public static StandardNote Create(string front, string back)
+    [Obsolete("use the factory instead")]
+    internal static StandardNote Create(string front, string back)
     {
         return new()
         {
@@ -44,7 +45,8 @@ public class StandardNote: Note
         };
     }
 
-    private static byte[] HashContent(string front, string back)
+    ///<summary> USED BY THE FACTORY ONLY </summary>
+    internal static byte[] HashContent(string front, string back)
     {
         string content = $"{front.Length}:{front}{back}";
         

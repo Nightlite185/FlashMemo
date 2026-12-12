@@ -184,3 +184,8 @@ public interface IImportService
     Task<ImportResult?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck);
     Task<ImportResult?> TryImportCsvAsync(string path, IDeckMeta deck);
 }
+
+public interface IStdNoteFactory
+{
+    StandardNote? TryCreate(string frontContent, string backContent, long userId);
+}

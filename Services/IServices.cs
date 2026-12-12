@@ -185,7 +185,7 @@ public interface IImportService
     Task<ImportResult?> TryImportCsvAsync(string path, IDeckMeta deck);
 }
 
-public interface IStdNoteFactory
+public interface INoteHasher
 {
-    StandardNote? TryCreate(string frontContent, string backContent, long userId);
+    bool TryRegenerate(Note note);
 }

@@ -11,7 +11,7 @@ using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Windows;
 
-public partial class CardEditorVM(ICardService cardService, ICardRepo cardRepo, IVMEventBus eventBus, IStdNoteFactory noteFactory,
+public partial class CardEditorVM(ICardService cardService, ICardRepo cardRepo, IVMEventBus eventBus, INoteHasher noteHasher,
                                 DeckSelectVMF deckSelectVMF, EditableCardVM cardVM, IUserOptionsService userOptServ,
                                 ILogger<CardEditorVM> logger, IDialogService dialogs, SafetyNet net, ICardQueryService cardQuery)
                                 : BaseVM(eventBus, logger, dialogs, net), ICloseRequest, IPopupHost, ICtxMenuHost, ICardTagsVMHost
@@ -81,11 +81,8 @@ public partial class CardEditorVM(ICardService cardService, ICardRepo cardRepo, 
     {
         bool check = true;
 
-        try
-        {
-            check = (await userOptServ
-                .GetFromUser(Card.UserId)).CheckDuplicates;
-        }
+        try { check = (await userOptServ
+                .GetFromUser(Card.UserId)).CheckDuplicates; }
 
         catch (Exception e)
         {
@@ -124,19 +121,17 @@ public partial class CardEditorVM(ICardService cardService, ICardRepo cardRepo, 
         try
         {
             var edited = Card.ToEntity();
-            
-            if (!await ConfirmDuplicate(edited.Note))
+
+            if (!noteHasher.TryRegenerate(edited.Note)
+            || !await ConfirmDuplicate(edited.Note))
                 return;
 
-            Task action() => cardService.SaveEditedCard(
-                edited, CardAction.Modify);
-
-            if (!await net.TryUnsafe(action,
+            bool saved = await net.TryUnsafe(() =>
+                cardService.SaveEditedCard(edited, CardAction.Modify),
                 actionTried: "save the modified card.",
-                retry: false))
-            {
-                return;
-            }
+                retry: false);
+
+            if (!saved) return;
 
             Card.UpdateLastSaved(edited);
             eventBus.NotifyDomain();

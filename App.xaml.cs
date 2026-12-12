@@ -224,7 +224,7 @@ public partial class App : Application
         #region SERVICES
         sc.AddTransient<IMainWindowBootstrapper, MainWindowBootstrapper>();
         sc.AddTransient<DisplayControlFactory>();
-        sc.AddSingleton<IStdNoteFactory, StdNoteFactory>();
+        sc.AddSingleton<INoteHasher, NoteHasher>();
         sc.AddSingleton<INoteComparer, XamlNoteComparer>();
         sc.AddSingleton<INoteSerializer, XamlNoteSerializer>();
         sc.AddSingleton<IExportService, ExportService>();

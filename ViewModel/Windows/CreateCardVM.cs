@@ -14,8 +14,8 @@ using Microsoft.Extensions.Logging;
 namespace FlashMemo.ViewModel.Windows;
 
 public partial class CreateCardVM(ICardRepo cardRepo, IDeckMeta targetDeck, DeckSelectVMF deckSelectVMF,
-                                  IUserOptionsService userOptServ, ICardQueryService cardQuery, IStdNoteFactory noteFactory,
-                                  ILastSessionService lastSession, IVMEventBus bus, IDeckRepo deckRepo, 
+                                  IUserOptionsService userOptServ, ICardQueryService cardQuery, INoteHasher noteHasher,
+                                  ILastSessionService lastSession, IVMEventBus bus, IDeckRepo deckRepo,
                                   ILogger<CreateCardVM> logger, IDialogService dialogs, SafetyNet net)
                                   : BaseVM(bus, logger, dialogs, net), ICloseRequest, IPopupHost, ICardTagsVMHost
 {
@@ -81,7 +81,8 @@ public partial class CreateCardVM(ICardRepo cardRepo, IDeckMeta targetDeck, Deck
     {
         var noteEntity = WipCard.Note.ToEntity();
 
-        if (!await ConfirmDuplicate(noteEntity))
+        if (!noteHasher.TryRegenerate(noteEntity)
+        || !await ConfirmDuplicate(noteEntity))
             return false;
 
         var card = CardEntity.CreateNew(

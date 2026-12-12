@@ -7,7 +7,6 @@ public enum NoteTypes { Standard }
 
 public abstract class Note
 {
-    public abstract void RecomputeHash();
     public long Id { get; set; }
     public byte[] HashedContent { get; set; } = null!;
     public void MapTo(Note other)
@@ -34,26 +33,13 @@ public class StandardNote: Note
     public string FrontContent { get; set; } = null!;
     public string BackContent { get; set; } = null!;
 
-    [Obsolete("use the factory instead")]
+    /// <summary>DO NOT CALL when planning to persist created note. This does not calculate hash for this note.</summary>
     internal static StandardNote Create(string front, string back)
     {
         return new()
         {
             FrontContent = front,
-            BackContent = back,
-            HashedContent = HashContent(front, back)
+            BackContent = back
         };
     }
-
-    ///<summary> USED BY THE FACTORY ONLY </summary>
-    internal static byte[] HashContent(string front, string back)
-    {
-        string content = $"{front.Length}:{front}{back}";
-        
-        return SHA256.HashData(
-            Encoding.UTF8.GetBytes(content));
-    }
-
-    public override void RecomputeHash() =>
-        HashedContent = HashContent(FrontContent, BackContent);
 }

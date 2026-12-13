@@ -1,6 +1,7 @@
 <Window x:Class="FlashMemo.View.MainWindow"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    xmlns:svgc="clr-namespace:SharpVectors.Converters;assembly=SharpVectors.Converters.Wpf"
     xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
     xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
     xmlns:local="clr-namespace:FlashMemo.View" 
@@ -43,9 +44,14 @@
                 <!-- Left side: Switch user -->
                 <Button
                     DockPanel.Dock="Left"
-                    Content="Switch user"
+                    Width="52"
+                    ToolTip="Switch user"
+                    AutomationProperties.Name="Switch user"
                     Style="{StaticResource NavButtonStyle}"
-                    Command="{Binding ShowChangeUserCommand}" Width="107" />
+                    Command="{Binding ShowChangeUserCommand}">
+                    <Image Width="24" Height="24"
+                           Source="{svgc:SvgImage Source=/Assets/Icons/users_menu.svg, AppName=FlashMemo}"/>
+                </Button>
                 
                 <Button
                     x:Name="MoreActionsButton"
@@ -59,13 +65,22 @@
                     <Button.ContextMenu>
                         <ContextMenu Placement="Bottom"
                                      DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                            <MenuItem Header="User Options" Command="{Binding ShowUserOptionsCommand}"/>
-                            <MenuItem Header="Tag Manager" Command="{Binding ShowTagManagerCommand}"/>
+                            <MenuItem Header="User Options" Command="{Binding ShowUserOptionsCommand}">
+                                <MenuItem.Icon>
+                                    <Image Width="16" Height="16"
+                                           Source="{svgc:SvgImage Source=/Assets/Icons/settings_2.svg, AppName=FlashMemo}"/>
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <MenuItem Header="Tag Manager" Command="{Binding ShowTagManagerCommand}">
+                                <MenuItem.Icon>
+                                    <Image Width="16" Height="16"
+                                           Source="{svgc:SvgImage Source=/Assets/Icons/tag.svg, AppName=FlashMemo}"/>
+                                </MenuItem.Icon>
+                            </MenuItem>
                         </ContextMenu>
                     </Button.ContextMenu>
-                    <Path Data="M 0,0 H 16 M 0,5 H 16 M 0,10 H 16"
-                          Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
-                          StrokeThickness="2"/>
+                    <Image Width="24" Height="24"
+                           Source="{svgc:SvgImage Source=/Assets/Icons/list.svg, AppName=FlashMemo}"/>
                 </Button>
 
                 <!-- Center navigation -->
@@ -73,16 +88,44 @@
                     Orientation="Horizontal"
                     HorizontalAlignment="Center">
 
-                    <Button Content="Decks" Command="{Binding DisplayDecksCommand}" Style="{StaticResource NavButtonStyle}" Width="73" />
+                    <Button Width="52"
+                            ToolTip="Show decks"
+                            AutomationProperties.Name="Show decks"
+                            Style="{StaticResource NavButtonStyle}"
+                            Command="{Binding DisplayDecksCommand}">
+                        <Image Width="24" Height="24"
+                               Source="{svgc:SvgImage Source=/Assets/Icons/deck.svg, AppName=FlashMemo}"/>
+                    </Button>
                     <Border Style="{StaticResource NavSeparatorStyle}" />
 
-                    <Button Content="Add" Command="{Binding ShowCreateCardCommand}" Style="{StaticResource NavButtonStyle}" Width="63" />
+                    <Button Width="52"
+                            ToolTip="Add a card"
+                            AutomationProperties.Name="Add a card"
+                            Style="{StaticResource NavButtonStyle}"
+                            Command="{Binding ShowCreateCardCommand}">
+                        <Image Width="24" Height="24"
+                               Source="{svgc:SvgImage Source=/Assets/Icons/mainVM_add_card.svg, AppName=FlashMemo}"/>
+                    </Button>
                     <Border Style="{StaticResource NavSeparatorStyle}" />
 
-                    <Button Content="Browse" Command="{Binding ShowBrowseCommand}"  Style="{StaticResource NavButtonStyle}" Width="81" />
+                    <Button Width="52"
+                            ToolTip="Browse cards"
+                            AutomationProperties.Name="Browse cards"
+                            Style="{StaticResource NavButtonStyle}"
+                            Command="{Binding ShowBrowseCommand}">
+                        <Image Width="24" Height="24"
+                               Source="{svgc:SvgImage Source=/Assets/Icons/browse_cards.svg, AppName=FlashMemo}"/>
+                    </Button>
                     <Border Style="{StaticResource NavSeparatorStyle}" />
 
-                    <Button Content="Stats" Command="{Binding DisplayStatsCommand}" Style="{StaticResource NavButtonStyle}" Width="65" />
+                    <Button Width="52"
+                            ToolTip="Show study statistics"
+                            AutomationProperties.Name="Show study statistics"
+                            Style="{StaticResource NavButtonStyle}"
+                            Command="{Binding DisplayStatsCommand}">
+                        <Image Width="24" Height="24"
+                               Source="{svgc:SvgImage Source=/Assets/Icons/presentation-analytics.svg, AppName=FlashMemo}"/>
+                    </Button>
                 </StackPanel>
 
             </DockPanel>

@@ -1,6 +1,7 @@
 ﻿<Window x:Class="FlashMemo.View.CreateCardWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:svgc="clr-namespace:SharpVectors.Converters;assembly=SharpVectors.Converters.Wpf"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:FlashMemo.ViewModel.Windows"
@@ -150,11 +151,12 @@
                 <!-- History button -->
                 <Button
                     Grid.Column="2"
-                    Content="History"
+                    AutomationProperties.Name="Recently added cards"
                     Style="{StaticResource NavButtonStyle}"
-                    Width="76"
+                    Width="52"
                     Height="39"
-                    Click="HistoryButtonClicked">
+                    Click="HistoryButtonClicked"
+                    ToolTip="Recently added cards">
                     
                     <Button.ContextMenu>
                         <ContextMenu
@@ -171,17 +173,26 @@
                             </ContextMenu.ItemTemplate>
                         </ContextMenu>
                     </Button.ContextMenu>
+
+                    <Image Width="20" Height="20"
+                           Source="{svgc:SvgImage Source=/Assets/Icons/time.svg, AppName=FlashMemo}"/>
                 </Button>
 
                 <!-- Add button -->
                 <Button
                     Grid.Column="2"
-                    Content="Add"
+                    AutomationProperties.Name="Add card"
                     Click="AddButtonClicked"
                     Style="{StaticResource NavButtonStyle}"
                     Width="76"
                     Margin="180, 0, 0, 0"
-                    Height="39"/>
+                    Height="39">
+                    <StackPanel Orientation="Horizontal">
+                        <Image Width="18" Height="18" Margin="0,0,6,0"
+                               Source="{svgc:SvgImage Source=/Assets/Icons/add_card_in_editor.svg, AppName=FlashMemo}"/>
+                        <TextBlock Text="Add" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
 
             </Grid>
         </Grid>

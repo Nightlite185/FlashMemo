@@ -1,6 +1,7 @@
 <UserControl x:Class="FlashMemo.View.ImportExportUC"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:svgc="clr-namespace:SharpVectors.Converters;assembly=SharpVectors.Converters.Wpf"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              x:Name="Root"
@@ -360,13 +361,19 @@
                                      Text="{Binding MyPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"/>
 
                             <Button Grid.Column="1"
-                                    Width="92"
+                                    Width="108"
                                     Height="38"
                                     Margin="10,0,0,0"
                                     Padding="8,4"
-                                    Content="Browse…"
+                                    AutomationProperties.Name="Browse for a file"
                                     Click="BrowseButton_Click"
-                                    Style="{StaticResource NavButtonStyle}"/>
+                                    Style="{StaticResource NavButtonStyle}">
+                                <StackPanel Orientation="Horizontal">
+                                    <Image Width="16" Height="16" Margin="0,0,6,0"
+                                           Source="{svgc:SvgImage Source=/Assets/Icons/browse_files.svg, AppName=FlashMemo}"/>
+                                    <TextBlock Text="Browse…" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                         </Grid>
 
                         <ItemsControl Style="{StaticResource TransferValidationMessagesStyle}"

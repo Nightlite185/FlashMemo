@@ -189,8 +189,37 @@
 
         </Style>
 
+        <Style TargetType="ToolTip">
+            <Setter Property="Background" Value="#20262E"/>
+            <Setter Property="BorderBrush" Value="#39556E"/>
+            <Setter Property="Foreground" Value="#E6EDF3"/>
+            <Setter Property="Padding" Value="11,8"/>
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="MaxWidth" Value="440"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter>
+                                <ContentPresenter.Resources>
+                                    <DataTemplate DataType="{x:Type sys:String}">
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                                    </DataTemplate>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
         <!-- Context menus -->
         <SolidColorBrush x:Key="ContextMenuHighlightBrush" Color="#294764"/>
+        <GridLength x:Key="ContextMenuIconColumnWidth">26</GridLength>
 
         <Style x:Key="ContextMenuSurfaceStyle" TargetType="Border">
             <Setter Property="Background" Value="#20262E"/>
@@ -235,18 +264,18 @@
                                     Padding="{TemplateBinding Padding}" CornerRadius="5">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="18"/>
+                                        <ColumnDefinition Width="{DynamicResource ContextMenuIconColumnWidth}"/>
                                         <ColumnDefinition Width="*"/>
                                         <ColumnDefinition Width="Auto" SharedSizeGroup="MenuGesture"/>
                                         <ColumnDefinition Width="Auto"/>
                                     </Grid.ColumnDefinitions>
-                                    <ContentPresenter x:Name="ItemIcon" ContentSource="Icon"
+                                    <ContentPresenter x:Name="ItemIcon" ContentSource="Icon" Margin="0,0,8,0"
                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
-                                    <TextBlock x:Name="CheckMark" Text="✓" Foreground="#8AC7FF"
+                                    <TextBlock x:Name="CheckMark" Text="✓" Foreground="#8AC7FF" Margin="0,0,8,0"
                                                HorizontalAlignment="Center" VerticalAlignment="Center"
                                                Visibility="Collapsed"/>
                                     <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True"
-                                                      Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                                      VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}"
                                                Foreground="#A9B6C5" FontSize="12"
                                                Margin="12,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center"/>
@@ -558,8 +587,16 @@
                 Converter={StaticResource BoolToVisConverter}}"/>
         </Style>
 
+        <DataTemplate x:Key="HistoryButtonContentTemplate">
+            <StackPanel Orientation="Horizontal">
+                <Image Width="18" Height="18" Margin="0,0,6,0"
+                       Source="{svgc:SvgImage Source=/Assets/Icons/history.svg, AppName=FlashMemo}"/>
+                <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+            </StackPanel>
+        </DataTemplate>
+
         <DataTemplate x:Key="HistoryContextItemTemplate">
-            <TextBlock Text="{Binding}" MaxWidth="320" TextTrimming="CharacterEllipsis"/>
+            <TextBlock Text="{Binding}" MaxWidth="400" TextTrimming="CharacterEllipsis"/>
         </DataTemplate>
 
         <!-- Options Panel Card -->

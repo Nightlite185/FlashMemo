@@ -141,12 +141,18 @@
                         Height="39"/>
 
                     <Button
-                        Content="Revert"
+                        AutomationProperties.Name="Revert card changes"
                         Click="RevertButtonClicked"
                         Style="{StaticResource NavButtonStyle}"
-                        Width="90"
+                        Width="100"
                         Height="39"
-                        Margin="10,0,0,0"/>
+                        Margin="10,0,0,0">
+                        <StackPanel Orientation="Horizontal">
+                            <Image Width="18" Height="18" Margin="0,0,6,0"
+                                   Source="{svgc:SvgImage Source=/Assets/Icons/revert_changes.svg, AppName=FlashMemo}"/>
+                            <TextBlock Text="Revert" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                 </StackPanel>
 
                 <StackPanel Grid.Column="2" Orientation="Horizontal">
@@ -181,7 +187,12 @@
                                                Source="{svgc:SvgImage Source=/Assets/Icons/suspend_card_2.svg, AppName=FlashMemo}"/>
                                     </MenuItem.Icon>
                                 </MenuItem>
-                                <MenuItem Header="Forget" Command="{Binding ForgetCardsCtxCommand}"/>
+                                <MenuItem Header="Forget" Command="{Binding ForgetCardsCtxCommand}">
+                                    <MenuItem.Icon>
+                                        <Image Width="16" Height="16"
+                                               Source="{svgc:SvgImage Source=/Assets/Icons/forget.svg, AppName=FlashMemo}"/>
+                                    </MenuItem.Icon>
+                                </MenuItem>
                                 <MenuItem Header="Bury" Command="{Binding ToggleBuryCtxCommand}">
                                     <MenuItem.Icon>
                                         <Image Width="16" Height="16"

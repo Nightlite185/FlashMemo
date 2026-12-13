@@ -164,6 +164,7 @@
                 ExpanderWidth="34"
                 SelectionBackgroundColor="#402A82DA"
                 FocusBorderColor="Transparent"
+                PreviewKeyDown="DeckTree_PreviewKeyDown"
                 KeyDown="DeckTree_KeyDown"
                 AllowDragging="True"
                 AllowDrop="True"
@@ -298,7 +299,22 @@
                                     </ContextMenu.Resources>
 
                                     <MenuItem
+                                        Header="Review deck"
+                                        InputGestureText="Enter / Space"
+                                        Style="{StaticResource SingleDeckMenuItemStyle}"
+                                        Command="{Binding DataContext.ShowReviewCommand,
+                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                        CommandParameter="{Binding PlacementTarget.DataContext,
+                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                        <MenuItem.Icon>
+                                            <Image Width="16" Height="16"
+                                                   Source="{svgc:SvgImage Source=/Assets/Icons/review.svg, AppName=FlashMemo}"/>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+
+                                    <MenuItem
                                         Header="Rename"
+                                        InputGestureText="F2"
                                         Style="{StaticResource SingleDeckMenuItemStyle}"
                                         Command="{Binding PlacementTarget.DataContext.BeginRenameCommand,
                                             RelativeSource={RelativeSource AncestorType=ContextMenu}}">
@@ -373,6 +389,7 @@
 
                                     <MenuItem
                                         Header="Delete"
+                                        InputGestureText="Del"
                                         Command="{Binding DataContext.RemoveDeckCommand,
                                             RelativeSource={RelativeSource AncestorType=ContextMenu}}">
                                         <MenuItem.Icon>
@@ -630,14 +647,14 @@
                                                         </Border.Style>
 
                                                         <Border.ToolTip>
-                                                            <StackPanel>
-                                                                <TextBlock
-                                                                    Foreground="Black"
-                                                                    Text="{Binding Date, StringFormat={}{0:yyyy-MM-dd}}"/>
-                                                                <TextBlock
-                                                                    Foreground="Black"
-                                                                    Text="{Binding ReviewCount, StringFormat={}{0} reviews}"/>
-                                                            </StackPanel>
+                                                            <ToolTip DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                                <StackPanel>
+                                                                    <TextBlock FontWeight="SemiBold"
+                                                                               Text="{Binding Date, StringFormat={}{0:ddd, d MMM yyyy}}"/>
+                                                                    <TextBlock Margin="0,3,0,0" Foreground="#A9B6C5"
+                                                                               Text="{Binding ReviewCount, StringFormat='Reviews: {0:N0}'}"/>
+                                                                </StackPanel>
+                                                            </ToolTip>
                                                         </Border.ToolTip>
                                                     </Border>
                                                 </DataTemplate>

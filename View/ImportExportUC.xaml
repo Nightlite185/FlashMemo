@@ -314,8 +314,12 @@
                         </Grid.ColumnDefinitions>
 
                         <StackPanel Grid.Column="0" Margin="0,0,18,0">
-                            <TextBlock Text="File format"
-                                       Style="{StaticResource TransferLabelStyle}"/>
+                            <StackPanel Orientation="Horizontal">
+                                <Image Width="16" Height="16" Margin="0,0,6,0" VerticalAlignment="Center"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/file_format.svg, AppName=FlashMemo}"/>
+                                <TextBlock Text="File format" VerticalAlignment="Center"
+                                           Style="{StaticResource TransferLabelStyle}"/>
+                            </StackPanel>
                             <TextBlock Style="{StaticResource TransferHintStyle}"
                                        Text="Choose TXT or CSV."/>
                         </StackPanel>

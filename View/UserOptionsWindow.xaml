@@ -198,14 +198,12 @@
                         BorderThickness="0,1,0,0"
                         Margin="0,22,0,14"/>
 
-                    <TextBlock
-                        Grid.Row="8"
-                        Grid.ColumnSpan="2"
-                        Text="Deletion confirmations"
-                        Foreground="White"
-                        FontSize="18"
-                        FontWeight="SemiBold"
-                        Margin="0,0,0,8"/>
+                    <StackPanel Grid.Row="8" Grid.ColumnSpan="2" Orientation="Horizontal" Margin="0,0,0,8">
+                        <Image Width="20" Height="20" Margin="0,0,7,0"
+                               Source="{svgc:SvgImage Source=/Assets/Icons/popup.svg, AppName=FlashMemo}"/>
+                        <TextBlock Text="Deletion confirmations" Foreground="White"
+                                   FontSize="18" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                    </StackPanel>
 
                     <TextBlock
                         Grid.Row="9"
@@ -323,21 +321,33 @@
                     Style="{StaticResource NavButtonStyle}"/>
 
                 <Button
-                    Content="Revert"
+                    AutomationProperties.Name="Revert user options"
                     Width="100"
                     Margin="8,0,0,0"
                     Style="{StaticResource NavButtonStyle}"
-                    Command="{Binding RevertChangesCommand}"/>
+                    Command="{Binding RevertChangesCommand}">
+                    <StackPanel Orientation="Horizontal">
+                        <Image Width="18" Height="18" Margin="0,0,6,0"
+                               Source="{svgc:SvgImage Source=/Assets/Icons/revert_changes.svg, AppName=FlashMemo}"/>
+                        <TextBlock Text="Revert" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
             </StackPanel>
 
             <StackPanel Grid.Column="2"
                         Orientation="Horizontal">
                 <Button
-                    Content="To Default"
+                    AutomationProperties.Name="Reset user options to default"
                     Width="120"
                     Margin="0,0,8,0"
                     Style="{StaticResource NavButtonStyle}"
-                    Command="{Binding ToDefaultCommand}"/>
+                    Command="{Binding ToDefaultCommand}">
+                    <StackPanel Orientation="Horizontal">
+                        <Image Width="18" Height="18" Margin="0,0,6,0"
+                               Source="{svgc:SvgImage Source=/Assets/Icons/reset_to_default.svg, AppName=FlashMemo}"/>
+                        <TextBlock Text="To Default" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
 
                 <Button
                     AutomationProperties.Name="Save user options"

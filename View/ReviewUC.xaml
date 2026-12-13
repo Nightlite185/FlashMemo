@@ -383,16 +383,30 @@
                     Grid.Column="2"
                     x:Name="HistoryButton"
                     AutomationProperties.Name="Review history"
-                    Style="{StaticResource NavButtonStyle}"
-                    Width="48"
+                    Content="History"
+                    ContentTemplate="{DynamicResource HistoryButtonContentTemplate}"
+                    Width="98"
                     Margin="0,0,8,0"
                     VerticalAlignment="Center"
                     Click="HistoryButton_Click"
                     ToolTip="Review history">
+                    <Button.Style>
+                        <Style TargetType="Button" BasedOn="{StaticResource NavButtonStyle}">
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding ReviewHistory.Count, FallbackValue=0}" Value="0">
+                                    <Setter Property="IsEnabled" Value="False"/>
+                                    <Setter Property="ContextMenuService.IsEnabled" Value="False"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Button.Style>
 
                     <Button.ContextMenu>
                         <ContextMenu ItemsSource="{Binding ReviewHistory}"
                                      DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                            <ContextMenu.Resources>
+                                <GridLength x:Key="ContextMenuIconColumnWidth">0</GridLength>
+                            </ContextMenu.Resources>
                             <ContextMenu.ItemContainerStyle>
                                 <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
                                     <Setter Property="Header" Value="{Binding Note.FrontContent, Converter={StaticResource XamlToTextConverter}}"/>
@@ -404,10 +418,6 @@
                             </ContextMenu.ItemContainerStyle>
                         </ContextMenu>
                     </Button.ContextMenu>
-
-                    <Image Width="20" Height="20"
-                           Source="{svgc:SvgImage Source=/Assets/Icons/history.svg, AppName=FlashMemo}"/>
-
                 </Button>
 
                 <!-- More -->
@@ -430,7 +440,12 @@
                                            Source="{svgc:SvgImage Source=/Assets/Icons/suspend_card_2.svg, AppName=FlashMemo}"/>
                                 </MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="Forget" Command="{Binding ForgetCardsCtxCommand}"/>
+                            <MenuItem Header="Forget" Command="{Binding ForgetCardsCtxCommand}">
+                                <MenuItem.Icon>
+                                    <Image Width="16" Height="16"
+                                           Source="{svgc:SvgImage Source=/Assets/Icons/forget.svg, AppName=FlashMemo}"/>
+                                </MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem Header="Bury" Command="{Binding ToggleBuryCtxCommand}">
                                 <MenuItem.Icon>
                                     <Image Width="16" Height="16"
@@ -467,6 +482,7 @@
             Background="#FF1E1E1E"
             CornerRadius="20"
             Margin="80"
+            Padding="24,0"
             Visibility="{Binding IsSessionFinished,
                 Converter={StaticResource BoolToVisConverter}}">
 
@@ -478,6 +494,8 @@
                     Text="Congrats, you finished all your reviews! 🎉"
                     FontSize="36"
                     Foreground="White"
+                    TextWrapping="Wrap"
+                    TextAlignment="Center"
                     Margin="0,0,0,16"
                     HorizontalAlignment="Center"/>
 

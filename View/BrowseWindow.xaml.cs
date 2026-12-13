@@ -191,17 +191,16 @@ public partial class BrowseWindow : Window, IViewFor<BrowseVM>
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
 
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-        grid.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
-
         var titleText = new TextBlock
         {
             Text = title,
+            TextAlignment = TextAlignment.Center,
+            TextTrimming = TextTrimming.CharacterEllipsis,
+            Margin = new Thickness(14, 0, 14, 0),
             VerticalAlignment = VerticalAlignment.Center,
             Foreground = new SolidColorBrush(Color.FromRgb(142, 201, 255))
         };
 
-        Grid.SetColumn(titleText, 0);
         grid.Children.Add(titleText);
 
         var glyphText = new TextBlock
@@ -213,7 +212,6 @@ public partial class BrowseWindow : Window, IViewFor<BrowseVM>
             Foreground = new SolidColorBrush(Color.FromRgb(142, 201, 255))
         };
 
-        Grid.SetColumn(glyphText, 1);
         grid.Children.Add(glyphText);
 
         return grid;
@@ -314,44 +312,69 @@ public partial class BrowseWindow : Window, IViewFor<BrowseVM>
 
     private void CardsContextMenu_Opened(object sender, RoutedEventArgs e)
     {
+        if (!TryCaptureSelectedCards() && sender is ContextMenu menu)
+            menu.IsOpen = false;
+    }
+
+    private bool TryCaptureSelectedCards()
+    {
         SyncSelectionWithViewModel();
 
-        if (VM.GetSelectedCards().Count == 0 && sender is ContextMenu menu)
-        {
-            menu.IsOpen = false;
-            return;
-        }
+        if (VM.GetSelectedCards().Count == 0)
+            return false;
 
         VM.OpenCtxMenu();
+        return true;
     }
 
     private void CardsGrid_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         SyncSelectionWithViewModel();
     }
-    private async void CardsGridRow_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+
+    private async void CardsGrid_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (sender is not DataGridRow row 
-        || row.DataContext is not CardVM card)
+        if (e.Key is not (Key.Enter or Key.Space or Key.Delete) ||
+            e.KeyboardDevice.Modifiers != ModifierKeys.None ||
+            e.OriginalSource is not DependencyObject source ||
+            VM.CurrentPopup is not null)
         {
             return;
         }
 
-        await VM.ShowCardEditorCommand.ExecuteAsync(card);
+        var card = ReferenceEquals(source, CardsGrid)
+            ? (CardsGrid.CurrentItem ?? CardsGrid.SelectedItem) as CardVM
+            : FindAncestor<DataGridRow>(source)?.Item as CardVM;
+
+        if (card is null)
+            return;
+
         e.Handled = true;
+        if (e.IsRepeat)
+            return;
+
+        if (e.Key == Key.Delete)
+        {
+            var delete = VM.CtxMenuVM.DeleteCardsCtxCommand;
+            if (delete.CanExecute(null) && TryCaptureSelectedCards())
+                await delete.ExecuteAsync(null);
+        }
+        else if (VM.ShowCardEditorCommand.CanExecute(card))
+            await VM.ShowCardEditorCommand.ExecuteAsync(card);
+    }
+
+    private async void CardsGridRow_MouseDoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || sender is not DataGridRow { Item: CardVM card })
+            return;
+
+        e.Handled = true;
+        if (VM.ShowCardEditorCommand.CanExecute(card))
+            await VM.ShowCardEditorCommand.ExecuteAsync(card);
     }
 
     private void SyncSelectionWithViewModel()
-    {
-        var selected = CardsGrid.SelectedItems
-            .OfType<object>()
-            .ToHashSet();
-
-        foreach (var card in VM.CardsView)
-            (card as CardVM)!.IsSelected = selected.Contains(card);
-
-        VM.SelectedCount = selected.Count;
-    }
+        => VM.UpdateSelection(CardsGrid.SelectedItems.OfType<CardVM>());
 
     private void OpenColumnsMenu(FrameworkElement placementTarget, PlacementMode placement)
     {

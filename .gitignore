@@ -368,6 +368,9 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# custom
 AGENTS.md
 *License.*
 *TODO*
+assets/icons/unused

@@ -148,8 +148,12 @@
                         </MenuItem>
                         <Separator/>
 
-                        <MenuItem Header="Clone"
-                            Command="{Binding ClonePresetCommand}"/>
+                        <MenuItem Header="Clone" Command="{Binding ClonePresetCommand}">
+                            <MenuItem.Icon>
+                                <Image Width="16" Height="16"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/copy.svg, AppName=FlashMemo}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
                         <MenuItem Header="Delete"
                             Command="{Binding RemovePresetCommand}"
                             IsEnabled="{Binding PresetEditable}">
@@ -223,13 +227,13 @@
 
                     <ComboBox.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock
-                                Foreground="White"
-                                TextTrimming="CharacterEllipsis">
-                                <Run Text="{Binding Name, Mode=OneWay}"/>
-                                <Run Text=" ("/>
-                                <Run Text="{Binding DeckCount, Mode=OneWay}"/>
-                                <Run Text=" decks)"/>
+                            <TextBlock Foreground="White" TextTrimming="CharacterEllipsis">
+                                <TextBlock.Text>
+                                    <MultiBinding StringFormat="{}{0} ({1} decks)">
+                                        <Binding Path="Name"/>
+                                        <Binding Path="DeckCount"/>
+                                    </MultiBinding>
+                                </TextBlock.Text>
                             </TextBlock>
                         </DataTemplate>
                     </ComboBox.ItemTemplate>

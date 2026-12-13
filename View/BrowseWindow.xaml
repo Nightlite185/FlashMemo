@@ -19,6 +19,7 @@
             <Setter Property="FontSize" Value="15.4"/>
             <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
             <Setter Property="TextWrapping" Value="NoWrap"/>
+            <Setter Property="TextAlignment" Value="Center"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
             <Setter Property="Foreground" Value="#FFF0F0F0"/>
         </Style>
@@ -359,14 +360,26 @@
                         </Grid.ColumnDefinitions>
 
                         <Button Grid.Column="0"
-                                Content="Apply"
+                                AutomationProperties.Name="Apply filters"
                                 Command="{Binding DataContext.TryApplyFiltersCommand, RelativeSource={RelativeSource AncestorType=Window}}"
-                                Style="{StaticResource BrowseFilterButtonStyle}"/>
+                                Style="{StaticResource BrowseFilterButtonStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Width="16" Height="16" Margin="0,0,6,0"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/apply.svg, AppName=FlashMemo}"/>
+                                <TextBlock Text="Apply" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
 
                         <Button Grid.Column="2"
-                                Content="Reset"
+                                AutomationProperties.Name="Reset filters"
                                 Click="ResetFiltersButton_Click"
-                                Style="{StaticResource BrowseFilterButtonStyle}"/>
+                                Style="{StaticResource BrowseFilterButtonStyle}">
+                            <StackPanel Orientation="Horizontal">
+                                <Image Width="16" Height="16" Margin="0,0,6,0"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/reset_to_default.svg, AppName=FlashMemo}"/>
+                                <TextBlock Text="Reset" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
                     </Grid>
                 </Border>
             </Grid>
@@ -458,6 +471,7 @@
                 <DataGrid x:Name="CardsGrid"
                           AutoGenerateColumns="False"
                           ItemsSource="{Binding CardsView}"
+                          PreviewKeyDown="CardsGrid_PreviewKeyDown"
                           IsReadOnly="True"
                           CanUserAddRows="False"
                           CanUserDeleteRows="False"
@@ -476,7 +490,28 @@
                           ColumnHeaderHeight="34"
                           ColumnHeaderStyle="{StaticResource BrowseHeaderStyle}">
                     <DataGrid.ContextMenu>
-                        <ContextMenu Opened="CardsContextMenu_Opened">
+                        <ContextMenu Opened="CardsContextMenu_Opened"
+                                     DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                            <MenuItem Header="Edit card" InputGestureText="Enter / Space"
+                                      Command="{Binding ShowCardEditorCommand}"
+                                      CommandParameter="{Binding PlacementTarget.SelectedItem,
+                                          RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                <MenuItem.Style>
+                                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                        <Setter Property="IsEnabled" Value="False"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding SelectedCount}" Value="1">
+                                                <Setter Property="IsEnabled" Value="True"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </MenuItem.Style>
+                                <MenuItem.Icon>
+                                    <Image Width="16" Height="16"
+                                           Source="{svgc:SvgImage Source=/Assets/Icons/card_edit.svg, AppName=FlashMemo}"/>
+                                </MenuItem.Icon>
+                            </MenuItem>
+                            <Separator/>
                             <MenuItem Header="Move cards" Command="{Binding CtxMenuVM.MoveCardsCtxCommand}">
                                 <MenuItem.Icon>
                                     <Image Width="16" Height="16"
@@ -489,7 +524,12 @@
                                            Source="{svgc:SvgImage Source=/Assets/Icons/reschedule_card.svg, AppName=FlashMemo}"/>
                                 </MenuItem.Icon>
                             </MenuItem>
-                            <MenuItem Header="Forget" Command="{Binding CtxMenuVM.ForgetCardsCtxCommand}"/>
+                            <MenuItem Header="Forget" Command="{Binding CtxMenuVM.ForgetCardsCtxCommand}">
+                                <MenuItem.Icon>
+                                    <Image Width="16" Height="16"
+                                           Source="{svgc:SvgImage Source=/Assets/Icons/forget.svg, AppName=FlashMemo}"/>
+                                </MenuItem.Icon>
+                            </MenuItem>
                             <MenuItem Header="Bury / Unbury" Command="{Binding CtxMenuVM.ToggleBuryCtxCommand}">
                                 <MenuItem.Icon>
                                     <Image Width="16" Height="16"
@@ -503,7 +543,7 @@
                                 </MenuItem.Icon>
                             </MenuItem>
                             <Separator/>
-                            <MenuItem Header="Delete" Command="{Binding CtxMenuVM.DeleteCardsCtxCommand}">
+                            <MenuItem Header="Delete" InputGestureText="Del" Command="{Binding CtxMenuVM.DeleteCardsCtxCommand}">
                                 <MenuItem.Icon>
                                     <Image Width="16" Height="16"
                                            Source="{svgc:SvgImage Source=/Assets/Icons/delete.svg, AppName=FlashMemo}"/>

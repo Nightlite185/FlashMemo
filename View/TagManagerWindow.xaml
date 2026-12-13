@@ -107,7 +107,6 @@
                                     <ControlTemplate TargetType="ListBoxItem">
                                         <Border x:Name="RowBorder" Background="{StaticResource NavBgBrush}"
                                                 BorderBrush="Transparent" BorderThickness="1"
-                                                ToolTip="{Binding Name}"
                                                 CornerRadius="6" Padding="9,4" Margin="0,0,0,4">
                                             <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/>
                                         </Border>
@@ -195,7 +194,9 @@
                                     <Button Content="Save" Tag="{Binding ElementName=RenameBox}" Click="SubmitTagName_Click"
                                             Command="{Binding DataContext.RenameTagCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                             CommandParameter="{Binding}"/>
-                                    <Button Margin="6,0,0,0" Content="Cancel" Command="{Binding CancelRenameCommand}"/>
+                                    <Button Margin="6,0,0,0" MinWidth="86" Content="Cancel"
+                                            ContentTemplate="{DynamicResource CancelButtonContentTemplate}"
+                                            Command="{Binding CancelRenameCommand}"/>
                                 </StackPanel>
                             </Grid>
                         </DataTemplate>

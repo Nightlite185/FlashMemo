@@ -80,7 +80,7 @@
                         </ContextMenu>
                     </Button.ContextMenu>
                     <Image Width="24" Height="24"
-                           Source="{svgc:SvgImage Source=/Assets/Icons/list.svg, AppName=FlashMemo}"/>
+                           Source="{svgc:SvgImage Source=/Assets/Icons/menu.svg, AppName=FlashMemo}"/>
                 </Button>
 
                 <!-- Center navigation -->

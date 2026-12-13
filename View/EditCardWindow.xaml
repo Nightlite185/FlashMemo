@@ -112,11 +112,10 @@
                             BorderBrush="#8895A5B8"
                             Background="#22000000">
                         <DockPanel LastChildFill="True">
-                            <TextBlock Text="Tags:"
-                                       Margin="0,0,8,0"
-                                       Foreground="#CCD9E3F0"
-                                       VerticalAlignment="Center"
-                                       FontSize="17"/>
+                            <Image Width="22" Height="22"
+                                   Margin="0,0,8,0" VerticalAlignment="Center"
+                                   AutomationProperties.Name="Tags"
+                                   Source="{svgc:SvgImage Source=/Assets/Icons/tag.svg, AppName=FlashMemo}"/>
 
                             <view:TagInput x:Name="TagsInput" DataContext="{Binding CardTagsVM}"/>
                         </DockPanel>
@@ -135,6 +134,7 @@
                 <StackPanel Grid.Column="0" Orientation="Horizontal">
                     <Button
                         Content="Cancel"
+                        ContentTemplate="{DynamicResource CancelButtonContentTemplate}"
                         Command="{Binding CancelChangesCommand}"
                         Style="{StaticResource NavButtonStyle}"
                         Width="90"
@@ -178,7 +178,7 @@
                                 <MenuItem Header="Suspend" Command="{Binding ToggleSuspendedCtxCommand}">
                                     <MenuItem.Icon>
                                         <Image Width="16" Height="16"
-                                               Source="{svgc:SvgImage Source=/Assets/Icons/suspend_card.svg, AppName=FlashMemo}"/>
+                                               Source="{svgc:SvgImage Source=/Assets/Icons/suspend_card_2.svg, AppName=FlashMemo}"/>
                                     </MenuItem.Icon>
                                 </MenuItem>
                                 <MenuItem Header="Forget" Command="{Binding ForgetCardsCtxCommand}"/>
@@ -204,7 +204,7 @@
                         </Button.ContextMenu>
 
                         <Image Width="20" Height="20"
-                               Source="{svgc:SvgImage Source=/Assets/Icons/list.svg, AppName=FlashMemo}"/>
+                               Source="{svgc:SvgImage Source=/Assets/Icons/menu.svg, AppName=FlashMemo}"/>
                     </Button>
                 </StackPanel>
             </Grid>

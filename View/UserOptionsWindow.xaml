@@ -17,7 +17,6 @@
                TargetType="TextBlock"
                BasedOn="{StaticResource OptionsLabelStyle}">
             <Setter Property="Cursor" Value="Help"/>
-            <Setter Property="ToolTipService.InitialShowDelay" Value="235"/>
             <Setter Property="ToolTipService.ShowDuration" Value="30000"/>
             <Setter Property="Margin" Value="0,6,0,6"/>
         </Style>
@@ -318,6 +317,7 @@
                         Orientation="Horizontal">
                 <Button
                     Content="Cancel"
+                    ContentTemplate="{DynamicResource CancelButtonContentTemplate}"
                     Width="100"
                     IsCancel="True"
                     Style="{StaticResource NavButtonStyle}"/>

@@ -28,6 +28,10 @@ public sealed class WpfTestHost : IDisposable
             resources["DeckOptionsButtonStyle"] = new Style(typeof(Button));
             resources["NavButtonStyle"] = new Style(typeof(Button));
             resources["NavSeparatorStyle"] = new Style(typeof(Border));
+            resources[typeof(MenuItem)] = new Style(typeof(MenuItem));
+            resources[MenuItem.SeparatorStyleKey] = new Style(typeof(Separator));
+            resources["HistoryContextItemTemplate"] = new DataTemplate();
+            resources["XamlToTextConverter"] = new XamlToTextConverter();
             resources["NavBorderBrush"] = Brushes.White;
             resources["NavBgBrush"] = Brushes.Black;
             resources["InverseBoolConverter"] = new InverseBoolConverter();

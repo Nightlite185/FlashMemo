@@ -14,6 +14,15 @@ public partial class DeckOptionsWindow : Window, IViewFor<DeckOptionsMenuVM>
         InitializeComponent();
     }
 
+    private void PresetActions_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is Button { ContextMenu: { } menu } button)
+        {
+            menu.PlacementTarget = button;
+            menu.IsOpen = true;
+        }
+    }
+
     private async void PresetSelectionChanged(object sender, SelectionChangedEventArgs e)
     {
         if (e.AddedItems.Count == 0 || e.AddedItems[0] is not DeckOptionsVM selected)

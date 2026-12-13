@@ -460,6 +460,7 @@
                     <Button Grid.Column="0"
                             Width="100"
                             Content="Cancel"
+                            ContentTemplate="{DynamicResource CancelButtonContentTemplate}"
                             Command="{Binding CloseCommand}"
                             IsEnabled="{Binding ConfirmCommand.IsRunning, Converter={StaticResource InverseBoolConverter}}"
                             Style="{StaticResource NavButtonStyle}"/>

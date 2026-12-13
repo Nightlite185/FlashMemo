@@ -115,11 +115,10 @@
                             BorderBrush="#8895A5B8"
                             Background="#22000000">
                         <DockPanel LastChildFill="True">
-                            <TextBlock Text="Tags:"
-                                       Margin="0,0,8,0"
-                                       Foreground="#CCD9E3F0"
-                                       VerticalAlignment="Center"
-                                       FontSize="17"/>
+                            <Image Width="22" Height="22"
+                                   Margin="0,0,8,0" VerticalAlignment="Center"
+                                   AutomationProperties.Name="Tags"
+                                   Source="{svgc:SvgImage Source=/Assets/Icons/tag.svg, AppName=FlashMemo}"/>
 
                             <view:TagInput x:Name="TagsInput" DataContext="{Binding CardTagsVM}"/>
                         </DockPanel>
@@ -143,9 +142,10 @@
                 <Button
                     Grid.Column="0"
                     Content="Cancel"
+                    ContentTemplate="{DynamicResource CancelButtonContentTemplate}"
                     Command="{Binding CloseCommand}"
                     Style="{StaticResource NavButtonStyle}"
-                    Width="76"
+                    Width="90"
                     Height="39"/>
 
                 <!-- History button -->
@@ -159,23 +159,22 @@
                     ToolTip="Recently added cards">
                     
                     <Button.ContextMenu>
-                        <ContextMenu
-                            ItemsSource="{Binding History}">
-                            <ContextMenu.ItemTemplate>
-                                <DataTemplate>
-                                    <MenuItem
-                                        Header="{Binding Note.FrontContent, Converter={StaticResource XamlToTextConverter}}"
-                                        Command="{Binding DataContext.ShowEditOnHistoryCommand,
-                                            RelativeSource={RelativeSource AncestorType=Window}}"
-                                        CommandParameter="{Binding}"
-                                        ItemTemplate="{StaticResource HistoryContextItemTemplate}"/>
-                                </DataTemplate>
-                            </ContextMenu.ItemTemplate>
+                        <ContextMenu ItemsSource="{Binding History}"
+                                     DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                            <ContextMenu.ItemContainerStyle>
+                                <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                    <Setter Property="Header" Value="{Binding Note.FrontContent, Converter={StaticResource XamlToTextConverter}}"/>
+                                    <Setter Property="HeaderTemplate" Value="{StaticResource HistoryContextItemTemplate}"/>
+                                    <Setter Property="Command" Value="{Binding DataContext.ShowEditOnHistoryCommand,
+                                        RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                    <Setter Property="CommandParameter" Value="{Binding}"/>
+                                </Style>
+                            </ContextMenu.ItemContainerStyle>
                         </ContextMenu>
                     </Button.ContextMenu>
 
                     <Image Width="20" Height="20"
-                           Source="{svgc:SvgImage Source=/Assets/Icons/time.svg, AppName=FlashMemo}"/>
+                           Source="{svgc:SvgImage Source=/Assets/Icons/history.svg, AppName=FlashMemo}"/>
                 </Button>
 
                 <!-- Add button -->

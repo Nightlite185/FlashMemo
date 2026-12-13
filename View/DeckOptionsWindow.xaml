@@ -22,9 +22,9 @@
         <DataTemplate x:Key="SortDirectionTemplate">
             <Grid>
                 <Image x:Name="AscendingIcon" Width="18" Height="18"
-                       Source="{svgc:SvgImage Source=/Assets/Icons/sort_ascending.svg, AppName=FlashMemo}"/>
+                       Source="{svgc:SvgImage Source=/Assets/Icons/up.svg, AppName=FlashMemo}"/>
                 <Image x:Name="DescendingIcon" Width="18" Height="18" Visibility="Collapsed"
-                       Source="{svgc:SvgImage Source=/Assets/Icons/sort_descending.svg, AppName=FlashMemo}"/>
+                       Source="{svgc:SvgImage Source=/Assets/Icons/down.svg, AppName=FlashMemo}"/>
             </Grid>
             <DataTemplate.Triggers>
                 <DataTrigger Binding="{Binding}" Value="{x:Static model:SortingDirection.Descending}">
@@ -43,7 +43,6 @@
                TargetType="TextBlock"
                BasedOn="{StaticResource OptionsLabelStyle}">
             <Setter Property="Cursor" Value="Help"/>
-            <Setter Property="ToolTipService.InitialShowDelay" Value="235"/>
             <Setter Property="ToolTipService.ShowDuration" Value="30000"/>
         </Style>
 
@@ -126,53 +125,51 @@
                 </StackPanel>
             </Button>
 
-            <!-- Menu -->
-            <Menu DockPanel.Dock="Right" Margin="0,0,8,0">
-                <MenuItem Header="⋮" Height="40" Width="32"
-                          ToolTip="Preset actions" AutomationProperties.Name="Preset actions">
-                    <MenuItem Header="Create new"
-                        Command="{Binding BeginCreatePresetCommand}">
-                        <MenuItem.Icon>
-                            <Image Width="16" Height="16"
-                                   Source="{svgc:SvgImage Source=/Assets/Icons/stack-plus.svg, AppName=FlashMemo}"/>
-                        </MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem Header="Rename"
-                        Command="{Binding BeginRenameCurrentPresetCommand}">
-                        <MenuItem.Icon>
-                            <Image Width="16" Height="16"
-                                   Source="{svgc:SvgImage Source=/Assets/Icons/edit.svg, AppName=FlashMemo}"/>
-                        </MenuItem.Icon>
-                    </MenuItem>
-                    <Separator/>
+            <Button DockPanel.Dock="Right" Margin="0,0,8,0" Width="52" Focusable="True"
+                    Style="{StaticResource NavButtonStyle}"
+                    ToolTip="Preset actions" AutomationProperties.Name="Preset actions"
+                    Click="PresetActions_Click">
+                <Button.ContextMenu>
+                    <ContextMenu Placement="Bottom"
+                                 DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                        <MenuItem Header="Create new"
+                            Command="{Binding BeginCreatePresetCommand}">
+                            <MenuItem.Icon>
+                                <Image Width="16" Height="16"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/stack-plus.svg, AppName=FlashMemo}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="Rename"
+                            Command="{Binding BeginRenameCurrentPresetCommand}">
+                            <MenuItem.Icon>
+                                <Image Width="16" Height="16"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/edit.svg, AppName=FlashMemo}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <Separator/>
 
-                    <MenuItem Header="Clone"
-                        Command="{Binding ClonePresetCommand}"/>
-                    <MenuItem Header="Delete"
-                        Command="{Binding RemovePresetCommand}"
-                        IsEnabled="{Binding PresetEditable}">
-                        <MenuItem.Icon>
-                            <Image Width="16" Height="16"
-                                   Source="{svgc:SvgImage Source=/Assets/Icons/delete.svg, AppName=FlashMemo}"/>
-                        </MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem Header="Reset to Default"
-                        Command="{Binding ToDefaultCommand}">
-                        <MenuItem.Icon>
-                            <Image Width="16" Height="16"
-                                   Source="{svgc:SvgImage Source=/Assets/Icons/reset_to_default.svg, AppName=FlashMemo}"/>
-                        </MenuItem.Icon>
-                    </MenuItem>
-                    <MenuItem Header="Revert"
-                        Command="{Binding RevertChangesCommand}">
-                        <MenuItem.Icon>
-                            <Image Width="16" Height="16"
-                                   Source="{svgc:SvgImage Source=/Assets/Icons/reload_2.svg, AppName=FlashMemo}"/>
-                        </MenuItem.Icon>
-                    </MenuItem>
-
-                </MenuItem>
-            </Menu>
+                        <MenuItem Header="Clone"
+                            Command="{Binding ClonePresetCommand}"/>
+                        <MenuItem Header="Delete"
+                            Command="{Binding RemovePresetCommand}"
+                            IsEnabled="{Binding PresetEditable}">
+                            <MenuItem.Icon>
+                                <Image Width="16" Height="16"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/delete.svg, AppName=FlashMemo}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="Reset to Default"
+                            Command="{Binding ToDefaultCommand}">
+                            <MenuItem.Icon>
+                                <Image Width="16" Height="16"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/reset_to_default.svg, AppName=FlashMemo}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                    </ContextMenu>
+                </Button.ContextMenu>
+                <Image Width="24" Height="24"
+                       Source="{svgc:SvgImage Source=/Assets/Icons/more.svg, AppName=FlashMemo}"/>
+            </Button>
 
             <!-- Combo -->
             <Grid Margin="0,0,8,0">
@@ -198,6 +195,23 @@
                             </Style.Triggers>
                         </Style>
                     </ComboBox.Style>
+
+                    <ComboBox.Resources>
+                        <DataTemplate x:Key="DarkComboBoxArrowTemplate">
+                            <Grid>
+                                <Image x:Name="ClosedArrow" Width="18" Height="18"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/down.svg, AppName=FlashMemo}"/>
+                                <Image x:Name="OpenArrow" Width="18" Height="18" Visibility="Collapsed"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/up.svg, AppName=FlashMemo}"/>
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding}" Value="True">
+                                    <Setter TargetName="ClosedArrow" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="OpenArrow" Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ComboBox.Resources>
 
                     <ComboBox.ItemContainerStyle>
                         <Style TargetType="ComboBoxItem">
@@ -724,19 +738,21 @@
 
         <!-- ================= BOTTOM ================= -->
 
-        <StackPanel
-            Grid.Row="2"
-            Orientation="Horizontal"
-            HorizontalAlignment="Right"
-            Margin="0,12,0,0">
+        <DockPanel Grid.Row="2" LastChildFill="False" Margin="0,12,0,0">
+            <Button DockPanel.Dock="Left" Width="100"
+                    AutomationProperties.Name="Revert deck options"
+                    Command="{Binding RevertChangesCommand}"
+                    Style="{StaticResource NavButtonStyle}">
+                <StackPanel Orientation="Horizontal">
+                    <Image Width="18" Height="18" Margin="0,0,6,0"
+                           Source="{svgc:SvgImage Source=/Assets/Icons/revert_changes.svg, AppName=FlashMemo}"/>
+                    <TextBlock Text="Revert" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
 
-            <Button
-                Content="Close"
-                Width="100"
-                Style="{StaticResource NavButtonStyle}"
-                IsCancel="True"/>
-
-        </StackPanel>
+            <Button DockPanel.Dock="Right" Content="Close" Width="100"
+                    Style="{StaticResource NavButtonStyle}" IsCancel="True"/>
+        </DockPanel>
 
     </Grid>
 </Window>

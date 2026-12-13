@@ -291,7 +291,7 @@ public class TagManagerWindowTests(WpfTestHost host)
             var save = FindButton(row, "Save");
             RunAsyncCommand(save.Command, save.CommandParameter);
             ((SolidColorBrush)border.BorderBrush).Color.Should().Be(Colors.Transparent);
-            border.ToolTip.Should().Be("Fixed tag");
+            border.ToolTip.Should().BeNull();
 
             var toDelete = vm.Tags.Single(tag => tag.Id == deleteTag.Id);
             var deleteRow = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(toDelete);

@@ -230,12 +230,18 @@ public class CreateCardVMTests : IDisposable
         dialogs.VerifyNoOtherCalls();
     });
 
-    [Fact]
-    public async Task AddCard_WhenDuplicateLookupFails_KeepsTheDraft()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AddCard_WhenDuplicateLookupFails_KeepsTheDraft(bool preferenceLoadFails)
     {
         var mocker = CreateMocker();
-        mocker.GetMock<IUserOptionsService>().Setup(service => service.GetFromUser(It.IsAny<long>()))
-            .ReturnsAsync(UserOptions.CreateDefault());
+        var preference = mocker.GetMock<IUserOptionsService>()
+            .Setup(service => service.GetFromUser(It.IsAny<long>()));
+        if (preferenceLoadFails)
+            preference.ThrowsAsync(new IOException("Preferences unavailable"));
+        else
+            preference.ReturnsAsync(UserOptions.CreateDefault());
         var query = mocker.GetMock<ICardQueryService>();
         query.Setup(service => service.TryHasDuplicates(It.IsAny<Note>(), It.IsAny<long>()))
             .ReturnsAsync((bool?)null);

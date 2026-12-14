@@ -274,6 +274,37 @@ public class DecksUCTests(WpfTestHost host)
         repo.VerifyNoOtherCalls();
     });
 
+    [Fact]
+    public Task Tree_DeleteInTheRenameBoxDoesNotDeleteTheDeck() => host.Run(() =>
+    {
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var options = new Mock<IUserOptionsService>(MockBehavior.Strict);
+        var (view, vm, repo) = CreateView(dialogs: dialogs.Object, options: options.Object);
+        var deck = vm.DeckTree[0];
+        vm.SelectedDecks.Add(deck);
+        deck.BeginRenameCommand.Execute(null);
+        Layout(view);
+        var renameBox = Descendants(Tree(view)).OfType<TextBox>()
+            .Single(box => ReferenceEquals(box.DataContext, deck));
+
+        using var source = new HwndSource(new HwndSourceParameters("FlashMemo deck rename test")
+        {
+            Width = 1, Height = 1, WindowStyle = unchecked((int)0x80000000)
+        });
+        var args = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, Key.Delete)
+        {
+            RoutedEvent = Keyboard.PreviewKeyDownEvent
+        };
+        renameBox.RaiseEvent(args);
+
+        args.Handled.Should().BeFalse();
+        deck.IsRenaming.Should().BeTrue();
+        vm.SelectedDecks.Should().Equal(deck);
+        options.VerifyNoOtherCalls();
+        dialogs.VerifyNoOtherCalls();
+        repo.VerifyNoOtherCalls();
+    });
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -1,4 +1,4 @@
-﻿using FlashMemo.ViewModel.Windows;
+using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
 using System.Windows;
 using System.Windows.Controls;
@@ -149,6 +149,13 @@ namespace FlashMemo.View
 
                 case Key.F2:
                     user.BeginRenameCommand.Execute(null);
+                    break;
+
+                case Key.Delete when e.KeyboardDevice.Modifiers == ModifierKeys.None &&
+                                     e.OriginalSource is ListBox or ListBoxItem:
+                    e.Handled = true;
+                    if (!e.IsRepeat && VM.RemoveUserCommand.CanExecute(user))
+                        await VM.RemoveUserCommand.ExecuteAsync(user);
                     break;
             };
         }

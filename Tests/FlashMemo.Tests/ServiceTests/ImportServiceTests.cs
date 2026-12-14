@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Windows.Controls;
 using System.Windows.Documents;
 using CsvHelper;
 using FlashMemo.Helpers;
@@ -261,7 +262,10 @@ public sealed class ImportServiceTests : IDisposable
         AssertLoadableContent(note.BackContent, back);
 
         var serializer = new XamlNoteSerializer();
-        var candidate = serializer.Deserialize(front, back);
+        var frontEditor = new RichTextBox(XamlSerializer.FromXaml(note.FrontContent));
+        var backEditor = new RichTextBox(XamlSerializer.FromXaml(note.BackContent));
+        var candidate = StandardNote.CreateHashless(
+            XamlSerializer.ToXaml(frontEditor.Document), XamlSerializer.ToXaml(backEditor.Document));
         var net = Helpers.GetSafetyNet();
         var hasher = new NoteHasher(serializer, net, factory, NullLogger<NoteHasher>.Instance);
         hasher.TryRegenerate(candidate).Should().BeTrue();

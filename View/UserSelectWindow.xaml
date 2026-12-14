@@ -1,4 +1,4 @@
-﻿<Window x:Class="FlashMemo.View.UserSelectWindow"
+<Window x:Class="FlashMemo.View.UserSelectWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:svgc="clr-namespace:SharpVectors.Converters;assembly=SharpVectors.Converters.Wpf"
@@ -148,6 +148,9 @@
                                             <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
                                                 <Setter Property="Visibility" Value="Visible"/>
                                             </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
                                         </Style.Triggers>
                                     </Style>
                                 </StackPanel.Style>
@@ -162,7 +165,8 @@
                                 </Button>
 
                                 <Button Width="38" Height="36" Margin="6,0,0,0"
-                                        ToolTip="Remove user" AutomationProperties.Name="Remove user"
+                                        ToolTip="Remove user (Del)" AutomationProperties.Name="Remove user"
+                                        AutomationProperties.AcceleratorKey="Delete"
                                         Command="{Binding DataContext.RemoveUserCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
                                         CommandParameter="{Binding}"
                                         Style="{StaticResource NavButtonStyle}">

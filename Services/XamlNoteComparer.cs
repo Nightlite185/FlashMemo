@@ -23,14 +23,19 @@ public class XamlNoteComparer: INoteComparer
             throw new NotSupportedException(
                 $"Comparison between '{first.GetType().Name}' and '{second.GetType().Name}' is not supported yet.");
 
-        return string.Equals(
-            NormalizeContent(firstNote.FrontContent),
-            NormalizeContent(secondNote.FrontContent),
-            StringComparison.Ordinal)
-        && string.Equals(
-            NormalizeContent(firstNote.BackContent),
-            NormalizeContent(secondNote.BackContent),
-            StringComparison.Ordinal);
+        return ContentsMatch(firstNote.FrontContent, secondNote.FrontContent)
+            && ContentsMatch(firstNote.BackContent, secondNote.BackContent);
+    }
+
+    private bool ContentsMatch(string? first, string? second)
+    {
+        string normalized1 = NormalizeContent(first);
+        string normalized2 = NormalizeContent(second);
+
+        // Imported XAML can retain a namespace declaration on the first write.
+        // Another round trip lets WPF remove it while preserving the formatted content.
+        return string.Equals(normalized1, normalized2, StringComparison.Ordinal)
+            || string.Equals(NormalizeContent(normalized1), NormalizeContent(normalized2), StringComparison.Ordinal);
     }
 
     private string NormalizeContent(string? xamlOrText)
@@ -41,11 +46,11 @@ public class XamlNoteComparer: INoteComparer
 
         try
         {
-            // RichTextBox adds editor properties (such as AllowDrop), and XamlWriter
-            // rewrites markup. Round-trip both sides through the same editor first.
+            // Apply the template so the scratch editor adds the same caret padding as the visible editor.
             var editor = normalizationEditor ??= new RichTextBox();
             editor.Document = XamlSerializer.FromXaml(xamlOrText ?? string.Empty);
-            
+            editor.ApplyTemplate();
+
             if (editor.Document.Blocks.Count == 0)
                 editor.Document.Blocks.Add(new Paragraph());
 

@@ -61,15 +61,16 @@ public class ImportExportUCTests(WpfTestHost host)
             visibleInLayout.Should().Be(visible);
         }
 
-        AssertWarning(true);
-        vm.StateColumn.IsSelected = true;
+        vm.StateColumn.IsRequired.Should().BeFalse();
         AssertWarning(false);
         vm.StateColumn.IsSelected = false;
         AssertWarning(true);
         vm.SelectAllCsvColumnsCommand.Execute(null);
         AssertWarning(false);
+        vm.StateColumn.IsSelected = false;
         vm.ResetCsvColumnsCommand.Execute(null);
-        AssertWarning(true);
+        AssertWarning(false);
+        vm.StateColumn.IsSelected = false;
         vm.Format = FileFormat.txt;
         AssertWarning(false);
         vm.Format = FileFormat.csv;

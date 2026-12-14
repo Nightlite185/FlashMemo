@@ -83,7 +83,7 @@ public class ExportIntegrationTests : IDisposable
             using var reader = new CsvReader(new StreamReader(vm.MyPath), CultureInfo.InvariantCulture);
             reader.Read().Should().BeTrue();
             reader.ReadHeader();
-            reader.HeaderRecord.Should().Equal("Front content", "Back content", "Deck", "Due date", "Tags");
+            reader.HeaderRecord.Should().Equal("Front content", "Back content", "Deck", "Due date", "Tags", "State");
             reader.Read().Should().BeTrue();
             reader.GetField("Front content").Should().Be("Root front");
             reader.GetField("Deck").Should().Be("Root");

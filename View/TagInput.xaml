@@ -28,6 +28,58 @@
                 <Setter Property="Foreground" Value="White"/>
                 <Setter Property="BorderBrush" Value="#88FFFFFF"/>
                 <Setter Property="BorderThickness" Value="1"/>
+                <Setter Property="MinHeight" Value="38"/>
+                <Setter Property="Template">
+                    <Setter.Value>
+                        <ControlTemplate TargetType="sf:TokenItem">
+                            <Border x:Name="TokenBorder" CornerRadius="7" Margin="3,2,4,2"
+                                    MinHeight="34" Padding="7,1,3,1" SnapsToDevicePixels="True"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}">
+                                <Grid x:Name="TokenGrid">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TokenTextBlock" Text="{TemplateBinding Text}"
+                                               MinHeight="30" VerticalAlignment="Center"
+                                               FontSize="{TemplateBinding FontSize}"
+                                               Foreground="{TemplateBinding Foreground}">
+                                        <TextBlock.RenderTransform>
+                                            <TranslateTransform Y="-2"/>
+                                        </TextBlock.RenderTransform>
+                                    </TextBlock>
+                                    <Button x:Name="TokenCloseButton" Grid.Column="1"
+                                            Width="22" Height="22" Margin="4,0,0,0" VerticalAlignment="Center"
+                                            Focusable="False" IsTabStop="False" Cursor="Hand"
+                                            Background="Transparent" Foreground="{TemplateBinding Foreground}"
+                                            AutomationProperties.Name="Remove tag" ToolTip="Remove tag"
+                                            CommandParameter="{Binding RelativeSource={RelativeSource TemplatedParent}}">
+                                        <Button.Template>
+                                            <ControlTemplate TargetType="Button">
+                                                <Border Background="{TemplateBinding Background}" CornerRadius="4">
+                                                    <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Border>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter Property="Background" Value="#33FFFFFF"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Button.Template>
+                                        <TextBlock Text="×" FontSize="16"/>
+                                    </Button>
+                                </Grid>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsEnabled" Value="False">
+                                    <Setter TargetName="TokenBorder" Property="Opacity" Value="0.55"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                    </Setter.Value>
+                </Setter>
             </Style>
         </sf:SfTextBoxExt.TokenItemContainerStyle>
         <sf:SfTextBoxExt.AutoCompleteItemTemplate>

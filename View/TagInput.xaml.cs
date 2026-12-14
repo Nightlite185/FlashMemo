@@ -20,6 +20,8 @@ public partial class TagInput : UserControl
     {
         this.showToast = showToast;
         InitializeComponent();
+        Input.SuggestionPopupOpened += CloseEmptySuggestions;
+        Input.SuggestionsChanged += CloseEmptySuggestions;
         DataObject.AddPastingHandler(this, OnPasting);
         Loaded += ShowInvalidTagsWarning;
     }
@@ -53,8 +55,27 @@ public partial class TagInput : UserControl
             e.CancelCommand();
     }
 
+    private void CloseEmptySuggestions(DependencyObject sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (Input.IsSuggestionOpen && Input.Suggestions is not { Count: > 0 })
+            Input.IsSuggestionOpen = false;
+    }
+
     private async void OnPreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Tab && ReferenceEquals(e.OriginalSource, Input) &&
+            e.KeyboardDevice.Modifiers == ModifierKeys.None &&
+            Input.IsSuggestionOpen && Input.Suggestions is { Count: > 0 })
+        {
+            // Use Syncfusion's Down key behavior to keep focus in the field and scroll the list.
+            e.Handled = true;
+            Input.RaiseEvent(new KeyEventArgs(e.KeyboardDevice, e.InputSource, e.Timestamp, Key.Down)
+            {
+                RoutedEvent = Keyboard.PreviewKeyDownEvent
+            });
+            return;
+        }
+
         if (e.Key != Key.Enter)
             return;
 

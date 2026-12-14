@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -159,6 +160,56 @@ public class TagInputTests(WpfTestHost host)
     });
 
     [Fact]
+    public Task Suggestions_CloseWhenOnlyTheAssignedTagMatches() => host.Run(() =>
+    {
+        var oop = new Tag { Id = 4, UserId = 7, Name = "oop" };
+        using var flow = CreateFlow(null, oop);
+        flow.Host.Tags = [new TagVM(oop)];
+        flow.Control.Refresh();
+        flow.Input.Text = "Gam";
+        flow.Input.FilterSuggestions();
+        flow.Input.IsSuggestionOpen = true;
+        flow.Input.IsSuggestionOpen.Should().BeTrue();
+
+        flow.Input.Text = "oo";
+        flow.Input.FilterSuggestions();
+        flow.Input.Suggestions.Should().BeEmpty();
+        flow.Input.IsSuggestionOpen.Should().BeFalse();
+
+        flow.Input.IsSuggestionOpen = true;
+        Pump();
+        flow.Input.IsSuggestionOpen.Should().BeFalse();
+        Press(flow, Key.Tab).Handled.Should().BeFalse();
+        flow.Input.Text.Should().Be("oo");
+    });
+
+    [Fact]
+    public Task Tab_CyclesSuggestionsAndEnterCommitsTheHighlightedTag() => host.Run(() =>
+    {
+        using var flow = CreateFlow(null,
+            new Tag { Id = 4, UserId = 7, Name = "Gamut" },
+            new Tag { Id = 5, UserId = 7, Name = "Gambit" });
+        flow.Input.Text = "Gam";
+        flow.Input.FilterSuggestions();
+        flow.Input.IsSuggestionOpen = true;
+        var suggestions = flow.Input.Suggestions.Cast<TagVM>().ToArray();
+        suggestions.Should().HaveCount(3);
+
+        foreach (var tag in suggestions.Append(suggestions[0]))
+        {
+            Press(flow, Key.Tab).Handled.Should().BeTrue();
+            flow.Input.Text.Should().Be(tag.Name);
+            flow.Input.IsSuggestionOpen.Should().BeTrue();
+            flow.VM.SelectedTags.Should().ContainSingle();
+        }
+
+        Press(flow, Key.Enter).Handled.Should().BeTrue();
+        Pump();
+        flow.VM.SelectedTags.Select(tag => tag.Id).Should().Equal(1, suggestions[0].Id);
+        flow.Repo.Verify(repo => repo.GetOrCreate(It.IsAny<Tag>()), Times.Never);
+    });
+
+    [Fact]
     public Task DuplicateEnter_DoesNotAddOrRenameTheSharedTag() => host.Run(() =>
     {
         using var flow = CreateFlow();
@@ -188,6 +239,39 @@ public class TagInputTests(WpfTestHost host)
         Tokens(flow).Should().BeEmpty();
         flow.VM.AllTags.Should().HaveCount(3);
         flow.Repo.Verify(repo => repo.Remove(It.IsAny<long>()), Times.Never);
+    });
+
+    [Fact]
+    public Task Tokens_FitFullSizeLabelsInsideRoundedBorders() => host.Run(() =>
+    {
+        var shortTag = new Tag { Id = 4, UserId = 7, Name = "oop" };
+        var longTag = new Tag { Id = 5, UserId = 7, Name = "Paradigms" };
+        var deepLetters = new Tag { Id = 6, UserId = 7, Name = "quippy" };
+        using var flow = CreateFlow(null, shortTag, longTag, deepLetters);
+        flow.Host.Tags = [new TagVM(shortTag), new TagVM(longTag), new TagVM(deepLetters)];
+        flow.Control.Refresh();
+        Pump();
+
+        var tokens = Tokens(flow);
+        tokens.Select(token => token.Text).Should().Equal("oop", "Paradigms", "quippy");
+        foreach (var token in tokens)
+        {
+            var border = (Border)token.Template.FindName("TokenBorder", token);
+            var label = (TextBlock)token.Template.FindName("TokenTextBlock", token);
+            var remove = (Button)token.Template.FindName("TokenCloseButton", token);
+            var typeface = new Typeface(label.FontFamily, label.FontStyle, label.FontWeight, label.FontStretch);
+            var text = new FormattedText(label.Text, CultureInfo.CurrentCulture, label.FlowDirection, typeface,
+                label.FontSize, label.Foreground, VisualTreeHelper.GetDpi(label).PixelsPerDip);
+
+            border.CornerRadius.TopLeft.Should().BeGreaterThan(0);
+            label.FontSize.Should().Be(flow.Input.FontSize);
+            label.ActualHeight.Should().BeGreaterThanOrEqualTo(text.Height);
+            label.ActualWidth.Should().BeGreaterThanOrEqualTo(text.Width);
+            var labelBounds = label.TransformToAncestor(border).TransformBounds(new Rect(label.RenderSize));
+            var removeBounds = remove.TransformToAncestor(border).TransformBounds(new Rect(remove.RenderSize));
+            labelBounds.Bottom.Should().BeLessThanOrEqualTo(border.ActualHeight - 3);
+            labelBounds.Right.Should().BeLessThanOrEqualTo(removeBounds.Left);
+        }
     });
 
     [Theory]

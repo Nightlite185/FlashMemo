@@ -259,16 +259,28 @@ public class ExportServiceTests : IDisposable
         directory.GetFiles().Should().ContainSingle(file => file.FullName == path);
     }
 
-    [Fact]
-    public async Task TryExportTxtAsync_MissingDirectoryReturnsNullWithoutCreatingOutput()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingExportDirectory_ShowsInvalidPathBeforeLoadingCards(bool csv)
     {
-        string path = Path.Combine(directory.FullName, "missing", "export.txt");
+        string missingDirectory = Path.Combine(directory.FullName, "missing");
+        string path = Path.Combine(missingDirectory, csv ? "export.csv" : "export.txt");
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
-        dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
-            .Returns(DialogResult.Cancel);
-        var service = CreateTextExporter("content", dialogs.Object);
+        var query = new Mock<ICardQueryService>(MockBehavior.Strict);
+        var serializer = new Mock<INoteSerializer>(MockBehavior.Strict);
+        dialogs.Setup(service => service.ShowInvalidPath());
+        var service = new ExportService(serializer.Object, query.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
 
-        (await service.TryExportTxtAsync(path, 7, [], " - ", '\n')).Should().BeNull();
+        int? count = csv
+            ? await service.TryExportCsvAsync(path, 7, [], [], [])
+            : await service.TryExportTxtAsync(path, 7, [], " - ", '\n');
+
+        count.Should().BeNull();
+        query.VerifyNoOtherCalls();
+        serializer.VerifyNoOtherCalls();
+        dialogs.Verify(service => service.ShowInvalidPath(), Times.Once);
+        dialogs.VerifyNoOtherCalls();
         directory.GetFileSystemInfos().Should().BeEmpty();
     }
 

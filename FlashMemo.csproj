@@ -22,6 +22,8 @@
 
   <ItemGroup>
     <EmbeddedResource Include="SyncfusionLicense.txt" LogicalName="FlashMemo.SyncfusionLicense" Condition="Exists('SyncfusionLicense.txt')" />
+    <Resource Include="Assets\Icons\*.svg" />
+    <None Update="THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>
 
   <ItemGroup>
@@ -43,6 +45,7 @@
     <PackageReference Include="Serilog.Extensions.Logging" Version="11.0.1" />
     <PackageReference Include="Serilog.Sinks.Async" Version="2.2.0" />
     <PackageReference Include="Serilog.Sinks.File" Version="8.0.0" />
+    <PackageReference Include="SharpVectors.Wpf" Version="1.8.6" />
     <PackageReference Include="Syncfusion.Licensing" Version="35.2.15" />
     <PackageReference Include="Syncfusion.SfToastNotification.WPF" Version="35.2.15" />
     <PackageReference Include="Syncfusion.SfTreeView.WPF" Version="35.2.15" />

@@ -27,41 +27,28 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
     public Task<int?> TryExportCsvAsync(string path, long userId, ICollection<long> deckIds,
         ICollection<DeckNode> deckTree, IEnumerable<CsvExportColumn> columns)
     {
-        return TryExportAsync(path, userId, deckIds, FileFormat.csv, cards =>
+        var paths = GetFullPaths(deckTree);
+
+        if (paths.Count != deckIds.Count)
         {
-            var paths = GetFullPaths(deckTree);
+            dialogs.ShowError("Something went wrong while trying to build deck hierarchical paths.");
+            return Task.FromResult<int?>(null);
+        }
 
-            if (paths.Count != deckIds.Count)
-            {
-                dialogs.ShowError("Something went wrong while trying to build deck hierarchical paths.");
-                return null;
-            }
-
-            return PrepareCsv(cards, paths, columns);
-        });
+        return TryExportAsync(path, userId, deckIds, FileFormat.csv,
+            cards => PrepareCsv(cards, paths, columns));
     }
 
     private async Task<int?> TryExportAsync(string path, long userId, ICollection<long> deckIds,
         FileFormat format, Func<IList<CardEntity>, string?> prepareContent)
     {
+        if (!AssertValidPath(path))
+            return null;
+
         var prepared = await net.TryUnsafe<(string content, int count)?>(
             action: async () =>
             {
-                if (!ConfirmOverwrite(path))
-                    return null;
-
-                var cards = (deckIds.Count > 0)
-                    ? await cardQService.GetCardsWhere(
-                        new Filters
-                        {
-                            UserId = userId,
-                            DeckIds = [.. deckIds],
-                            IncludeChildrenDecks = true
-                        },
-                        CardsOrder.Created,
-                        SortingDirection.Ascending)
-
-                    : await cardQService.GetAllFromUser(userId);
+                var cards = await GetCards(deckIds, userId);
 
                 if (cards.Count == 0)
                 {
@@ -69,7 +56,7 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
                     return ("", 0);
                 }
 
-                string? content = prepareContent(cards);
+                var content = prepareContent(cards);
                 return content is null ? null : (content, cards.Count);
             },
             actionTried: "prepare content to export",
@@ -89,11 +76,32 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
         return saved ? export.count : null;
     }
 
-    private bool ConfirmOverwrite(string path)
+    private bool AssertValidPath(string path)
     {
-        if (!File.Exists(path))
-            return true;
+        // First - try to get dir path, and see if its valid.
+        // Show dialog and return quickly if invalid.
+        try
+        {
+            var dir = Path.GetDirectoryName(path);
 
+            if (!Directory.Exists(dir))
+            {
+                dialogs.ShowInvalidPath();
+                return false;
+            }
+        }
+
+        catch
+        {
+            dialogs.ShowInvalidPath();
+            return false;
+        }
+
+        // by this point the dir has to be valid, so now we check if the file exists
+        // if it doesn't exist => perfect, we can write safely.
+        if (!File.Exists(path)) return true;
+
+        // else => we show a warning about overwriting
         return dialogs.ShowWarning(
             title: "Overwrite?",
             message: "File at the chosen path already exists. Do you want to overwrite it?",
@@ -110,7 +118,7 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
             if (note is not StandardNote sn)
                 throw new NotSupportedException("Only standard notes supported at the moment.");
 
-            string record = sn.FrontContent + fieldSeparator 
+            string record = sn.FrontContent + fieldSeparator
                           + sn.BackContent;
 
             if (!separatorConflictAccepted && HasTxtSeparatorConflict(record, sn, fieldSeparator, noteSeparator))
@@ -156,7 +164,7 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
             .Select(pair => new CsvExportDTO(
                 pair.card, pair.note,
                 deckPaths.GetValueOrDefault(pair.card.DeckId, pair.card.Deck.Name)));
-            
+
         csv.WriteRecords(records);
         csv.Flush();
         return writer.ToString();
@@ -187,26 +195,39 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
         return deckPathMap;
     }
 
-    private static async Task SaveAsync(string content, string path)
+    private async Task<IList<CardEntity>> GetCards(ICollection<long> deckIds, long userId)
     {
-        string destination = Path.GetFullPath(path);
-        
+        return (deckIds.Count > 0)
+            ? await cardQService.GetCardsWhere(
+                new Filters
+                {
+                    UserId = userId,
+                    DeckIds = [.. deckIds],
+                    IncludeChildrenDecks = true
+                },
+                CardsOrder.Created,
+                SortingDirection.Ascending)
+
+            : await cardQService.GetAllFromUser(userId);
+    }
+
+    private static async Task SaveAsync(string content, string destination)
+    {
         string tempPath = Path.Combine(
             Path.GetDirectoryName(destination)!,
             $"FlashMemo-{Guid.NewGuid():N}.tmp");
-        
+
         try
         {
             await File.WriteAllTextAsync(tempPath, content);
             File.Move(tempPath, destination, overwrite: true);
         }
-        
+
         finally
         {
             // Cleanup must not hide the original write/move failure.
             try { File.Delete(tempPath); }
-            catch (IOException) { }
-            catch (UnauthorizedAccessException) { }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
         }
     }
 }

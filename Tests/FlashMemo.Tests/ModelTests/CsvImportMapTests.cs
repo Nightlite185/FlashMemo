@@ -30,7 +30,7 @@ public class CsvImportMapTests : IDisposable
             {
                 DeckId = 2,
                 Deck = new Deck { Id = 2, Name = "Child" },
-                Note = StandardNote.Create("Quoted \"front\", text\nnext line", "N/A"),
+                Note = StandardNote.CreateHashless("Quoted \"front\", text\nnext line", "N/A"),
                 Tags = [new Tag { Name = "first" }, new Tag { Name = "second" }],
                 Due = hasHistory ? new DateTime(2026, 10, 29) : null,
                 Interval = hasHistory ? TimeSpan.FromMinutes(12) : TimeSpan.FromDays(12),
@@ -94,7 +94,7 @@ public class CsvImportMapTests : IDisposable
         {
             Tags = [new Tag { Name = " biology class " }, new Tag { Name = " lab  notes " }]
         };
-        var note = StandardNote.Create("front", "back");
+        var note = StandardNote.CreateHashless("front", "back");
 
         var exported = new CsvExportDTO(card, note, "Deck");
 

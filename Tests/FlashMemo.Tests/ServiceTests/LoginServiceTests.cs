@@ -68,16 +68,38 @@ public class LoginServiceTests
     }
 
     [Fact]
-    public async Task SuccessfulSwitch_SavesOldCacheAndActivatesNewCacheBeforeBuildingVMs()
+    public async Task SuccessfulSwitch_BackfillsTheNewUsersNotesBeforeActivatingTheirCache()
     {
         using var flow = new Workflow();
 
         await flow.Login.ChangeUser(2);
 
-        flow.Phases.Should().Equal("save", "check tags", "load cache", "unbury", "heatmap", "decks", "activate main", "remember");
+        flow.Phases.Should().Equal("save", "check tags", "hash notes", "load cache", "unbury", "heatmap", "decks", "activate main", "remember");
         flow.OriginalCache.UserId.Should().Be(1);
         flow.OriginalCache.LastUsedDeckId.Should().Be(11);
         flow.ActiveCache.Should().BeSameAs(flow.LoadedCache);
+    }
+
+    [Theory]
+    [InlineData(DialogResult.Yes)]
+    [InlineData(DialogResult.No)]
+    public async Task BackfillFailure_AsksWhetherToContinueLogin(DialogResult answer)
+    {
+        using var flow = new Workflow();
+        var failure = new IOException("Database read failed");
+        flow.Hasher.Setup(service => service.HashExistingNotes(2)).ThrowsAsync(failure);
+        flow.Dialogs.Setup(dialogs => dialogs.ShowError(It.Is<string>(message => message.Contains("duplicate")),
+            "Error", DialogButtons.YesNo)).Returns(answer);
+
+        bool continueLogin = answer == DialogResult.Yes;
+        (await flow.Login.ChangeUser(2)).Should().Be(continueLogin);
+
+        flow.ActiveCache.Should().BeSameAs(continueLogin ? flow.LoadedCache : flow.OriginalCache);
+        flow.Boot.Verify(boot => boot.ActivateMainVM(It.IsAny<MainVM>()), continueLogin ? Times.Once() : Times.Never());
+        flow.Dialogs.VerifyAll();
+        flow.Dialogs.Invocations.Should().ContainSingle();
+        flow.Logger.Verify(logger => logger.Log(LogLevel.Error, It.IsAny<EventId>(),
+            It.IsAny<It.IsAnyType>(), failure, It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
     }
 
     [Fact]
@@ -171,6 +193,7 @@ public class LoginServiceTests
         public Mock<IDeckTreeBuilder> Tree { get; } = new(MockBehavior.Strict);
         public Mock<IUserOptionsService> Options { get; } = new(MockBehavior.Strict);
         public Mock<IActivityVMBuilder> Activity { get; } = new(MockBehavior.Strict);
+        public Mock<INoteHasher> Hasher { get; } = new(MockBehavior.Strict);
         public UserSessionCache OriginalCache { get; } = new() { UserId = 1, LastUsedDeckId = 11, LastFilters = Filters.GetEmpty(1) };
         public UserSessionCache LoadedCache { get; } = new() { UserId = 2, LastUsedDeckId = 21, LastFilters = Filters.GetEmpty(2) };
         public UserSessionCache ActiveCache { get; private set; }
@@ -239,8 +262,10 @@ public class LoginServiceTests
             var tags = new Mock<ITagRepo>(MockBehavior.Strict);
             tags.Setup(repo => repo.GetInvalidTags(2)).Callback(() => Phases.Add("check tags"))
                 .ReturnsAsync(Array.Empty<Tag>());
+            Hasher.Setup(service => service.HashExistingNotes(2)).Callback(() => Phases.Add("hash notes"))
+                .Returns(Task.CompletedTask);
             Login = new LoginService(main, Boot.Object, null!, Cards.Object, Session.Object, Dialogs.Object,
-                net, Logger.Object, tags.Object);
+                net, Logger.Object, tags.Object, Hasher.Object);
         }
 
         public void Dispose() => ActivatedVM?.OnClosed();

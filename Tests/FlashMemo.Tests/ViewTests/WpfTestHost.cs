@@ -1,8 +1,10 @@
 using System.Collections.Concurrent;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Media;
 using FlashMemo.Helpers;
+using Xceed.Wpf.Toolkit;
 
 namespace FlashMemo.Tests.ViewTests;
 
@@ -26,8 +28,16 @@ public sealed class WpfTestHost : IDisposable
                 resources[key] = Brushes.White;
             resources["DeckRowHoverBrush"] = new SolidColorBrush(Color.FromRgb(42, 42, 42));
             resources["DeckOptionsButtonStyle"] = new Style(typeof(Button));
+            resources["DeckTreeItemStyle"] = new Style(typeof(TreeViewItem));
+            resources["DeckExpandToggleStyle"] = new Style(typeof(ToggleButton));
+            resources["FlatUIntegerUpDownStyle"] = new Style(typeof(UIntegerUpDown));
             resources["NavButtonStyle"] = new Style(typeof(Button));
             resources["NavSeparatorStyle"] = new Style(typeof(Border));
+            resources[typeof(MenuItem)] = new Style(typeof(MenuItem));
+            resources[MenuItem.SeparatorStyleKey] = new Style(typeof(Separator));
+            resources["HistoryContextItemTemplate"] = new DataTemplate();
+            resources["XamlToTextConverter"] = new XamlToTextConverter();
+            resources["EnumToReadableTextConverter"] = new EnumToReadableTextConverter();
             resources["NavBorderBrush"] = Brushes.White;
             resources["NavBgBrush"] = Brushes.Black;
             resources["InverseBoolConverter"] = new InverseBoolConverter();

@@ -6,16 +6,18 @@ namespace FlashMemo.Services;
 
 public interface INoteSerializer
 {
-    public ICollection<(CardEntity card, Note note)> Serialize(IEnumerable<CardEntity> cards);
+    ICollection<(CardEntity card, Note note)> Serialize(IEnumerable<CardEntity> cards);
+    (string frontText, string backText) Serialize(string frontXAML, string backXAML, bool trimSpaces = true);
+
     /// <summary>Converts plain-text note fields into stored XAML.</summary>
-    public StandardNote Deserialize(string frontContent, string backContent);
+    StandardNote Deserialize(string frontContent, string backContent);
 }
 
 public class XamlNoteSerializer: INoteSerializer
 {
     public StandardNote Deserialize(string frontContent, string backContent)
     {
-        return StandardNote.Create(
+        return StandardNote.CreateHashless(
             DeserializeContent(frontContent),
             DeserializeContent(backContent));
     }
@@ -30,16 +32,24 @@ public class XamlNoteSerializer: INoteSerializer
                 throw new NotSupportedException(
                 "Only standard notes supported at the moment.");
 
+            var (frontText, backText) = Serialize(sn.FrontContent, sn.BackContent);
+
             var note = new StandardNote
             {
-                FrontContent = XamlSerializer.GetPlainText(sn.FrontContent),
-                BackContent = XamlSerializer.GetPlainText(sn.BackContent)
+                FrontContent = frontText,
+                BackContent = backText
             };
 
             pairs.Add((card, note));
         };
 
         return pairs;
+    }
+
+    public (string frontText, string backText) Serialize(string frontXAML, string backXAML, bool trimSpaces = true)
+    {
+        return (XamlSerializer.GetPlainText(frontXAML, trimSpaces),
+            XamlSerializer.GetPlainText(backXAML, trimSpaces));
     }
 
     private static string DeserializeContent(string text)

@@ -20,4 +20,5 @@ public partial class UserOptionsVM: ObservableValidator
     [ObservableProperty] public partial bool ConfirmPresetDeletion { get; set; }
     [ObservableProperty] public partial bool ConfirmUserDeletion { get; set; }
     [ObservableProperty] public partial bool ConfirmTagDeletion { get; set; }
+    [ObservableProperty] public partial bool CheckDuplicates { get; set; }
 }

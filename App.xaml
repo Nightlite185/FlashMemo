@@ -3,6 +3,7 @@
             xmlns:view="clr-namespace:FlashMemo.View"
             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+            xmlns:svgc="clr-namespace:SharpVectors.Converters;assembly=SharpVectors.Converters.Wpf"
             xmlns:sys="clr-namespace:System;assembly=System.Runtime"
             xmlns:xceed="http://schemas.xceed.com/wpf/xaml/toolkit"
             xmlns:helpers="clr-namespace:FlashMemo.Helpers"
@@ -11,6 +12,14 @@
             ShutdownMode="OnExplicitShutdown">
 
     <Application.Resources>
+
+        <DataTemplate x:Key="CancelButtonContentTemplate">
+            <StackPanel Orientation="Horizontal">
+                <Image Width="16" Height="16" Margin="0,0,6,0"
+                       Source="{svgc:SvgImage Source=/Assets/Icons/cancel.svg, AppName=FlashMemo}"/>
+                <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+            </StackPanel>
+        </DataTemplate>
 
         <!-- Converters -->
         <helpers:NullToVisConverter
@@ -178,6 +187,145 @@
                 </Setter.Value>
             </Setter>
 
+        </Style>
+
+        <Style TargetType="ToolTip">
+            <Setter Property="Background" Value="#20262E"/>
+            <Setter Property="BorderBrush" Value="#39556E"/>
+            <Setter Property="Foreground" Value="#E6EDF3"/>
+            <Setter Property="Padding" Value="11,8"/>
+            <Setter Property="FontFamily" Value="Segoe UI"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="MaxWidth" Value="440"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ToolTip">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                CornerRadius="8" Padding="{TemplateBinding Padding}"
+                                SnapsToDevicePixels="True">
+                            <ContentPresenter>
+                                <ContentPresenter.Resources>
+                                    <DataTemplate DataType="{x:Type sys:String}">
+                                        <TextBlock Text="{Binding}" TextWrapping="Wrap"/>
+                                    </DataTemplate>
+                                </ContentPresenter.Resources>
+                            </ContentPresenter>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Context menus -->
+        <SolidColorBrush x:Key="ContextMenuHighlightBrush" Color="#294764"/>
+        <GridLength x:Key="ContextMenuIconColumnWidth">26</GridLength>
+
+        <Style x:Key="ContextMenuSurfaceStyle" TargetType="Border">
+            <Setter Property="Background" Value="#20262E"/>
+            <Setter Property="BorderBrush" Value="#39556E"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="Padding" Value="4"/>
+            <Setter Property="MinWidth" Value="168"/>
+            <Setter Property="MaxHeight" Value="420"/>
+            <Setter Property="SnapsToDevicePixels" Value="True"/>
+        </Style>
+
+        <Style TargetType="ContextMenu">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="Foreground" Value="{StaticResource NavTextBrush}"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Border Style="{StaticResource ContextMenuSurfaceStyle}" Grid.IsSharedSizeScope="True">
+                            <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" CanContentScroll="True">
+                                <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                            </ScrollViewer>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="MenuItem">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{StaticResource NavTextBrush}"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="MinHeight" Value="32"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Grid>
+                            <Border x:Name="ItemSurface" Background="{TemplateBinding Background}"
+                                    Padding="{TemplateBinding Padding}" CornerRadius="5">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="{DynamicResource ContextMenuIconColumnWidth}"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto" SharedSizeGroup="MenuGesture"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <ContentPresenter x:Name="ItemIcon" ContentSource="Icon" Margin="0,0,8,0"
+                                                      HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="CheckMark" Text="✓" Foreground="#8AC7FF" Margin="0,0,8,0"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Visibility="Collapsed"/>
+                                    <ContentPresenter Grid.Column="1" ContentSource="Header" RecognizesAccessKey="True"
+                                                      VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="{TemplateBinding InputGestureText}"
+                                               Foreground="#A9B6C5" FontSize="12"
+                                               Margin="12,0,0,0" HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="SubmenuArrow" Grid.Column="3" Text="›"
+                                               Foreground="#A9B6C5" Margin="8,0,0,0" VerticalAlignment="Center"
+                                               Visibility="Collapsed"/>
+                                </Grid>
+                            </Border>
+                            <Popup x:Name="PART_Popup" Placement="Right" AllowsTransparency="True" Focusable="False"
+                                   PlacementTarget="{Binding ElementName=ItemSurface}" IsOpen="{TemplateBinding IsSubmenuOpen}">
+                                <Border Style="{StaticResource ContextMenuSurfaceStyle}" Grid.IsSharedSizeScope="True">
+                                    <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" CanContentScroll="True">
+                                        <ItemsPresenter KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                                    </ScrollViewer>
+                                </Border>
+                            </Popup>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="ItemSurface" Property="Background" Value="{StaticResource ContextMenuHighlightBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsSubmenuOpen" Value="True">
+                                <Setter TargetName="ItemSurface" Property="Background" Value="{StaticResource ContextMenuHighlightBrush}"/>
+                            </Trigger>
+                            <Trigger Property="HasItems" Value="True">
+                                <Setter TargetName="SubmenuArrow" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="ItemIcon" Property="Visibility" Value="Collapsed"/>
+                                <Setter TargetName="CheckMark" Property="Visibility" Value="Visible"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter TargetName="ItemSurface" Property="Opacity" Value="0.45"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="{x:Static MenuItem.SeparatorStyleKey}" TargetType="Separator">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1" Margin="8,4" Background="#394452" SnapsToDevicePixels="True"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <!-- ===== Vertical Separator ===== -->
@@ -413,6 +561,7 @@
                         <!-- Cancel -->
                         <Button
                             Content="Cancel"
+                            ContentTemplate="{StaticResource CancelButtonContentTemplate}"
                             Command="{Binding CloseCommand}"
                             Style="{StaticResource NavButtonStyle}"
                             Width="90"
@@ -438,29 +587,16 @@
                 Converter={StaticResource BoolToVisConverter}}"/>
         </Style>
 
+        <DataTemplate x:Key="HistoryButtonContentTemplate">
+            <StackPanel Orientation="Horizontal">
+                <Image Width="18" Height="18" Margin="0,0,6,0"
+                       Source="{svgc:SvgImage Source=/Assets/Icons/history.svg, AppName=FlashMemo}"/>
+                <TextBlock Text="{Binding}" VerticalAlignment="Center"/>
+            </StackPanel>
+        </DataTemplate>
+
         <DataTemplate x:Key="HistoryContextItemTemplate">
-
-            <Button
-                Height="34"
-                Padding="8,0"
-                HorizontalContentAlignment="Left"
-                Background="Transparent"
-                BorderThickness="0"
-                Foreground="White"
-
-                Command="{Binding DataContext.ShowEditFromHistoryCommand,
-                    RelativeSource={RelativeSource AncestorType=ContextMenu}}"
-
-                CommandParameter="{Binding}">
-
-                <TextBlock
-                    Text="{Binding FrontContent,
-                        Converter={StaticResource XamlToTextConverter}}"
-                    TextWrapping="NoWrap"
-                    TextTrimming="CharacterEllipsis"/>
-
-            </Button>
-
+            <TextBlock Text="{Binding}" MaxWidth="400" TextTrimming="CharacterEllipsis"/>
         </DataTemplate>
 
         <!-- Options Panel Card -->
@@ -570,6 +706,10 @@
         
         
 
+        <DataTemplate x:Key="DarkComboBoxArrowTemplate">
+            <TextBlock Text="▼" Foreground="LightGray"/>
+        </DataTemplate>
+
         <Style x:Key="DarkComboBoxStyle"
                TargetType="ComboBox"
                BasedOn="{StaticResource EditableComboBase}">
@@ -635,10 +775,10 @@
                                         TextElement.Foreground="{TemplateBinding Foreground}"/>
 
                                     <!-- Arrow -->
-                                    <TextBlock
+                                    <ContentPresenter
                                         Grid.Column="1"
-                                        Text="▼"
-                                        Foreground="LightGray"
+                                        Content="{TemplateBinding IsDropDownOpen}"
+                                        ContentTemplate="{DynamicResource DarkComboBoxArrowTemplate}"
                                         Margin="0,0,10,0"
                                         VerticalAlignment="Center"
                                         HorizontalAlignment="Right"/>

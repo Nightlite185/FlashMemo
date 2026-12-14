@@ -5,6 +5,7 @@ public enum NoteTypes { Standard }
 public abstract class Note
 {
     public long Id { get; set; }
+    public byte[]? HashedContent { get; set; }
     public void MapTo(Note other)
     {
         switch (this)
@@ -16,6 +17,7 @@ public abstract class Note
 
                 sn2.FrontContent = sn1.FrontContent;
                 sn2.BackContent = sn1.BackContent;
+                sn2.HashedContent = sn1.HashedContent?.ToArray();
                 break;
 
             default: throw new NotSupportedException(
@@ -29,7 +31,8 @@ public class StandardNote: Note
     public string FrontContent { get; set; } = null!;
     public string BackContent { get; set; } = null!;
 
-    public static StandardNote Create(string front, string back)
+    /// <summary>DO NOT CALL when planning to persist created note. This does not calculate hash for this note.</summary>
+    internal static StandardNote CreateHashless(string front, string back)
     {
         return new()
         {

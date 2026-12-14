@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
@@ -145,7 +146,7 @@ public class TagManagerWindowTests(WpfTestHost host)
             var emptyMessage = (TextBlock)window.FindName("EmptyTagMessage");
             emptyMessage.Visibility.Should().Be(Visibility.Visible);
             var input = (TextBox)window.FindName("NewTagNameBox");
-            var add = FindButton(content, "Add");
+            var add = FindButton(content, "Add tag");
             var remove = FindButton(content, "Remove selected");
 
             input.Background.Should().BeSameAs(Application.Current.Resources["NavBgBrush"]);
@@ -182,7 +183,7 @@ public class TagManagerWindowTests(WpfTestHost host)
             tagList.SelectionMode.Should().Be(SelectionMode.Extended);
             remove.CommandParameter.Should().BeSameAs(tagList.SelectedItems);
             var row = (ListBoxItem)tagList.ItemContainerGenerator.ContainerFromItem(vm.Tags[0]);
-            FindButton(row, "Rename").Parent.Should().BeOfType<StackPanel>()
+            FindButton(row, "Rename tag").Parent.Should().BeOfType<StackPanel>()
                 .Which.Visibility.Should().Be(Visibility.Collapsed);
 
             using var source = new HwndSource(new HwndSourceParameters("FlashMemo Tag Manager keyboard test")
@@ -231,7 +232,7 @@ public class TagManagerWindowTests(WpfTestHost host)
             otherMenu.PlacementTarget = otherRow;
             Layout(otherMenu, new Size(160, 100));
             var delete = (MenuItem)otherMenu.Items[1];
-            var hoverDelete = FindButton(otherRow, "Delete");
+            var hoverDelete = FindButton(otherRow, "Delete tag");
             hoverDelete.Command.Should().BeSameAs(delete.Command);
             hoverDelete.CommandParameter.Should().BeSameAs(delete.CommandParameter);
             RunAsyncCommand(delete.Command, delete.CommandParameter);
@@ -283,18 +284,18 @@ public class TagManagerWindowTests(WpfTestHost host)
             ((SolidColorBrush)border.BorderBrush).Color.Should().Be(Color.FromRgb(255, 128, 128));
             border.ToolTip.Should().Be("Invalid tag name. Use ASCII characters without commas.");
 
-            FindButton(row, "Rename").Command.Execute(null);
+            FindButton(row, "Rename tag").Command.Execute(null);
             var renameBox = Descendants(row).OfType<TextBox>().Single();
             renameBox.SetCurrentValue(TextBox.TextProperty, "Fixed tag");
             ((SolidColorBrush)border.BorderBrush).Color.Should().Be(Color.FromRgb(255, 128, 128));
             var save = FindButton(row, "Save");
             RunAsyncCommand(save.Command, save.CommandParameter);
             ((SolidColorBrush)border.BorderBrush).Color.Should().Be(Colors.Transparent);
-            border.ToolTip.Should().Be("Fixed tag");
+            border.ToolTip.Should().BeNull();
 
             var toDelete = vm.Tags.Single(tag => tag.Id == deleteTag.Id);
             var deleteRow = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(toDelete);
-            var delete = FindButton(deleteRow, "Delete");
+            var delete = FindButton(deleteRow, "Delete tag");
             RunAsyncCommand(delete.Command, delete.CommandParameter);
             list.Items.Cast<object>().Should().ContainSingle().Which.Should().BeSameAs(toRename);
             repo.GetInvalidTags(user.Id).GetAwaiter().GetResult().Should().BeEmpty();
@@ -340,7 +341,7 @@ public class TagManagerWindowTests(WpfTestHost host)
         session.Setup(service => service.SaveStateAsync()).Returns(Task.CompletedTask);
         var cards = new Mock<ICardService>(MockBehavior.Strict);
         var login = new LoginService(null!, boot.Object, services.Object, cards.Object, session.Object,
-            dialogs.Object, net, NullLogger<LoginService>.Instance, tags.Object);
+            dialogs.Object, net, NullLogger<LoginService>.Instance, tags.Object, noteHasher: null!);
         var chooser = new UserSelectWindow();
 
         try
@@ -388,8 +389,9 @@ public class TagManagerWindowTests(WpfTestHost host)
         element.UpdateLayout();
     }
 
-    private static Button FindButton(DependencyObject root, string caption)
-        => Descendants(root).OfType<Button>().Single(button => Equals(button.Content, caption));
+    private static Button FindButton(DependencyObject root, string name)
+        => Descendants(root).OfType<Button>().Single(button =>
+            Equals(button.Content, name) || AutomationProperties.GetName(button) == name);
 
     private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {

@@ -1,6 +1,7 @@
 ﻿<Window x:Class="FlashMemo.View.CreateCardWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:svgc="clr-namespace:SharpVectors.Converters;assembly=SharpVectors.Converters.Wpf"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:vm="clr-namespace:FlashMemo.ViewModel.Windows"
@@ -114,11 +115,10 @@
                             BorderBrush="#8895A5B8"
                             Background="#22000000">
                         <DockPanel LastChildFill="True">
-                            <TextBlock Text="Tags:"
-                                       Margin="0,0,8,0"
-                                       Foreground="#CCD9E3F0"
-                                       VerticalAlignment="Center"
-                                       FontSize="17"/>
+                            <Image Width="22" Height="22"
+                                   Margin="0,0,8,0" VerticalAlignment="Center"
+                                   AutomationProperties.Name="Tags"
+                                   Source="{svgc:SvgImage Source=/Assets/Icons/tag.svg, AppName=FlashMemo}"/>
 
                             <view:TagInput x:Name="TagsInput" DataContext="{Binding CardTagsVM}"/>
                         </DockPanel>
@@ -142,46 +142,67 @@
                 <Button
                     Grid.Column="0"
                     Content="Cancel"
+                    ContentTemplate="{DynamicResource CancelButtonContentTemplate}"
                     Command="{Binding CloseCommand}"
                     Style="{StaticResource NavButtonStyle}"
-                    Width="76"
+                    Width="90"
                     Height="39"/>
 
-                <!-- History button -->
-                <Button
-                    Grid.Column="2"
-                    Content="History"
-                    Style="{StaticResource NavButtonStyle}"
-                    Width="76"
-                    Height="39"
-                    Click="HistoryButtonClicked">
-                    
-                    <Button.ContextMenu>
-                        <ContextMenu
-                            ItemsSource="{Binding History}">
-                            <ContextMenu.ItemTemplate>
-                                <DataTemplate>
-                                    <MenuItem
-                                        Header="{Binding Note.FrontContent, Converter={StaticResource XamlToTextConverter}}"
-                                        Command="{Binding DataContext.ShowEditOnHistoryCommand,
-                                            RelativeSource={RelativeSource AncestorType=Window}}"
-                                        CommandParameter="{Binding}"
-                                        ItemTemplate="{StaticResource HistoryContextItemTemplate}"/>
-                                </DataTemplate>
-                            </ContextMenu.ItemTemplate>
-                        </ContextMenu>
-                    </Button.ContextMenu>
-                </Button>
+                <StackPanel Grid.Column="2" Orientation="Horizontal">
+                    <!-- History button -->
+                    <Button
+                        AutomationProperties.Name="Recently added cards"
+                        Content="History"
+                        ContentTemplate="{DynamicResource HistoryButtonContentTemplate}"
+                        Width="98"
+                        Height="39"
+                        Click="HistoryButtonClicked"
+                        ToolTip="Recently added cards">
+                        <Button.Style>
+                            <Style TargetType="Button" BasedOn="{StaticResource NavButtonStyle}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding History.Count, FallbackValue=0}" Value="0">
+                                        <Setter Property="IsEnabled" Value="False"/>
+                                        <Setter Property="ContextMenuService.IsEnabled" Value="False"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Button.Style>
 
-                <!-- Add button -->
-                <Button
-                    Grid.Column="2"
-                    Content="Add"
-                    Click="AddButtonClicked"
-                    Style="{StaticResource NavButtonStyle}"
-                    Width="76"
-                    Margin="180, 0, 0, 0"
-                    Height="39"/>
+                        <Button.ContextMenu>
+                            <ContextMenu ItemsSource="{Binding History}"
+                                         DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                <ContextMenu.Resources>
+                                    <GridLength x:Key="ContextMenuIconColumnWidth">0</GridLength>
+                                </ContextMenu.Resources>
+                                <ContextMenu.ItemContainerStyle>
+                                    <Style TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}">
+                                        <Setter Property="Header" Value="{Binding Note.FrontContent, Converter={StaticResource XamlToTextConverter}}"/>
+                                        <Setter Property="HeaderTemplate" Value="{StaticResource HistoryContextItemTemplate}"/>
+                                        <Setter Property="Command" Value="{Binding DataContext.ShowEditOnHistoryCommand,
+                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                        <Setter Property="CommandParameter" Value="{Binding}"/>
+                                    </Style>
+                                </ContextMenu.ItemContainerStyle>
+                            </ContextMenu>
+                        </Button.ContextMenu>
+                    </Button>
+
+                    <!-- Add button -->
+                    <Button
+                        AutomationProperties.Name="Add card"
+                        Click="AddButtonClicked"
+                        Style="{StaticResource NavButtonStyle}"
+                        Width="76"
+                        Margin="10,0,0,0"
+                        Height="39">
+                        <StackPanel Orientation="Horizontal">
+                            <Image Width="18" Height="18" Margin="0,0,6,0"
+                                   Source="{svgc:SvgImage Source=/Assets/Icons/add_card_in_editor.svg, AppName=FlashMemo}"/>
+                            <TextBlock Text="Add" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
 
             </Grid>
         </Grid>

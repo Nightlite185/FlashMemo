@@ -171,6 +171,7 @@
                 <Button
                     Grid.Column="0"
                     Content="Cancel"
+                    ContentTemplate="{DynamicResource CancelButtonContentTemplate}"
                     Command="{Binding CloseCommand}"
                     Style="{StaticResource NavButtonStyle}"
                     Width="90"/>

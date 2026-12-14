@@ -11,10 +11,10 @@ using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Windows;
 
-public partial class CardEditorVM(ICardService cardService, ICardRepo cardRepo, IVMEventBus eventBus, 
-                                DeckSelectVMF deckSelectVMF, EditableCardVM cardVM,
-                                ILogger<CardEditorVM> log, IDialogService dialogs, SafetyNet net)
-                                : BaseVM(eventBus, log, dialogs, net), ICloseRequest, IPopupHost, ICtxMenuHost, ICardTagsVMHost
+public partial class CardEditorVM(ICardService cardService, ICardRepo cardRepo, IVMEventBus eventBus, INoteHasher noteHasher,
+                                DeckSelectVMF deckSelectVMF, EditableCardVM cardVM, IUserOptionsService userOptServ,
+                                ILogger<CardEditorVM> logger, IDialogService dialogs, SafetyNet net, ICardQueryService cardQuery)
+                                : BaseVM(eventBus, logger, dialogs, net), ICloseRequest, IPopupHost, ICtxMenuHost, ICardTagsVMHost
 {
     public List<TagVM> Tags => Card.Tags;
     public EditableCardVM Card { get; private set; } = cardVM;
@@ -71,14 +71,39 @@ public partial class CardEditorVM(ICardService cardService, ICardRepo cardRepo, 
     
     // Popup confirmation callback: let failures propagate to the popup's SafetyNet.
     // Do not handle failures here; the popup closes only when this callback succeeds.
-    private async Task ChangeDeck(IDeckMeta deck)
+    private Task ChangeDeck(IDeckMeta deck)
     {
         Card.ChangeDeck(deck);
-
-        await Task.CompletedTask;
+        return Task.CompletedTask;
     }
     private void CancelPopup() => CurrentPopup = null;
+    private async Task<bool> ConfirmDuplicate(Note note)
+    {
+        bool check = true;
 
+        try { check = (await userOptServ
+                .GetFromUser(Card.UserId)).CheckDuplicates; }
+
+        catch (Exception e)
+        {
+            logger.LogError(e, 
+                "Failed to load user {UserId} preferences about duplicate checking. Asking for confirmation anyway",
+                Card.UserId);
+        }
+
+        if (!check) return true;
+
+        var hasDuplicates = await cardQuery
+            .TryHasDuplicates(note, Card.UserId);
+            
+        if (hasDuplicates is null) return false;
+
+        return hasDuplicates is false
+            || dialogs.ShowWarning(
+                message: "Duplicate of the card you're about to save has been detected. Save edits anyway?",
+                title: "Duplicate",
+                buttons: DialogButtons.YesNo) is DialogResult.Yes;
+    }
     public bool CanClose(string frontContent, string backContent)
     {
         if (IsSaving) return false;
@@ -104,15 +129,16 @@ public partial class CardEditorVM(ICardService cardService, ICardRepo cardRepo, 
         {
             var edited = Card.ToEntity();
 
-            Task action() => cardService.SaveEditedCard(
-                edited, CardAction.Modify);
-
-            if (!await net.TryUnsafe(action,
-                actionTried: "save the modified card.",
-                retry: false))
-            {
+            if (!noteHasher.TryRegenerate(edited.Note)
+            || !await ConfirmDuplicate(edited.Note))
                 return;
-            }
+
+            bool saved = await net.TryUnsafe(() =>
+                cardService.SaveEditedCard(edited, CardAction.Modify),
+                actionTried: "save the modified card.",
+                retry: false);
+
+            if (!saved) return;
 
             Card.UpdateLastSaved(edited);
             eventBus.NotifyDomain();

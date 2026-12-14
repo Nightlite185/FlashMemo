@@ -38,7 +38,7 @@ public class CardService(IDbContextFactory<AppDbContext> factory, IMapper mapper
     {
         if (db is null)
         {
-            using var ownedDb = GetDb;
+            await using var ownedDb = GetDb;
             await SaveEditedCardCore(updated, action, ownedDb);
             await ownedDb.SaveChangesAsync();
             return;

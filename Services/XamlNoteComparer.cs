@@ -17,44 +17,25 @@ public class XamlNoteComparer: INoteComparer
     structural: visually equivalent markup can still compare differently. */
     private RichTextBox? normalizationEditor;
 
-    public bool AreEqual(NoteComparable first, NoteComparable second)
+    public bool AreEqual(Note first, Note second)
     {
-        return (first, second) switch
-        {
-            (StandardNoteComparable a, StandardNoteComparable b) =>
-                string.Equals(a.Front, b.Front, StringComparison.Ordinal)
-                && string.Equals(a.Back, b.Back, StringComparison.Ordinal),
+        if (first is not StandardNote firstNote || second is not StandardNote secondNote)
+            throw new NotSupportedException(
+                $"Comparison between '{first.GetType().Name}' and '{second.GetType().Name}' is not supported yet.");
 
-            _ when first.Type != second.Type => false,
-            _ => throw new NotSupportedException(
-                $"Comparison for note type '{first.Type}' is not supported yet.")
-        };
+        return ContentsMatch(firstNote.FrontContent, secondNote.FrontContent)
+            && ContentsMatch(firstNote.BackContent, secondNote.BackContent);
     }
 
-    public NoteComparable FromModel(Note savedNote)
+    private bool ContentsMatch(string? first, string? second)
     {
-        return savedNote switch
-        {
-            StandardNote note => new StandardNoteComparable(
-                NormalizeContent(note.FrontContent),
-                NormalizeContent(note.BackContent)),
+        string normalized1 = NormalizeContent(first);
+        string normalized2 = NormalizeContent(second);
 
-            _ => throw new NotSupportedException(
-                $"Note type '{savedNote.GetType().Name}' is not supported yet.")
-        };
-    }
-
-    public NoteComparable FromEditor(NoteTypes noteType, string frontContent, string backContent)
-    {
-        return noteType switch
-        {
-            NoteTypes.Standard => new StandardNoteComparable(
-                NormalizeContent(frontContent),
-                NormalizeContent(backContent)),
-
-            _ => throw new NotSupportedException(
-                $"Note type '{noteType}' is not supported yet.")
-        };
+        // Imported XAML can retain a namespace declaration on the first write.
+        // Another round trip lets WPF remove it while preserving the formatted content.
+        return string.Equals(normalized1, normalized2, StringComparison.Ordinal)
+            || string.Equals(NormalizeContent(normalized1), NormalizeContent(normalized2), StringComparison.Ordinal);
     }
 
     private string NormalizeContent(string? xamlOrText)
@@ -65,11 +46,11 @@ public class XamlNoteComparer: INoteComparer
 
         try
         {
-            // RichTextBox adds editor properties (such as AllowDrop), and XamlWriter
-            // rewrites markup. Round-trip both sides through the same editor first.
+            // Apply the template so the scratch editor adds the same caret padding as the visible editor.
             var editor = normalizationEditor ??= new RichTextBox();
             editor.Document = XamlSerializer.FromXaml(xamlOrText ?? string.Empty);
-            
+            editor.ApplyTemplate();
+
             if (editor.Document.Blocks.Count == 0)
                 editor.Document.Blocks.Add(new Paragraph());
 

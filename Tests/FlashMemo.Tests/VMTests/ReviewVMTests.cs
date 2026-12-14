@@ -36,14 +36,15 @@ public class ReviewVMTests: IDisposable
         DeckOptionsService deckOptS = new(factory, mapper);
         CountingService counter = new(factory, deckOptS, userOptS);
 
+        var net = Helpers.GetSafetyNet();
         mocker.Use<IVMEventBus>(eventBus)
             .Use<IDeckOptionsService>(deckOptS)
             .Use<IUserOptionsService>(userOptS)
             .Use<ICardRepo>(new CardRepo(factory))
             .Use<ICardService>(new CardService(factory, mapper))
-            .Use<ICardQueryService>(new CardQueryService(factory, counter, userOptS))
+            .Use<ICardQueryService>(new CardQueryService(factory, counter, userOptS, net))
             .Use(mapper)
-            .Use(Helpers.GetSafetyNet());
+            .Use(net);
 
         var vmf = mocker.CreateInstance<ReviewVMF>();
         var vm = await vmf.TryCreateAsync(userId, deck);
@@ -258,7 +259,7 @@ public class ReviewVMTests: IDisposable
 
         db.Cards.Add(
             CardEntity.CreateNew(
-                StandardNote.Create("", ""),
+                StandardNote.CreateHashless("", ""),
                 deck, []));
 
         db.SaveChanges();

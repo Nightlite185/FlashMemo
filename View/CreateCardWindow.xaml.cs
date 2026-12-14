@@ -122,11 +122,12 @@ namespace FlashMemo.View
 
         public void HistoryButtonClicked(object sender, RoutedEventArgs e)
         {
-            if (sender is not Button btn || btn.ContextMenu is null)
+            if (sender is not Button { ContextMenu: { } menu } button)
                 return;
 
-            btn.ContextMenu.PlacementTarget = btn;
-            btn.ContextMenu.IsOpen = true;
+            menu.PlacementTarget = button;
+            if (menu.HasItems)
+                menu.IsOpen = true;
         }
 
         private bool IsEditorEmpty()

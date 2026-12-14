@@ -8,8 +8,8 @@ namespace FlashMemo.Services;
 
 public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, IServiceProvider sp,
                             ICardService cardService, ILastSessionService lastSession,
-                            IDialogService dialogs, SafetyNet net, ILogger<LoginService> logger, 
-                            ITagRepo tagRepo): ILoginService
+                            IDialogService dialogs, SafetyNet net, ILogger<LoginService> logger,
+                            ITagRepo tagRepo, INoteHasher noteHasher) : ILoginService
 {
     public async Task<bool> ChangeUser(long userId)
     {
@@ -19,11 +19,12 @@ public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, IServic
         try { await lastSession.SaveStateAsync(); }
         catch (Exception e)
         {
-            logger.LogError(e, 
+            logger.LogError(e,
                 "Failed to save the previous user's session before switching users");
         }
 
-        if (!await ValidateTags(userId))
+        if (!await ValidateTags(userId)
+        ||  !await TryHashExistingNotes(userId))
             return false;
 
         await lastSession.LoadUserCacheAsync(userId);
@@ -34,7 +35,7 @@ public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, IServic
             retry: false);
 
         MainVM? newMainVM = null;
-        
+
         try
         {
             newMainVM = await mainVMF.CreateAsync(userId);
@@ -57,13 +58,14 @@ public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, IServic
         try { await lastSession.SetLastUserAsync(userId); }
         catch (Exception e)
         {
-            logger.LogError(e, 
+            logger.LogError(e,
                 "Failed to remember the logged-in user {UserId}", userId);
         }
 
         return true;
     }
 
+    #region backwards compatibility helpers
     private async Task<bool> ValidateTags(long userId)
     {
         var lookup = await net.TryUnsafe(
@@ -84,7 +86,7 @@ public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, IServic
         {
             bool? cleanupConfirmed = await windows
                 .ShowTagManager(userId, cleanupMode: true);
-                
+
             if (cleanupConfirmed is true)
                 return true;
 
@@ -101,4 +103,25 @@ public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, IServic
         await windows.ShowUserSelect(currentUserId: null);
         return false;
     }
+    private async Task<bool> TryHashExistingNotes(long userId)
+    {
+        try
+        {
+            await noteHasher.HashExistingNotes(userId);
+            return true;
+        }
+
+        catch (Exception e)
+        {
+            logger.LogError(e,
+                "Tried to pre-hash existing notes for duplicate matching module's backwards compatibility.");
+
+            var ans = dialogs.ShowError(
+                message: "pre-process existing notes for a duplicate matching module; it might not function properly. Do you want to continue anyway?",
+                buttons: DialogButtons.YesNo);
+
+            return ans is DialogResult.Yes;
+        }
+    }
+    #endregion
 }

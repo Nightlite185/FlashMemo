@@ -13,6 +13,24 @@ namespace FlashMemo.Tests.VMTests;
 
 public class BrowseVMReloadTests
 {
+    [Fact]
+    public Task SelectionSnapshot_ExcludesCardsHiddenBySearch() => Helpers.RunOnSta(async () =>
+    {
+        using var flow = await Workflow.Create();
+        flow.Query.Setup(query => query.GetCardsWhere(It.IsAny<Filters>(),
+            It.IsAny<CardsOrder>(), It.IsAny<SortingDirection>())).ReturnsAsync(new[] { CreateCard(1), CreateCard(2) });
+        await flow.VM.TryApplyFiltersAsync(flow.OriginalFilters);
+        var cards = flow.VM.CardsView.Cast<CardVM>().ToArray();
+        flow.VM.UpdateSelection(cards);
+
+        flow.VM.SearchBar = "Front 2";
+        var visible = flow.VM.CardsView.Cast<CardVM>().Single();
+        flow.VM.UpdateSelection([visible]);
+
+        flow.VM.GetSelectedCards().Should().Equal(visible);
+        flow.VM.SelectedCount.Should().Be(1);
+    });
+
     [Theory]
     [InlineData(false, false)]
     [InlineData(false, true)]
@@ -181,7 +199,7 @@ public class BrowseVMReloadTests
         UserId = 7,
         DeckId = 1,
         Deck = new Deck { Id = 1, UserId = 7, Name = "Deck" },
-        Note = StandardNote.Create($"Front {id}", $"Back {id}")
+        Note = StandardNote.CreateHashless($"Front {id}", $"Back {id}")
     };
 
     private static CardEntity[] InvalidCards()

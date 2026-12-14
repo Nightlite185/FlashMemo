@@ -40,6 +40,12 @@ public interface ICardQueryService
     Task<IList<CardEntity>> GetCardsWhere(
         Filters filters, CardsOrder order, SortingDirection dir);
 
+    /// <summary>Checks for another card with the same note type and content hash for this user.</summary>
+    /// <returns>
+    /// <see langword="true"/> if a duplicate exists, <see langword="false"/> if no duplicate exists
+    /// or the note has no content hash, and <see langword="null"/> if the lookup fails and the user cancels retrying.
+    /// </returns>
+    Task<bool?> TryHasDuplicates(Note note, long userId);
     Task<(ICollection<CardEntity>, CardsCount)> GetForStudy(long deckId, long userId);
     Task<IList<CardEntity>> GetAllFromUser(long userId);
     Task<IList<CardEntity>> GetAllFromDeck(long deckId);
@@ -125,9 +131,7 @@ public interface IDeckOptionsService
 
 public interface INoteComparer
 {
-    bool AreEqual(NoteComparable first, NoteComparable second);
-    NoteComparable FromModel(Note savedNote);
-    NoteComparable FromEditor(NoteTypes noteType, string frontContent, string backContent);
+    bool AreEqual(Note first, Note second);
 }
 
 public interface IActivityVMBuilder
@@ -184,4 +188,16 @@ public interface IImportService
 {
     Task<ImportResult?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck);
     Task<ImportResult?> TryImportCsvAsync(string path, IDeckMeta deck);
+}
+
+public interface INoteHasher
+{
+    /// <summary>This method handles its own failures</summary>
+    bool TryRegenerate(Note note);
+
+    /// <summary>Updates the hash of a standard note whose front and back contain plain text.</summary>
+    void RegenerateFromPlainText(Note note);
+    
+    /// <summary>This method does not handle its own failures</summary>
+    Task HashExistingNotes(long userId);
 }

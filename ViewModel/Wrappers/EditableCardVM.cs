@@ -28,6 +28,7 @@ public partial class EditableCardVM: ObservableObject
     public List<TagVM> Tags { get; init; } = [];
     public long Id => lastSaved.Id;
     public long DeckId => lastSaved.DeckId;
+    public long UserId => lastSaved.UserId;
     // Context operations use persisted state rather than the editor's pending changes.
     internal CardEntity SavedEntity => lastSaved;
     #endregion
@@ -47,10 +48,14 @@ public partial class EditableCardVM: ObservableObject
 
     public bool IsSameAsSavedNote(string frontContent, string backContent)
     {
-        var saved = noteComparer.FromModel(lastSaved.Note);
-        var edited = noteComparer.FromEditor(Note.Type, frontContent, backContent);
+        if (Note.Type != NoteTypes.Standard)
+            throw new NotSupportedException(
+            $"Note type '{Note.Type}' is not supported yet.");
 
-        return noteComparer.AreEqual(saved, edited);
+        var edited = StandardNote.CreateHashless(
+            frontContent, backContent);
+
+        return noteComparer.AreEqual(lastSaved.Note, edited);
     }
 
     public CardEntity ToEntity()

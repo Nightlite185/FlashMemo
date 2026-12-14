@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using FlashMemo.Helpers;
@@ -210,6 +211,98 @@ public class DecksUCTests(WpfTestHost host)
         tree.AllowDragging.Should().BeTrue();
         tree.AllowDrop.Should().BeTrue();
         tree.SelectedItems.Should().BeSameAs(vm.SelectedDecks);
+    });
+
+    [Theory]
+    [InlineData(Key.Enter)]
+    [InlineData(Key.Space)]
+    public Task Tree_ReviewShortcutStartsReviewForTheCurrentDeck(Key key) => host.Run(() =>
+    {
+        var (view, vm, _) = CreateView();
+        var tree = Tree(view);
+        var first = vm.DeckTree[0];
+        var current = vm.DeckTree[1];
+        vm.SelectedDecks.Add(first);
+        vm.SelectedDecks.Add(current);
+        tree.CurrentItem = current;
+        var reviewRequests = new List<IDeckMeta>();
+        vm.OnReviewNavRequest += deck =>
+        {
+            reviewRequests.Add(deck);
+            return Task.CompletedTask;
+        };
+        using var source = new HwndSource(new HwndSourceParameters("FlashMemo deck keyboard test")
+        {
+            Width = 1, Height = 1, WindowStyle = unchecked((int)0x80000000)
+        });
+        var args = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, key)
+        {
+            RoutedEvent = Keyboard.PreviewKeyDownEvent
+        };
+
+        tree.RaiseEvent(args);
+
+        args.Handled.Should().BeTrue();
+        reviewRequests.Should().ContainSingle().Which.Should().BeSameAs(current);
+    });
+
+    [Fact]
+    public Task Tree_DeleteShortcutUsesConfirmationForTheSelectedDecks() => host.Run(() =>
+    {
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), "Delete decks?", DialogButtons.YesNo))
+            .Returns(DialogResult.No);
+        var options = new Mock<IUserOptionsService>(MockBehavior.Strict);
+        options.Setup(service => service.GetFromUser(1)).ReturnsAsync(UserOptions.CreateDefault());
+        var (view, vm, repo) = CreateView(dialogs: dialogs.Object, options: options.Object);
+        vm.SelectedDecks.Add(vm.DeckTree[0]);
+        vm.SelectedDecks.Add(vm.DeckTree[1]);
+        using var source = new HwndSource(new HwndSourceParameters("FlashMemo deck delete test")
+        {
+            Width = 1, Height = 1, WindowStyle = unchecked((int)0x80000000)
+        });
+        var args = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, Key.Delete)
+        {
+            RoutedEvent = Keyboard.PreviewKeyDownEvent
+        };
+
+        Tree(view).RaiseEvent(args);
+
+        args.Handled.Should().BeTrue();
+        dialogs.Verify(service => service.ShowWarning(It.IsAny<string>(), "Delete decks?", DialogButtons.YesNo), Times.Once);
+        vm.SelectedDecks.Should().Equal(vm.DeckTree);
+        repo.VerifyNoOtherCalls();
+    });
+
+    [Fact]
+    public Task Tree_DeleteInTheRenameBoxDoesNotDeleteTheDeck() => host.Run(() =>
+    {
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var options = new Mock<IUserOptionsService>(MockBehavior.Strict);
+        var (view, vm, repo) = CreateView(dialogs: dialogs.Object, options: options.Object);
+        var deck = vm.DeckTree[0];
+        vm.SelectedDecks.Add(deck);
+        deck.BeginRenameCommand.Execute(null);
+        Layout(view);
+        var renameBox = Descendants(Tree(view)).OfType<TextBox>()
+            .Single(box => ReferenceEquals(box.DataContext, deck));
+
+        using var source = new HwndSource(new HwndSourceParameters("FlashMemo deck rename test")
+        {
+            Width = 1, Height = 1, WindowStyle = unchecked((int)0x80000000)
+        });
+        var args = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, Key.Delete)
+        {
+            RoutedEvent = Keyboard.PreviewKeyDownEvent
+        };
+        renameBox.RaiseEvent(args);
+
+        args.Handled.Should().BeFalse();
+        deck.IsRenaming.Should().BeTrue();
+        vm.SelectedDecks.Should().Equal(deck);
+        options.VerifyNoOtherCalls();
+        dialogs.VerifyNoOtherCalls();
+        repo.VerifyNoOtherCalls();
     });
 
     [Theory]
@@ -517,15 +610,16 @@ public class DecksUCTests(WpfTestHost host)
     });
 
     private static (DecksUC View, DecksVM VM, Mock<IDeckRepo> Repo) CreateView(HeatmapVM? heatmap = null,
-        DecksUC? view = null, ImportVMF? importVMF = null, IDeckTreeBuilder? decksBuilder = null, IVMEventBus? bus = null)
+        DecksUC? view = null, ImportVMF? importVMF = null, IDeckTreeBuilder? decksBuilder = null, IVMEventBus? bus = null,
+        IDialogService? dialogs = null, IUserOptionsService? options = null)
     {
         var repo = new Mock<IDeckRepo>(MockBehavior.Strict);
         repo.Setup(r => r.SaveEditedDeck(It.IsAny<Deck>())).Returns(Task.CompletedTask);
         bus ??= new VMEventBus();
         heatmap ??= new HeatmapVM(null!, null!, bus, 1,
             NullLogger<HeatmapVM>.Instance, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
-        var vm = new DecksVM(repo.Object, decksBuilder!, heatmap, null!, null!, 1, bus, null!,
-            NullLogger<DecksVM>.Instance, Mock.Of<IDialogService>(), null!, Helpers.GetSafetyNet(), Helpers.GetMapper(), importVMF!);
+        var vm = new DecksVM(repo.Object, decksBuilder!, heatmap, null!, options!, 1, bus, null!,
+            NullLogger<DecksVM>.Instance, dialogs ?? Mock.Of<IDialogService>(), null!, Helpers.GetSafetyNet(), Helpers.GetMapper(), importVMF!);
         vm.DeckTree.Add(new(new Deck { Id = 1, UserId = 1, Name = "First" }, []));
         vm.DeckTree.Add(new(new Deck { Id = 2, UserId = 1, Name = "Second" }, []));
         view ??= new DecksUC();

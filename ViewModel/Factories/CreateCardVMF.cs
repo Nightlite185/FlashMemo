@@ -8,6 +8,7 @@ namespace FlashMemo.ViewModel.Factories;
 
 public class CreateCardVMF(ICardRepo cr, DeckSelectVMF dsVMF, ILastSessionService lss, 
                             IVMEventBus bus, IDeckRepo repo, CardTagsVMF cardTagsVMF,
+                            INoteHasher noteHasher, IUserOptionsService userOptServ, ICardQueryService cardQuery,
                             ILogger<CreateCardVM> logger, IDialogService dialogs, SafetyNet net)
 {
     public async Task<CreateCardVM?> TryCreateAsync(IDeckMeta targetDeck)
@@ -17,6 +18,7 @@ public class CreateCardVMF(ICardRepo cr, DeckSelectVMF dsVMF, ILastSessionServic
             {
                 CreateCardVM vm = new(
                     cr, targetDeck, dsVMF,
+                    userOptServ, cardQuery, noteHasher,
                     lss, bus, repo,
                     logger, dialogs, net);
 

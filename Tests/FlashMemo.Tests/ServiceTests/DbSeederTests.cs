@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace FlashMemo.Tests.ServiceTests;
@@ -81,7 +82,8 @@ public sealed class DbSeederTests : IDisposable
             IncludeLessonsInReviewLimit = true,
             ConfirmDeckDeletion = true,
             ConfirmUserDeletion = true,
-            ConfirmTagDeletion = true
+            ConfirmTagDeletion = true,
+            CheckDuplicates = true
         });
         (await verificationDb.AppSessionData.SingleAsync()).LastLoadedUserId.Should().Be(user.Id);
         var tag = await verificationDb.Tags.SingleAsync();
@@ -89,6 +91,58 @@ public sealed class DbSeederTests : IDisposable
         tag.UserId.Should().Be(user.Id);
         dialogs.VerifyNoOtherCalls();
     }
+
+    [Fact]
+    public Task Upgrade_BackfillsLegacyCardsForOnlyTheSelectedUser() => Helpers.RunOnSta(async () =>
+    {
+        Directory.CreateDirectory(DataDirectory);
+        var factory = new Mock<IDbContextFactory<AppDbContext>>();
+        factory.Setup(f => f.CreateDbContext()).Returns(() => CreateContext(DatabasePath));
+        var serializer = new XamlNoteSerializer();
+        var candidate = serializer.Deserialize("  Legacy front  ", "Legacy back\n");
+
+        await using (var db = factory.Object.CreateDbContext())
+            await db.GetService<IMigrator>().MigrateAsync("20261208180902_AddConfirmTagDeletion");
+
+        await new TestsDbSeeder(factory.Object).SeedDefault();
+        await using (var db = factory.Object.CreateDbContext())
+        {
+            await db.Database.ExecuteSqlInterpolatedAsync($"""
+                INSERT INTO Users (Id, Name, Created, Options_DayStartOffset,
+                    Options_ShowReviewTimer, Options_TimerStopsOnReveal,
+                    Options_IncludeLessonsInReviewLimit, Options_IntervalScalingOnOverdueness,
+                    Options_ShowHeatmap, Options_ConfirmCardDeletion, Options_ConfirmDeckDeletion,
+                    Options_ConfirmPresetDeletion, Options_ConfirmUserDeletion, Options_ConfirmTagDeletion)
+                VALUES (7, 'Existing user', '2026-09-16', 6, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1),
+                    (8, 'Other user', '2026-09-16', 6, 1, 0, 1, 0, 0, 0, 1, 0, 1, 1);
+                INSERT INTO Decks (Id, Name, Created, UserId, OptionsId)
+                VALUES (7, 'Existing deck', '2026-09-16', 7, -1), (8, 'Other deck', '2026-09-16', 8, -1);
+                INSERT INTO Notes (Id, NoteType, FrontContent, BackContent)
+                VALUES (7, 'Standard', {candidate.FrontContent}, {candidate.BackContent}),
+                    (8, 'Standard', {candidate.FrontContent}, {candidate.BackContent});
+                INSERT INTO Cards (UserId, NoteId, DeckId, Created, IsBuried, IsSuspended, Interval, State)
+                VALUES (7, 7, 7, '2026-09-16', 0, 0, '00:00:00', 0), (8, 8, 8, '2026-09-16', 0, 0, '00:00:00', 0);
+                """);
+            await db.Database.MigrateAsync();
+        }
+
+        var net = Helpers.GetSafetyNet();
+        var hasher = new NoteHasher(serializer, net, factory.Object, NullLogger<NoteHasher>.Instance);
+        hasher.TryRegenerate(candidate).Should().BeTrue();
+        var query = new CardQueryService(factory.Object, null!, null!, net);
+        (await query.TryHasDuplicates(candidate, 7)).Should().BeFalse();
+
+        await hasher.HashExistingNotes(7);
+
+        (await query.TryHasDuplicates(candidate, 7)).Should().BeTrue();
+        (await query.TryHasDuplicates(candidate, 8)).Should().BeFalse();
+        await using var verification = factory.Object.CreateDbContext();
+        var notes = await verification.Set<StandardNote>().ToDictionaryAsync(note => note.Id);
+        notes[7].HashedContent.Should().Equal(candidate.HashedContent!);
+        notes[7].FrontContent.Should().Be(candidate.FrontContent);
+        notes[7].BackContent.Should().Be(candidate.BackContent);
+        notes[8].HashedContent.Should().BeNull();
+    });
 
     [Theory]
     [InlineData("directory")]

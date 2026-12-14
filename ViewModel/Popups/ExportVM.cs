@@ -27,7 +27,7 @@ public partial class ExportVM(long userId, IExportService exporter, Action cance
         new("Due date", x => x.DueDate, isDefault: true),
         new("Tags", x => x.Tags),
         new("Interval days", x => x.IntervalDays),
-        new("State", x => x.State),
+        new("State", x => x.State, isDefault: true),
         new("Suspended?", x => x.IsSuspended),
         new("Buried?", x => x.IsBuried),
         new("Learning stage", x => x.LearningStage),

@@ -1,6 +1,7 @@
-﻿<Window x:Class="FlashMemo.View.UserSelectWindow"
+<Window x:Class="FlashMemo.View.UserSelectWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:svgc="clr-namespace:SharpVectors.Converters;assembly=SharpVectors.Converters.Wpf"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:FlashMemo.View"
@@ -140,22 +141,38 @@
                                 Grid.Column="1"
                                 Orientation="Horizontal"
                                 VerticalAlignment="Center">
+                                <StackPanel.Style>
+                                    <Style TargetType="StackPanel">
+                                        <Setter Property="Visibility" Value="Hidden"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsMouseOver, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                            <DataTrigger Binding="{Binding IsKeyboardFocusWithin, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                <Setter Property="Visibility" Value="Visible"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </StackPanel.Style>
 
-                                <Button
-                                    Content="Rename"
-                                    Command="{Binding BeginRenameCommand}"
-                                    Style="{StaticResource NavButtonStyle}"
-                                    Width="80"
-                                    IsEnabled="{Binding IsRenaming, Converter={StaticResource InverseBoolConverter}}"
-                                    Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisConverter}}"/>
+                                <Button Width="38" Height="36"
+                                        ToolTip="Rename user" AutomationProperties.Name="Rename user"
+                                        Command="{Binding BeginRenameCommand}"
+                                        Style="{StaticResource NavButtonStyle}"
+                                        Visibility="{Binding IsRenaming, Converter={StaticResource InverseBoolToVisConverter}}">
+                                    <Image Width="20" Height="20"
+                                           Source="{svgc:SvgImage Source=/Assets/Icons/edit.svg, AppName=FlashMemo}"/>
+                                </Button>
 
-                                <Button
-                                    Content="Delete"
-                                    Command="{Binding DataContext.RemoveUserCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                    CommandParameter="{Binding}"
-                                    Style="{StaticResource NavButtonStyle}"
-                                    Width="80"
-                                    Margin="6,0,0,0"/>
+                                <Button Width="38" Height="36" Margin="6,0,0,0"
+                                        ToolTip="Remove user (Del)" AutomationProperties.Name="Remove user"
+                                        AutomationProperties.AcceleratorKey="Delete"
+                                        Command="{Binding DataContext.RemoveUserCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                        CommandParameter="{Binding}"
+                                        Style="{StaticResource NavButtonStyle}">
+                                    <Image Width="20" Height="20"
+                                           Source="{svgc:SvgImage Source=/Assets/Icons/delete_user.svg, AppName=FlashMemo}"/>
+                                </Button>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -173,28 +190,47 @@
             VerticalAlignment="Center">
 
             <!-- New user name -->
-            <TextBox
-                x:Name="NewUserNameBox"
-                KeyDown="NewUserNameBox_KeyDown"
-                Text="{Binding NewUsernameField, UpdateSourceTrigger=PropertyChanged}"
-                TextChanged="NewUserNameBox_TextChanged"
-                Width="200"
-                Height="36"
-                Margin="0,0,10,0"
-                VerticalContentAlignment="Center"
-                FontSize="16"
-                ToolTip="Enter new user name"
-                Background="#3F000000"
-                Foreground="White"
-                BorderBrush="{StaticResource NavBorderBrush}"
-                BorderThickness="1" CaretBrush="White"/>
+            <Grid Width="200" Height="36" Margin="0,0,10,0">
+                <TextBox
+                    x:Name="NewUserNameBox"
+                    AutomationProperties.Name="Username"
+                    KeyDown="NewUserNameBox_KeyDown"
+                    Text="{Binding NewUsernameField, UpdateSourceTrigger=PropertyChanged}"
+                    TextChanged="NewUserNameBox_TextChanged"
+                    VerticalContentAlignment="Center"
+                    Padding="8,0"
+                    FontSize="16"
+                    Background="#3F000000"
+                    Foreground="White"
+                    BorderBrush="{StaticResource NavBorderBrush}"
+                    BorderThickness="1" CaretBrush="White"/>
+                <TextBlock Text="Enter username…" FontSize="16" Foreground="#D3E5F5"
+                           IsHitTestVisible="False" VerticalAlignment="Center" Margin="9,0,9,0">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding Text, ElementName=NewUserNameBox}" Value="">
+                                    <Setter Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
+            </Grid>
 
             <!-- Create button -->
             <Button
                 Style="{StaticResource NavButtonStyle}"
-                Content="Create User"
+                AutomationProperties.Name="Create user"
                 Name="CreateButton"
-                Click="CreateButton_Click" Width="106"/>
+                Click="CreateButton_Click" Width="106" Height="36">
+                <StackPanel Orientation="Horizontal">
+                    <Image Width="18" Height="18" Margin="0,0,6,0"
+                           Source="{svgc:SvgImage Source=/Assets/Icons/user_add.svg, AppName=FlashMemo}"/>
+                    <TextBlock Text="Create" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
 
         </StackPanel>
     </Grid>

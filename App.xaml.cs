@@ -1,4 +1,5 @@
 ﻿using System.Windows;
+using System.Windows.Controls;
 using FlashMemo.View;
 using Microsoft.Extensions.DependencyInjection;
 using FlashMemo.Model.Persistence;
@@ -20,6 +21,12 @@ public partial class App : Application
     private ServiceProvider sp = null!;
     private Mutex? singleInstanceMutex;
     internal static bool IsFatalShutdownStarted { get; set; }
+
+    static App()
+    {
+        ToolTipService.InitialShowDelayProperty.OverrideMetadata(typeof(FrameworkElement),
+            new FrameworkPropertyMetadata(235));
+    }
 
     public App()
     {
@@ -224,6 +231,7 @@ public partial class App : Application
         #region SERVICES
         sc.AddTransient<IMainWindowBootstrapper, MainWindowBootstrapper>();
         sc.AddTransient<DisplayControlFactory>();
+        sc.AddSingleton<INoteHasher, NoteHasher>();
         sc.AddSingleton<INoteComparer, XamlNoteComparer>();
         sc.AddSingleton<INoteSerializer, XamlNoteSerializer>();
         sc.AddSingleton<IExportService, ExportService>();

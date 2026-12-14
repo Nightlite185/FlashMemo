@@ -55,7 +55,7 @@ public class ExportIntegrationTests : IDisposable
 
         bool closed = false;
         var net = Helpers.GetSafetyNet(dialogs.Object);
-        var exporter = new ExportService(new XamlNoteSerializer(), new CardQueryService(factory, counter, options), dialogs.Object, net);
+        var exporter = new ExportService(new XamlNoteSerializer(), new CardQueryService(factory, counter, options, net), dialogs.Object, net);
         var vm = await new ExportVMF(exporter, counter, dialogs.Object, net)
             .TryCreateAsync(7, [root], () => closed = true);
         vm.Should().NotBeNull();
@@ -83,7 +83,7 @@ public class ExportIntegrationTests : IDisposable
             using var reader = new CsvReader(new StreamReader(vm.MyPath), CultureInfo.InvariantCulture);
             reader.Read().Should().BeTrue();
             reader.ReadHeader();
-            reader.HeaderRecord.Should().Equal("Front content", "Back content", "Deck", "Due date", "Tags");
+            reader.HeaderRecord.Should().Equal("Front content", "Back content", "Deck", "Due date", "Tags", "State");
             reader.Read().Should().BeTrue();
             reader.GetField("Front content").Should().Be("Root front");
             reader.GetField("Deck").Should().Be("Root");
@@ -115,7 +115,7 @@ public class ExportIntegrationTests : IDisposable
         {
             Id = id, UserId = userId, DeckId = deckId,
             Created = new DateTime(2026, 10, 1).AddMinutes(id),
-            Note = StandardNote.Create(
+            Note = StandardNote.CreateHashless(
                 $"<FlowDocument xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Paragraph><Bold>{front}</Bold></Paragraph></FlowDocument>",
                 "<FlowDocument xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"><Paragraph>answer<LineBreak/>second line</Paragraph></FlowDocument>")
         };

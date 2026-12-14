@@ -24,8 +24,8 @@ public class ExportServiceTests : IDisposable
         var serializer = new Mock<INoteSerializer>(MockBehavior.Strict);
         serializer.Setup(service => service.Serialize(cards)).Returns(new (CardEntity, Note)[]
         {
-            (cards[0], StandardNote.Create("żółw", "turtle")),
-            (cards[1], StandardNote.Create("", "empty-front"))
+            (cards[0], StandardNote.CreateHashless("żółw", "turtle")),
+            (cards[1], StandardNote.CreateHashless("", "empty-front"))
         });
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var service = Helpers.CreateExportService(serializer.Object, cards, dialogs.Object);
@@ -57,7 +57,7 @@ public class ExportServiceTests : IDisposable
         var serializer = new Mock<INoteSerializer>(MockBehavior.Strict);
         serializer.Setup(service => service.Serialize(cards)).Returns(new (CardEntity, Note)[]
         {
-            (card, StandardNote.Create("Quoted \"front\", żółw\nnext line", "back"))
+            (card, StandardNote.CreateHashless("Quoted \"front\", żółw\nnext line", "back"))
         });
         var service = Helpers.CreateExportService(serializer.Object, cards);
         string path = Path.Combine(directory.FullName, "export.csv");
@@ -98,7 +98,7 @@ public class ExportServiceTests : IDisposable
         {
             DeckId = 2,
             Deck = new Deck { Id = 2, Name = "Child" },
-            Note = StandardNote.Create("front", "back"),
+            Note = StandardNote.CreateHashless("front", "back"),
             Tags = [new Tag { Name = "żółw" }, new Tag { Name = "tag, with comma" }],
             Interval = TimeSpan.FromMinutes(12),
             State = CardState.Learning,
@@ -190,8 +190,8 @@ public class ExportServiceTests : IDisposable
             .Returns(DialogResult.Yes);
         CardEntity[] cards =
         [
-            new() { Note = StandardNote.Create(front, back) },
-            new() { Note = StandardNote.Create(front, back) }
+            new() { Note = StandardNote.CreateHashless(front, back) },
+            new() { Note = StandardNote.CreateHashless(front, back) }
         ];
         var serializer = new Mock<INoteSerializer>(MockBehavior.Strict);
         serializer.Setup(service => service.Serialize(cards)).Returns(cards.Select(card => (card, card.Note)).ToArray());
@@ -259,16 +259,28 @@ public class ExportServiceTests : IDisposable
         directory.GetFiles().Should().ContainSingle(file => file.FullName == path);
     }
 
-    [Fact]
-    public async Task TryExportTxtAsync_MissingDirectoryReturnsNullWithoutCreatingOutput()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingExportDirectory_ShowsInvalidPathBeforeLoadingCards(bool csv)
     {
-        string path = Path.Combine(directory.FullName, "missing", "export.txt");
+        string missingDirectory = Path.Combine(directory.FullName, "missing");
+        string path = Path.Combine(missingDirectory, csv ? "export.csv" : "export.txt");
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
-        dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
-            .Returns(DialogResult.Cancel);
-        var service = CreateTextExporter("content", dialogs.Object);
+        var query = new Mock<ICardQueryService>(MockBehavior.Strict);
+        var serializer = new Mock<INoteSerializer>(MockBehavior.Strict);
+        dialogs.Setup(service => service.ShowInvalidPath());
+        var service = new ExportService(serializer.Object, query.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
 
-        (await service.TryExportTxtAsync(path, 7, [], " - ", '\n')).Should().BeNull();
+        int? count = csv
+            ? await service.TryExportCsvAsync(path, 7, [], [], [])
+            : await service.TryExportTxtAsync(path, 7, [], " - ", '\n');
+
+        count.Should().BeNull();
+        query.VerifyNoOtherCalls();
+        serializer.VerifyNoOtherCalls();
+        dialogs.Verify(service => service.ShowInvalidPath(), Times.Once);
+        dialogs.VerifyNoOtherCalls();
         directory.GetFileSystemInfos().Should().BeEmpty();
     }
 
@@ -293,7 +305,7 @@ public class ExportServiceTests : IDisposable
 
     private static ExportService CreateTextExporter(string front, IDialogService dialogs)
     {
-        CardEntity[] cards = [new() { Note = StandardNote.Create(front, "answer") }];
+        CardEntity[] cards = [new() { Note = StandardNote.CreateHashless(front, "answer") }];
         var serializer = new Mock<INoteSerializer>(MockBehavior.Strict);
         serializer.Setup(service => service.Serialize(cards)).Returns(new[] { (cards[0], cards[0].Note) });
         return Helpers.CreateExportService(serializer.Object, cards, dialogs);

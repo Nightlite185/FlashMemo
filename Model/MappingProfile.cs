@@ -16,7 +16,8 @@ public sealed class MappingProfile: Profile
         CreateMap<CardEntity, Card>();
 
         CreateMap<Note, Note>().Include<StandardNote, StandardNote>();
-        CreateMap<StandardNote, StandardNote>();
+        CreateMap<StandardNote, StandardNote>()
+            .ForMember(note => note.HashedContent, opt => opt.AllowNull());
         CreateMap<Tag, Tag>()
             .ForMember(tag => tag.User, opt => opt.Ignore())
             .ForMember(tag => tag.Cards, opt => opt.Ignore());

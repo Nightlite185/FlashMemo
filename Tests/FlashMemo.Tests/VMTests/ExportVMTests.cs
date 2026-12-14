@@ -196,7 +196,7 @@ public class ExportVMTests : IDisposable
         var vm = await CreateViewModel();
         vm.Format = FileFormat.csv;
         vm.CsvColumns.Where(col => col.IsDefault).Select(col => col.Name)
-            .Should().Equal("Front content", "Back content", "Deck", "Due date");
+            .Should().Equal("Front content", "Back content", "Deck", "Due date", "State");
 
         foreach (var column in vm.CsvColumns)
             column.IsSelected = false;
@@ -317,7 +317,7 @@ public class ExportVMTests : IDisposable
         await vm.ConfirmCommand.ExecuteAsync(null);
 
         var records = ReadCsv(vm.MyPath);
-        records[0].Should().Equal("Front content", "Back content", "Deck", "Due date");
+        records[0].Should().Equal("Front content", "Back content", "Deck", "Due date", "State");
         records.Skip(1).Select(row => row[2]).Should().Equal(
             "Languages, \"daily\"",
             "Languages, \"daily\"/Spanish",
@@ -416,8 +416,8 @@ public class ExportVMTests : IDisposable
         {
             var records = ReadCsv(path);
             records.Should().HaveCount(2);
-            records[0].Should().Equal("Front content", "Back content", "Deck", "Due date");
-            records[1].Should().Equal("front 1", "back 1", "Deck", "N/A");
+            records[0].Should().Equal("Front content", "Back content", "Deck", "Due date", "State");
+            records[1].Should().Equal("front 1", "back 1", "Deck", "N/A", "New");
         }
         confirmations.Should().Be(destinationExists ? 1 : 0);
         closed.Should().Be(1);
@@ -505,7 +505,7 @@ public class ExportVMTests : IDisposable
 
         await vm.ConfirmCommand.ExecuteAsync(null);
 
-        ReadCsv(vm.MyPath)[1].Should().Equal("front 1", "back 1", "Standalone", "N/A");
+        ReadCsv(vm.MyPath)[1].Should().Equal("front 1", "back 1", "Standalone", "N/A", "New");
         query.Verify(service => service.GetAllFromUser(7), Times.Once);
         query.VerifyNoOtherCalls();
         serializer.Verify(service => service.Serialize(cards), Times.Once);
@@ -589,7 +589,7 @@ public class ExportVMTests : IDisposable
             UserId = 7,
             DeckId = deck.Id,
             Deck = deck.ToEntity(),
-            Note = StandardNote.Create($"front {deck.Id}", $"back {deck.Id}")
+            Note = StandardNote.CreateHashless($"front {deck.Id}", $"back {deck.Id}")
         };
 
     private static List<string[]> ReadCsv(string path)

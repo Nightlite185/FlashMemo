@@ -34,7 +34,17 @@ public sealed partial class BrowseVM(ICardQueryService cardQueryS, FiltersVM fil
             UpdateVisibleCardsCount();
         }
     } = "";
-    
+
+    internal void UpdateSelection(IEnumerable<CardVM> selection)
+    {
+        var selected = selection.ToHashSet();
+        
+        foreach (var card in cards)
+            card.IsSelected = selected.Contains(card);
+
+        SelectedCount = selected.Count;
+    }
+
     public IReadOnlyCollection<CardVM> GetSelectedCards()
     {
         var selected = cards

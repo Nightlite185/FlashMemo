@@ -14,7 +14,8 @@ using Microsoft.EntityFrameworkCore;
 namespace FlashMemo.Services;
 
 /// <summary>Provides methods for importing cards. Those methods handle their own exceptions and shouldn't be wrapped in another layer of net from the VM.</summary>
-public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogService dialogs, SafetyNet net, INoteSerializer serializer) : DbDependentClass(dbFactory), IImportService
+public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogService dialogs, SafetyNet net,
+                            INoteSerializer serializer, INoteHasher noteHasher) : DbDependentClass(dbFactory), IImportService
 {
     private static readonly TimeSpan MaxImportedInterval = TimeSpan.FromDays(3_650);
 
@@ -72,7 +73,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
         var prepared = net.TryUnsafeSync(
             action: () => notes.Select(note => CardEntity.CreateNew(
-                serializer.Deserialize(note.front, note.back), deck, tags: [])).ToArray(),
+                CreateImportedNote(note.front, note.back), deck, tags: [])).ToArray(),
             actionTried: "convert the text file into cards",
             retry: false);
 
@@ -156,6 +157,16 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
     private static bool HasNoteContent(string? front, string? back)
         => !string.IsNullOrWhiteSpace(front) && !string.IsNullOrWhiteSpace(back);
+
+    private StandardNote CreateImportedNote(string front, string back)
+    {
+        var plainNote = StandardNote.CreateHashless(front, back);
+        noteHasher.RegenerateFromPlainText(plainNote);
+
+        var note = serializer.Deserialize(front, back);
+        note.HashedContent = plainNote.HashedContent;
+        return note;
+    }
 
     private async Task<string?> ReadImportText(string path)
     {
@@ -293,7 +304,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
                 dto.Tags, tagsByName,
                 userId, newTagsFound);
 
-            var note = serializer.Deserialize(
+            var note = CreateImportedNote(
                 dto.FrontContent, dto.BackContent);
 
             var card = CardEntity.CreateNew(

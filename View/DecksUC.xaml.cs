@@ -207,6 +207,35 @@ public partial class DecksUC: UserControl
         });
     }
 
+    private void DeckTree_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Enter or Key.Space or Key.Delete) ||
+            e.KeyboardDevice.Modifiers != ModifierKeys.None ||
+            e.OriginalSource is not Visual source ||
+            FindAncestor<TextBox>(source) is not null ||
+            FindAncestor<ButtonBase>(source) is not null ||
+            DataContext is not DecksVM { CurrentPopup: null } vm)
+        {
+            return;
+        }
+
+        if (e.Key == Key.Delete)
+        {
+            e.Handled = true;
+            if (!e.IsRepeat && vm.SelectedDecks.Count > 0 && vm.RemoveDeckCommand.CanExecute(null))
+                vm.RemoveDeckCommand.Execute(null);
+
+            return;
+        }
+
+        if ((DeckTree.CurrentItem ?? DeckTree.SelectedItem) is not DeckNode { IsRenaming: false } deck)
+            return;
+
+        e.Handled = true;
+        if (!e.IsRepeat && vm.ShowReviewCommand.CanExecute(deck))
+            vm.ShowReviewCommand.Execute(deck);
+    }
+
     private void DeckTree_KeyDown(object sender, KeyEventArgs e)
     {
         if (DataContext is not DecksVM vm)

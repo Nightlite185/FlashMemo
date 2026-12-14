@@ -1,6 +1,7 @@
 <UserControl x:Class="FlashMemo.View.DecksUC"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:svgc="clr-namespace:SharpVectors.Converters;assembly=SharpVectors.Converters.Wpf"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
              xmlns:local="clr-namespace:FlashMemo.View" 
@@ -12,6 +13,25 @@
              d:DataContext="{d:DesignInstance Type=windows:DecksVM}"
              mc:Ignorable="d" 
              d:DesignHeight="450" d:DesignWidth="800">
+    <UserControl.Resources>
+        <GridLength x:Key="DeckCountColumnWidth">100</GridLength>
+        <Style x:Key="HeatmapYearButtonStyle" TargetType="Button" BasedOn="{StaticResource DeckOptionsButtonStyle}">
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="34"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="Opacity" Value="0.85"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Opacity" Value="1"/>
+                </Trigger>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.4"/>
+                    <Setter Property="Cursor" Value="Arrow"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+    </UserControl.Resources>
+
     <Grid MouseDown="Root_MouseDown">
 
         <Grid.RowDefinitions>
@@ -56,9 +76,9 @@
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="34"/>
                         <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="80"/>
-                        <ColumnDefinition Width="80"/>
-                        <ColumnDefinition Width="80"/>
+                        <ColumnDefinition Width="{StaticResource DeckCountColumnWidth}"/>
+                        <ColumnDefinition Width="{StaticResource DeckCountColumnWidth}"/>
+                        <ColumnDefinition Width="{StaticResource DeckCountColumnWidth}"/>
                         <ColumnDefinition Width="32"/>
                     </Grid.ColumnDefinitions>
 
@@ -70,35 +90,35 @@
                         Foreground="{StaticResource DeckDimBrush}"
                         VerticalAlignment="Center"/>
 
-                    <Border Grid.Column="2">
-                        <TextBlock
-                            Text="New"
-                            FontSize="14"
-                            FontWeight="Bold"
-                            Foreground="{StaticResource DeckNewBrush}"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"/>
-                    </Border>
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Rectangle Width="20" Height="20" Margin="0,0,6,0" Fill="{StaticResource DeckNewBrush}">
+                            <Rectangle.OpacityMask>
+                                <ImageBrush ImageSource="{svgc:SvgImage Source=/Assets/Icons/new_cards.svg, AppName=FlashMemo}" Stretch="Uniform"/>
+                            </Rectangle.OpacityMask>
+                        </Rectangle>
+                        <TextBlock Text="New" FontSize="15" FontWeight="Bold"
+                                   Foreground="{StaticResource DeckNewBrush}" VerticalAlignment="Center"/>
+                    </StackPanel>
 
-                    <Border Grid.Column="3">
-                        <TextBlock
-                            Text="Learning"
-                            FontSize="14"
-                            FontWeight="Bold"
-                            Foreground="{StaticResource DeckLearnBrush}"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"/>
-                    </Border>
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Rectangle Width="20" Height="20" Margin="0,0,6,0" Fill="{StaticResource DeckLearnBrush}">
+                            <Rectangle.OpacityMask>
+                                <ImageBrush ImageSource="{svgc:SvgImage Source=/Assets/Icons/learning_cards.svg, AppName=FlashMemo}" Stretch="Uniform"/>
+                            </Rectangle.OpacityMask>
+                        </Rectangle>
+                        <TextBlock Text="Learning" FontSize="15" FontWeight="Bold"
+                                   Foreground="{StaticResource DeckLearnBrush}" VerticalAlignment="Center"/>
+                    </StackPanel>
 
-                    <Border Grid.Column="4">
-                        <TextBlock
-                            Text="Review"
-                            FontSize="14"
-                            FontWeight="Bold"
-                            Foreground="{StaticResource DeckDueBrush}"
-                            HorizontalAlignment="Center"
-                            VerticalAlignment="Center"/>
-                    </Border>
+                    <StackPanel Grid.Column="4" Orientation="Horizontal" HorizontalAlignment="Center">
+                        <Rectangle Width="20" Height="20" Margin="0,0,6,0" Fill="{StaticResource DeckDueBrush}">
+                            <Rectangle.OpacityMask>
+                                <ImageBrush ImageSource="{svgc:SvgImage Source=/Assets/Icons/review.svg, AppName=FlashMemo}" Stretch="Uniform"/>
+                            </Rectangle.OpacityMask>
+                        </Rectangle>
+                        <TextBlock Text="Review" FontSize="15" FontWeight="Bold"
+                                   Foreground="{StaticResource DeckDueBrush}" VerticalAlignment="Center"/>
+                    </StackPanel>
                 </Grid>
             </Border>
 
@@ -139,11 +159,12 @@
                 SelectedItems="{Binding SelectedDecks, Mode=OneWay}"
                 SelectionMode="Extended"
                 FullRowSelect="True"
-                ItemHeight="52"
+                ItemHeight="38"
                 Indentation="20"
                 ExpanderWidth="34"
                 SelectionBackgroundColor="#402A82DA"
                 FocusBorderColor="Transparent"
+                PreviewKeyDown="DeckTree_PreviewKeyDown"
                 KeyDown="DeckTree_KeyDown"
                 AllowDragging="True"
                 AllowDrop="True"
@@ -261,7 +282,8 @@
                                     <ContextMenu.Resources>
                                         <Style
                                             x:Key="SingleDeckMenuItemStyle"
-                                            TargetType="MenuItem">
+                                            TargetType="MenuItem"
+                                            BasedOn="{StaticResource {x:Type MenuItem}}">
 
                                             <Setter Property="Visibility" Value="Collapsed"/>
 
@@ -277,10 +299,30 @@
                                     </ContextMenu.Resources>
 
                                     <MenuItem
+                                        Header="Review deck"
+                                        InputGestureText="Enter / Space"
+                                        Style="{StaticResource SingleDeckMenuItemStyle}"
+                                        Command="{Binding DataContext.ShowReviewCommand,
+                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}"
+                                        CommandParameter="{Binding PlacementTarget.DataContext,
+                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                        <MenuItem.Icon>
+                                            <Image Width="16" Height="16"
+                                                   Source="{svgc:SvgImage Source=/Assets/Icons/review.svg, AppName=FlashMemo}"/>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
+
+                                    <MenuItem
                                         Header="Rename"
+                                        InputGestureText="F2"
                                         Style="{StaticResource SingleDeckMenuItemStyle}"
                                         Command="{Binding PlacementTarget.DataContext.BeginRenameCommand,
-                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                        <MenuItem.Icon>
+                                            <Image Width="16" Height="16"
+                                                   Source="{svgc:SvgImage Source=/Assets/Icons/edit.svg, AppName=FlashMemo}"/>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
 
                                     <MenuItem
                                         Header="Options"
@@ -288,7 +330,12 @@
                                         Command="{Binding DataContext.ShowDeckOptionsCommand,
                                             RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                         CommandParameter="{Binding PlacementTarget.DataContext,
-                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                        <MenuItem.Icon>
+                                            <Image Width="16" Height="16"
+                                                   Source="{svgc:SvgImage Source=/Assets/Icons/settings.svg, AppName=FlashMemo}"/>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
 
                                     <MenuItem
                                         Header="Create sub-deck"
@@ -296,11 +343,16 @@
                                         Command="{Binding DataContext.ShowCreateDeckCommand,
                                             RelativeSource={RelativeSource AncestorType=ContextMenu}}"
                                         CommandParameter="{Binding PlacementTarget.DataContext,
-                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                        <MenuItem.Icon>
+                                            <Image Width="16" Height="16"
+                                                   Source="{svgc:SvgImage Source=/Assets/Icons/stack-plus.svg, AppName=FlashMemo}"/>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
 
                                     <Separator>
                                         <Separator.Style>
-                                            <Style TargetType="Separator">
+                                            <Style TargetType="Separator" BasedOn="{StaticResource {x:Static MenuItem.SeparatorStyleKey}}">
                                                 <Setter Property="Visibility" Value="Collapsed"/>
                                                 <Style.Triggers>
                                                     <DataTrigger
@@ -318,24 +370,40 @@
                                         Header="Import"
                                         Style="{StaticResource SingleDeckMenuItemStyle}"
                                         Command="{Binding DataContext.ShowImportMenuCommand,
-                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                        <MenuItem.Icon>
+                                            <Image Width="16" Height="16"
+                                                   Source="{svgc:SvgImage Source=/Assets/Icons/import.svg, AppName=FlashMemo}"/>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
 
                                     <MenuItem
                                         Header="Export"
                                         IsEnabled="True"
-                                        Command="{Binding ShowExportMenuCommand}"/>
+                                        Command="{Binding ShowExportMenuCommand}">
+                                        <MenuItem.Icon>
+                                            <Image Width="16" Height="16"
+                                                   Source="{svgc:SvgImage Source=/Assets/Icons/export_2.svg, AppName=FlashMemo}"/>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
 
                                     <MenuItem
                                         Header="Delete"
+                                        InputGestureText="Del"
                                         Command="{Binding DataContext.RemoveDeckCommand,
-                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}"/>
+                                            RelativeSource={RelativeSource AncestorType=ContextMenu}}">
+                                        <MenuItem.Icon>
+                                            <Image Width="16" Height="16"
+                                                   Source="{svgc:SvgImage Source=/Assets/Icons/delete.svg, AppName=FlashMemo}"/>
+                                        </MenuItem.Icon>
+                                    </MenuItem>
                                 </ContextMenu>
                             </Grid.ContextMenu>
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="*" />
-                                <ColumnDefinition Width="80" />
-                                <ColumnDefinition Width="80" />
-                                <ColumnDefinition Width="80" />
+                                <ColumnDefinition Width="{StaticResource DeckCountColumnWidth}" />
+                                <ColumnDefinition Width="{StaticResource DeckCountColumnWidth}" />
+                                <ColumnDefinition Width="{StaticResource DeckCountColumnWidth}" />
                                 <ColumnDefinition Width="32" />
                             </Grid.ColumnDefinitions>
 
@@ -399,15 +467,19 @@
 
                             <Button
                                 Grid.Column="4"
-                                Content="⚙"
+                                AutomationProperties.Name="Deck actions"
                                 Style="{StaticResource DeckOptionsButtonStyle}"
-                                Click="DeckCtxButton_Click">
+                                Click="DeckCtxButton_Click"
+                                ToolTip="Deck actions">
                                 <Button.Visibility>
                                     <Binding
                                         Path="IsMouseOver"
                                         RelativeSource="{RelativeSource AncestorType=syncfusion:TreeViewItem}"
                                         Converter="{StaticResource BoolToVisConverter}"/>
                                 </Button.Visibility>
+
+                                <Image Width="16" Height="16"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/settings.svg, AppName=FlashMemo}"/>
                             </Button>
                         </Grid>
                     </DataTemplate>
@@ -435,9 +507,9 @@
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="34"/>
                     <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="80"/>
-                    <ColumnDefinition Width="80"/>
-                    <ColumnDefinition Width="80"/>
+                    <ColumnDefinition Width="{StaticResource DeckCountColumnWidth}"/>
+                    <ColumnDefinition Width="{StaticResource DeckCountColumnWidth}"/>
+                    <ColumnDefinition Width="{StaticResource DeckCountColumnWidth}"/>
                     <ColumnDefinition Width="32"/>
                 </Grid.ColumnDefinitions>
 
@@ -453,7 +525,7 @@
         <Border
             Grid.Row="1"
             Margin="20,6,20,14"
-            Padding="14,12"
+            Padding="14,10,14,6"
             Background="#26000000"
             BorderBrush="#2AFFFFFF"
             BorderThickness="1"
@@ -470,25 +542,25 @@
 
                 <Button
                     Grid.Column="0"
-                    Content="◀"
-                    Width="34"
-                    Height="34"
-                    Margin="0,20,10,0"
-                    FontSize="16"
-                    FontWeight="Bold"
-                    VerticalAlignment="Top"
-                    Style="{StaticResource NavButtonStyle}"
+                    AutomationProperties.Name="Show previous year"
+                    Margin="0,0,10,0"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource HeatmapYearButtonStyle}"
                     Command="{Binding Heatmap.ShiftYearBackCommand}"
-                    ToolTip="Show previous year"/>
+                    ToolTip="Show previous year">
+                    <Image Width="34" Height="34"
+                           Source="{svgc:SvgImage Source=/Assets/Icons/prev_year.svg, AppName=FlashMemo}"/>
+                </Button>
 
                 <StackPanel Grid.Column="1">
-                    <TextBlock
-                        Text="Review heatmap"
-                        FontSize="16"
-                        FontWeight="SemiBold"
-                        Foreground="#FFE6EDF3"
-                        HorizontalAlignment="Center"
-                        Margin="0,0,0,10"/>
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Margin="0,0,0,10">
+                        <Image Width="20" Height="20" Margin="0,0,6,0"
+                               Source="{svgc:SvgImage Source=/Assets/Icons/review_heatmap.svg, AppName=FlashMemo}"/>
+                        <TextBlock Text="Review heatmap" FontSize="16" FontWeight="SemiBold"
+                                   Foreground="#FFE6EDF3" VerticalAlignment="Center"/>
+                        <TextBlock Text="{Binding Heatmap.HeatmapYear}" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="#B6C7D9" VerticalAlignment="Center" Margin="10,0,0,0"/>
+                    </StackPanel>
 
                     <ScrollViewer
                         HorizontalScrollBarVisibility="Auto"
@@ -559,7 +631,6 @@
                                                         Margin="1"
                                                         CornerRadius="2"
                                                         BorderThickness="1"
-                                                        ToolTipService.InitialShowDelay="0"
                                                         Background="{Binding Intensity,
                                                             Converter={StaticResource ActivityIntensityToBrushConverter},
                                                             ConverterParameter=ActivityHeatBlue}">
@@ -576,14 +647,14 @@
                                                         </Border.Style>
 
                                                         <Border.ToolTip>
-                                                            <StackPanel>
-                                                                <TextBlock
-                                                                    Foreground="Black"
-                                                                    Text="{Binding Date, StringFormat={}{0:yyyy-MM-dd}}"/>
-                                                                <TextBlock
-                                                                    Foreground="Black"
-                                                                    Text="{Binding ReviewCount, StringFormat={}{0} reviews}"/>
-                                                            </StackPanel>
+                                                            <ToolTip DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                                <StackPanel>
+                                                                    <TextBlock FontWeight="SemiBold"
+                                                                               Text="{Binding Date, StringFormat={}{0:ddd, d MMM yyyy}}"/>
+                                                                    <TextBlock Margin="0,3,0,0" Foreground="#A9B6C5"
+                                                                               Text="{Binding ReviewCount, StringFormat='Reviews: {0:N0}'}"/>
+                                                                </StackPanel>
+                                                            </ToolTip>
                                                         </Border.ToolTip>
                                                     </Border>
                                                 </DataTemplate>
@@ -594,52 +665,55 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
                     </ScrollViewer>
-
-                    <TextBlock
-                        Margin="0,10,0,0"
-                        FontSize="13"
-                        FontWeight="SemiBold"
-                        Foreground="#FFE6EDF3"
-                        HorizontalAlignment="Center"
-                        Text="{Binding Heatmap.HeatmapYear}"/>
                 </StackPanel>
 
                 <Button
                     Grid.Column="2"
-                    Content="▶"
-                    Width="34"
-                    Height="34"
-                    Margin="10,20,0,0"
-                    FontSize="16"
-                    FontWeight="Bold"
-                    VerticalAlignment="Top"
-                    Style="{StaticResource NavButtonStyle}"
+                    AutomationProperties.Name="Show next year"
+                    Margin="10,0,0,0"
+                    VerticalAlignment="Center"
+                    Style="{StaticResource HeatmapYearButtonStyle}"
                     Command="{Binding Heatmap.ShiftYearForwardCommand}"
-                    ToolTip="Show next year"/>
+                    ToolTip="Show next year">
+                    <Image Width="34" Height="34"
+                           Source="{svgc:SvgImage Source=/Assets/Icons/next_year.svg, AppName=FlashMemo}"/>
+                </Button>
             </Grid>
         </Border>
 
         <!-- Refresh Decks Button -->
         <Button
             Grid.Row="2"
-            Content="Refresh decks"
+            AutomationProperties.Name="Refresh decks"
             Command="{Binding ReloadDomainCommand}"
             Style="{StaticResource NavButtonStyle}"
-            Width="125"
+            Width="144"
             Height="45"
             HorizontalAlignment="Center"
-            Margin="0,0,150,20"/>
+            Margin="0,0,150,20">
+            <StackPanel Orientation="Horizontal">
+                <Image Width="18" Height="18" Margin="0,0,6,0"
+                       Source="{svgc:SvgImage Source=/Assets/Icons/reload.svg, AppName=FlashMemo}"/>
+                <TextBlock Text="Refresh decks" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Button>
 
         <!-- Create Deck Button -->
         <Button
             Grid.Row="2"
-            Content="Create Deck"
+            AutomationProperties.Name="Create Deck"
             Command="{Binding ShowCreateDeckCommand}"
             Style="{StaticResource NavButtonStyle}"
-            Width="120"
+            Width="136"
             Height="45"
             HorizontalAlignment="Center"
-            Margin="150,0,0,20"/>
+            Margin="150,0,0,20">
+            <StackPanel Orientation="Horizontal">
+                <Image Width="18" Height="18" Margin="0,0,6,0"
+                       Source="{svgc:SvgImage Source=/Assets/Icons/stack-plus.svg, AppName=FlashMemo}"/>
+                <TextBlock Text="Create Deck" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Button>
 
         <!-- Popup Overlay -->
         <Grid

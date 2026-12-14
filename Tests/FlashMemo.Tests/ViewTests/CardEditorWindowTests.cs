@@ -36,6 +36,20 @@ public class CardEditorWindowTests(WpfTestHost host)
     });
 
     [Theory]
+    [InlineData("Capital of Poland?", "Warsaw")]
+    [InlineData("  front  ", "back\nnext line\t ")]
+    public Task UntouchedImportedEditor_ClosesWithoutWarningAfterLayout(string front, string back) => host.Run(() =>
+    {
+        var note = new XamlNoteSerializer().Deserialize(front, back);
+        using var flow = CreateFlow(note: note);
+
+        flow.Window.Close();
+
+        flow.Closed.Should().BeTrue();
+        flow.Dialogs.Verify(dialog => dialog.ShowWarning(It.IsAny<string>(), "Unsaved changes", DialogButtons.YesNo), Times.Never);
+    });
+
+    [Theory]
     [InlineData("bold")]
     [InlineData("italic")]
     [InlineData("colour")]
@@ -194,7 +208,7 @@ public class CardEditorWindowTests(WpfTestHost host)
         }
     });
 
-    private static Flow CreateFlow(string blocks = "<Paragraph><Run>front</Run></Paragraph>")
+    private static Flow CreateFlow(string blocks = "<Paragraph><Run>front</Run></Paragraph>", StandardNote? note = null)
     {
         // Use the app's embedded key without starting App or touching the user's database.
         using (var stream = typeof(App).Assembly.GetManifestResourceStream("FlashMemo.SyncfusionLicense"))
@@ -211,7 +225,7 @@ public class CardEditorWindowTests(WpfTestHost host)
         {
             Id = 1, UserId = 7, DeckId = 2, NoteId = 3,
             Deck = new Deck { Id = 2, UserId = 7, Name = "Deck" },
-            Note = new StandardNote
+            Note = note ?? new StandardNote
             {
                 Id = 3,
                 FrontContent = $"<FlowDocument xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\">{blocks}</FlowDocument>",
@@ -225,17 +239,25 @@ public class CardEditorWindowTests(WpfTestHost host)
             .Returns(DialogResult.No);
         dialogs.Setup(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK)).Returns(DialogResult.OK);
         var service = new Mock<ICardService>(MockBehavior.Strict);
-        var vm = new CardEditorVM(service.Object, null!, new VMEventBus(), null!, card,
-            NullLogger<CardEditorVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+        var hasher = new Mock<INoteHasher>();
+        hasher.Setup(noteHasher => noteHasher.TryRegenerate(It.IsAny<Note>())).Returns(true);
+        var options = new Mock<IUserOptionsService>();
+        options.Setup(userOptions => userOptions.GetFromUser(card.UserId))
+            .ReturnsAsync(new UserOptions { CheckDuplicates = false });
+        var vm = new CardEditorVM(service.Object, null!, new VMEventBus(), hasher.Object, null!, card,
+            options.Object, NullLogger<CardEditorVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object),
+            Mock.Of<ICardQueryService>());
         vm.Initialize(null!, Mock.Of<ICardTagsVM>());
         var window = new EditCardWindow { VM = vm };
         new WindowService(null!, null!, null!, null!, null!, null!, null!,
             Helpers.GetSafetyNet(dialogs.Object), NullLogger<WindowService>.Instance)
             .WireEvents(vm, window);
         window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
-        window.Measure(new Size(900, 650));
-        window.Arrange(new Rect(0, 0, 900, 650));
-        window.UpdateLayout();
+        // The window stays hidden, so lay out the content to apply the RichTextBox templates.
+        var content = (FrameworkElement)window.Content;
+        content.Measure(new Size(900, 650));
+        content.Arrange(new Rect(0, 0, 900, 650));
+        content.UpdateLayout();
         Pump();
         var flow = new Flow(window, vm, card, service, dialogs);
         window.Closed += (_, _) => flow.Closed = true;

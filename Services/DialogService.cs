@@ -144,7 +144,7 @@ public sealed class WpfDialogService : IDialogService
     public void ShowInvalidPath()
     {
         DialogService.ShowError(
-            message: "Given path is invalid or does not exist. Please make sure it's valid."
+            message: "Given path is invalid or does not exist. Please change it and try again."
         );
     }
 }

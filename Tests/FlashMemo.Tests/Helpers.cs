@@ -5,6 +5,7 @@ using FlashMemo.Model;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -15,6 +16,15 @@ public static class Helpers
 {
     public static SafetyNet GetSafetyNet(IDialogService? dialogs = null)
         => new(NullLogger<SafetyNet>.Instance, dialogs ?? Mock.Of<IDialogService>());
+
+    public static ImportService CreateImportService(IDbContextFactory<AppDbContext> factory, IDialogService dialogs,
+        INoteSerializer? serializer = null)
+    {
+        serializer ??= new XamlNoteSerializer();
+        var net = GetSafetyNet(dialogs);
+        var hasher = new NoteHasher(serializer, net, factory, NullLogger<NoteHasher>.Instance);
+        return new ImportService(factory, dialogs, net, serializer, hasher);
+    }
 
     public static ExportService CreateExportService(INoteSerializer serializer, IList<CardEntity> cards,
         IDialogService? dialogs = null)

@@ -20,7 +20,7 @@ public class OptionsSaveWorkflowTests
     {
         var service = new Mock<IUserOptionsService>();
         var original = UserOptions.CreateDefault();
-        var updated = original with { ShowHeatmap = !original.ShowHeatmap, ConfirmTagDeletion = false };
+        var updated = original with { ShowHeatmap = !original.ShowHeatmap, ConfirmTagDeletion = false, CheckDuplicates = false };
         service.Setup(repo => repo.GetFromUser(7)).ReturnsAsync(original);
         service.Setup(repo => repo.Update(7, It.IsAny<UserOptions>()))
             .Returns(succeeds ? Task.CompletedTask : Task.FromException(new IOException()));
@@ -31,8 +31,10 @@ public class OptionsSaveWorkflowTests
             NullLogger<UserOptionsMenuVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
         await vm.InitAsync();
         vm.Options.ConfirmTagDeletion.Should().BeTrue();
+        vm.Options.CheckDuplicates.Should().BeTrue();
         vm.Options.ShowHeatmap = updated.ShowHeatmap;
         vm.Options.ConfirmTagDeletion = updated.ConfirmTagDeletion;
+        vm.Options.CheckDuplicates = updated.CheckDuplicates;
         bool closed = false;
         vm.OnCloseRequest += () => closed = true;
 
@@ -44,6 +46,7 @@ public class OptionsSaveWorkflowTests
         closed.Should().Be(succeeds && !fromClosing);
         vm.Options.ShowHeatmap.Should().Be(updated.ShowHeatmap);
         vm.Options.ConfirmTagDeletion.Should().BeFalse();
+        vm.Options.CheckDuplicates.Should().BeFalse();
         vm.GetPrivateField<UserOptions>("lastSaved").Should().Be(succeeds ? updated : original);
         bus.Verify(events => events.NotifyUserOpt(), succeeds ? Times.Once() : Times.Never());
         service.Verify(repo => repo.Update(7, updated), Times.Once);

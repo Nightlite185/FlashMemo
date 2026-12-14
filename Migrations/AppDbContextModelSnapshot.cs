@@ -195,12 +195,17 @@ namespace FlashMemo.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<byte[]>("HashedContent")
+                        .HasColumnType("BLOB");
+
                     b.Property<string>("NoteType")
                         .IsRequired()
                         .HasMaxLength(8)
                         .HasColumnType("TEXT");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("HashedContent");
 
                     b.ToTable("Notes", (string)null);
 
@@ -509,6 +514,9 @@ namespace FlashMemo.Migrations
                     b.OwnsOne("FlashMemo.Model.Persistence.UserOptions", "Options", b1 =>
                         {
                             b1.Property<long>("UserEntityId")
+                                .HasColumnType("INTEGER");
+
+                            b1.Property<bool>("CheckDuplicates")
                                 .HasColumnType("INTEGER");
 
                             b1.Property<bool>("ConfirmCardDeletion")

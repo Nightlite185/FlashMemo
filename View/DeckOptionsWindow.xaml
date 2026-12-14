@@ -1,7 +1,9 @@
 ﻿<Window x:Class="FlashMemo.View.DeckOptionsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" 
+        xmlns:svgc="clr-namespace:SharpVectors.Converters;assembly=SharpVectors.Converters.Wpf"
         xmlns:wrappers="clr-namespace:FlashMemo.ViewModel.Wrappers" 
+        xmlns:model="clr-namespace:FlashMemo.Model.Persistence"
         xmlns:helpers="clr-namespace:FlashMemo.Helpers"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:xceed="http://schemas.xceed.com/wpf/xaml/toolkit"
@@ -16,7 +18,21 @@
 
     <Window.Resources>
         <helpers:EnumEqualsConverter x:Key="EnumEqualsConverter"/>
-        <helpers:SortingDirectionToArrowConverter x:Key="DirectionArrow"/>
+
+        <DataTemplate x:Key="SortDirectionTemplate">
+            <Grid>
+                <Image x:Name="AscendingIcon" Width="18" Height="18"
+                       Source="{svgc:SvgImage Source=/Assets/Icons/up.svg, AppName=FlashMemo}"/>
+                <Image x:Name="DescendingIcon" Width="18" Height="18" Visibility="Collapsed"
+                       Source="{svgc:SvgImage Source=/Assets/Icons/down.svg, AppName=FlashMemo}"/>
+            </Grid>
+            <DataTemplate.Triggers>
+                <DataTrigger Binding="{Binding}" Value="{x:Static model:SortingDirection.Descending}">
+                    <Setter TargetName="AscendingIcon" Property="Visibility" Value="Collapsed"/>
+                    <Setter TargetName="DescendingIcon" Property="Visibility" Value="Visible"/>
+                </DataTrigger>
+            </DataTemplate.Triggers>
+        </DataTemplate>
 
         <DataTemplate x:Key="EnumReadableItemTemplate">
             <TextBlock
@@ -27,7 +43,6 @@
                TargetType="TextBlock"
                BasedOn="{StaticResource OptionsLabelStyle}">
             <Setter Property="Cursor" Value="Help"/>
-            <Setter Property="ToolTipService.InitialShowDelay" Value="235"/>
             <Setter Property="ToolTipService.ShowDuration" Value="30000"/>
         </Style>
 
@@ -98,33 +113,67 @@
 
             <!-- Save -->
             <Button
-                Content="Save"
+                AutomationProperties.Name="Save deck options"
                 Style="{StaticResource NavButtonStyle}"
                 Command="{Binding SaveChangesCommand}"
                 DockPanel.Dock="Right"
-                Width="90"/>
+                Width="90">
+                <StackPanel Orientation="Horizontal">
+                    <Image Width="18" Height="18" Margin="0,0,6,0"
+                           Source="{svgc:SvgImage Source=/Assets/Icons/save.svg, AppName=FlashMemo}"/>
+                    <TextBlock Text="Save" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
 
-            <!-- Menu -->
-            <Menu DockPanel.Dock="Right" Margin="0,0,8,0">
-                <MenuItem Header="⋮" Height="40" Width="32">
-                    <MenuItem Header="Create new"
-                        Command="{Binding BeginCreatePresetCommand}"/>
-                    <MenuItem Header="Rename"
-                        Command="{Binding BeginRenameCurrentPresetCommand}"/>
-                    <Separator/>
+            <Button DockPanel.Dock="Right" Margin="0,0,8,0" Width="52" Focusable="True"
+                    Style="{StaticResource NavButtonStyle}"
+                    ToolTip="Preset actions" AutomationProperties.Name="Preset actions"
+                    Click="PresetActions_Click">
+                <Button.ContextMenu>
+                    <ContextMenu Placement="Bottom"
+                                 DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                        <MenuItem Header="Create new"
+                            Command="{Binding BeginCreatePresetCommand}">
+                            <MenuItem.Icon>
+                                <Image Width="16" Height="16"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/stack-plus.svg, AppName=FlashMemo}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="Rename"
+                            Command="{Binding BeginRenameCurrentPresetCommand}">
+                            <MenuItem.Icon>
+                                <Image Width="16" Height="16"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/edit.svg, AppName=FlashMemo}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <Separator/>
 
-                    <MenuItem Header="Clone"
-                        Command="{Binding ClonePresetCommand}"/>
-                    <MenuItem Header="Delete"
-                        Command="{Binding RemovePresetCommand}"
-                        IsEnabled="{Binding PresetEditable}"/>
-                    <MenuItem Header="Reset to Default"
-                        Command="{Binding ToDefaultCommand}"/>
-                    <MenuItem Header="Revert"
-                        Command="{Binding RevertChangesCommand}"/>
-
-                </MenuItem>
-            </Menu>
+                        <MenuItem Header="Clone" Command="{Binding ClonePresetCommand}">
+                            <MenuItem.Icon>
+                                <Image Width="16" Height="16"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/copy.svg, AppName=FlashMemo}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="Delete"
+                            Command="{Binding RemovePresetCommand}"
+                            IsEnabled="{Binding PresetEditable}">
+                            <MenuItem.Icon>
+                                <Image Width="16" Height="16"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/delete.svg, AppName=FlashMemo}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                        <MenuItem Header="Reset to Default"
+                            Command="{Binding ToDefaultCommand}">
+                            <MenuItem.Icon>
+                                <Image Width="16" Height="16"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/reset_to_default.svg, AppName=FlashMemo}"/>
+                            </MenuItem.Icon>
+                        </MenuItem>
+                    </ContextMenu>
+                </Button.ContextMenu>
+                <Image Width="24" Height="24"
+                       Source="{svgc:SvgImage Source=/Assets/Icons/more.svg, AppName=FlashMemo}"/>
+            </Button>
 
             <!-- Combo -->
             <Grid Margin="0,0,8,0">
@@ -151,6 +200,23 @@
                         </Style>
                     </ComboBox.Style>
 
+                    <ComboBox.Resources>
+                        <DataTemplate x:Key="DarkComboBoxArrowTemplate">
+                            <Grid>
+                                <Image x:Name="ClosedArrow" Width="18" Height="18"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/down.svg, AppName=FlashMemo}"/>
+                                <Image x:Name="OpenArrow" Width="18" Height="18" Visibility="Collapsed"
+                                       Source="{svgc:SvgImage Source=/Assets/Icons/up.svg, AppName=FlashMemo}"/>
+                            </Grid>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding}" Value="True">
+                                    <Setter TargetName="ClosedArrow" Property="Visibility" Value="Collapsed"/>
+                                    <Setter TargetName="OpenArrow" Property="Visibility" Value="Visible"/>
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                    </ComboBox.Resources>
+
                     <ComboBox.ItemContainerStyle>
                         <Style TargetType="ComboBoxItem">
                             <Setter Property="Width"
@@ -161,13 +227,13 @@
 
                     <ComboBox.ItemTemplate>
                         <DataTemplate>
-                            <TextBlock
-                                Foreground="White"
-                                TextTrimming="CharacterEllipsis">
-                                <Run Text="{Binding Name, Mode=OneWay}"/>
-                                <Run Text=" ("/>
-                                <Run Text="{Binding DeckCount, Mode=OneWay}"/>
-                                <Run Text=" decks)"/>
+                            <TextBlock Foreground="White" TextTrimming="CharacterEllipsis">
+                                <TextBlock.Text>
+                                    <MultiBinding StringFormat="{}{0} ({1} decks)">
+                                        <Binding Path="Name"/>
+                                        <Binding Path="DeckCount"/>
+                                    </MultiBinding>
+                                </TextBlock.Text>
                             </TextBlock>
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
@@ -597,9 +663,15 @@
                                 <!-- Direction Toggle -->
                                 <Button
                                     Style="{StaticResource SortDirButtonStyle}"
-                                    Content="{Binding CurrentOptions.Sorting.LessonsSortDir, Converter={StaticResource DirectionArrow}}"
-                                    ToolTip="{Binding CurrentOptions.Sorting.LessonsSortDir}"
-                                    Command="{Binding CurrentOptions.Sorting.ToggleLessonsDirCommand}" Height="26" Margin="0,2,0,2" Foreground="#FFFDFF00"/>
+                                    Content="{Binding CurrentOptions.Sorting.LessonsSortDir}"
+                                    ContentTemplate="{StaticResource SortDirectionTemplate}"
+                                    AutomationProperties.Name="Change learning sort direction"
+                                    Command="{Binding CurrentOptions.Sorting.ToggleLessonsDirCommand}"
+                                    Height="26" Margin="0,2,0,2">
+                                    <Button.ToolTip>
+                                        <TextBlock Text="{Binding CurrentOptions.Sorting.LessonsSortDir, StringFormat='Change sort direction (currently {0})'}"/>
+                                    </Button.ToolTip>
+                                </Button>
                             </StackPanel>
 
                             <!-- ================= REVIEW ORDER ================= -->
@@ -633,9 +705,15 @@
                                 <!-- Direction Toggle -->
                                 <Button
                                     Style="{StaticResource SortDirButtonStyle}"
-                                    Content="{Binding CurrentOptions.Sorting.ReviewsSortDir, Converter={StaticResource DirectionArrow}}"
-                                    ToolTip="{Binding CurrentOptions.Sorting.ReviewsSortDir}"
-                                    Command="{Binding CurrentOptions.Sorting.ToggleReviewsDirCommand}" Height="26" Margin="0,2,0,2" Foreground="#FFFFF500"/>
+                                    Content="{Binding CurrentOptions.Sorting.ReviewsSortDir}"
+                                    ContentTemplate="{StaticResource SortDirectionTemplate}"
+                                    AutomationProperties.Name="Change review sort direction"
+                                    Command="{Binding CurrentOptions.Sorting.ToggleReviewsDirCommand}"
+                                    Height="26" Margin="0,2,0,2">
+                                    <Button.ToolTip>
+                                        <TextBlock Text="{Binding CurrentOptions.Sorting.ReviewsSortDir, StringFormat='Change sort direction (currently {0})'}"/>
+                                    </Button.ToolTip>
+                                </Button>
                             </StackPanel>
 
                             <!-- ================= CARD TYPE ORDER ================= -->
@@ -664,19 +742,21 @@
 
         <!-- ================= BOTTOM ================= -->
 
-        <StackPanel
-            Grid.Row="2"
-            Orientation="Horizontal"
-            HorizontalAlignment="Right"
-            Margin="0,12,0,0">
+        <DockPanel Grid.Row="2" LastChildFill="False" Margin="0,12,0,0">
+            <Button DockPanel.Dock="Left" Width="100"
+                    AutomationProperties.Name="Revert deck options"
+                    Command="{Binding RevertChangesCommand}"
+                    Style="{StaticResource NavButtonStyle}">
+                <StackPanel Orientation="Horizontal">
+                    <Image Width="18" Height="18" Margin="0,0,6,0"
+                           Source="{svgc:SvgImage Source=/Assets/Icons/revert_changes.svg, AppName=FlashMemo}"/>
+                    <TextBlock Text="Revert" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
 
-            <Button
-                Content="Close"
-                Width="100"
-                Style="{StaticResource NavButtonStyle}"
-                IsCancel="True"/>
-
-        </StackPanel>
+            <Button DockPanel.Dock="Right" Content="Close" Width="100"
+                    Style="{StaticResource NavButtonStyle}" IsCancel="True"/>
+        </DockPanel>
 
     </Grid>
 </Window>

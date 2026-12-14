@@ -11,6 +11,8 @@ The project explores the engineering behind a complete desktop product: domain-f
 
 [Download the latest FlashMemo release](https://github.com/Nightlite185/FlashMemo/releases/latest)
 
+Run the Windows x64 executable with the [.NET 10 Desktop Runtime](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) installed. Third-party acknowledgments are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
 ## Inspiration
 
 FlashMemo is inspired by Anki's approach to spaced repetition. Its scheduling implementation, desktop architecture, interface, and supporting features were developed independently for this project.
@@ -46,11 +48,30 @@ Search, sort, and filter cards by deck, tag, state, status, dates, and interval.
 
 ![Card browser with filters](Assets/Screenshots/browse.png)
 
-### Create formatted cards
+### Create and edit formatted cards
 
 Create rich front-and-back notes, organize them with reusable tags, and choose their destination deck.
 
-![Rich card editor](Assets/Screenshots/create_card.png)
+While typing a tag, press `Tab` to cycle through visible suggestions and `Enter` to select one. The suggestions skip tags already assigned to the card.
+
+![Rich card editor](Assets/Screenshots/editor.png)
+
+### Check for duplicate cards
+
+FlashMemo warns before saving a new or edited card when both sides match an existing note anywhere in the current profile. Matching uses plain text, so changes to rich-text formatting alone still produce a match. Letter case and spaces count. You can save the card after reviewing the warning or turn off **Check for duplicate cards** in **User Options**.
+
+When you sign in after updating, FlashMemo prepares your existing notes for duplicate checks. Cards imported from CSV or TXT are included in future checks.
+
+### Use keyboard shortcuts
+
+Tooltips identify icon buttons, and context menus show shortcuts for supported actions.
+
+| Where | Shortcut | Action |
+| --- | --- | --- |
+| Decks | `Enter` or `Space` | Start reviewing the focused deck |
+| Browse | `Enter` or `Space` | Open the focused card in the editor |
+| Decks or Browse | `Delete` | Delete the selected decks or cards using the current confirmation settings |
+| Switch User | `Delete` | Remove the selected inactive profile using the current confirmation settings |
 
 ### Manage tags
 
@@ -65,7 +86,7 @@ If a profile contains older tags with commas, control characters, or non-ASCII c
 Select one or more decks, open the context menu, and choose **Export**. Cards in their subdecks are included automatically. Exported front/back content is plain text, with formatting removed.
 
 - **TXT:** choose the separator between the front and back, and between notes.
-- **CSV:** choose which columns to include, such as front/back content, deck paths, tags, due dates, and scheduling metadata. Deck paths start at the selected deck, for example `Languages/Spanish/Verbs` when exporting `Languages`.
+- **CSV:** choose which columns to include, such as front/back content, deck paths, tags, due dates, and scheduling metadata. `State` is selected by default and can be turned off. Keep it selected to preserve review or learning state when reimporting. Deck paths start at the selected deck, for example `Languages/Spanish/Verbs` when exporting `Languages`.
 
 Existing files require confirmation before they are replaced. Export writes a temporary file before replacing the destination, and failed writes can be retried.
 
@@ -174,7 +195,7 @@ No account, cloud service, or external database is required.
 dotnet test FlashMemo.sln --configuration Release
 ```
 
-The test suite covers scheduling behavior, EF Core query translation, daily review limits, statistics, database initialization, session isolation, card creation and review workflows, filtering, and TXT/CSV transfers. Transfer tests exercise rich-text conversion, CSV dates across locales, TXT separators, export overwrite confirmation, and import rollback. Tag Manager tests cover duplicate names and sign-in cleanup.
+The test suite covers scheduling behavior, EF Core query translation, daily review limits, statistics, database initialization, session isolation, card creation and review workflows, filtering, and TXT/CSV transfers. Transfer tests exercise rich-text conversion, CSV dates across locales, TXT separators, export overwrite confirmation, and import rollback. Tag Manager tests cover duplicate names and sign-in cleanup. Regression tests cover duplicate matching, backfilling existing notes, and closing an untouched editor.
 
 ## Current scope
 

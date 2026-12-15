@@ -6,6 +6,10 @@ namespace FlashMemo.Model.Persistence
         public string Name { get; set; } = null!;
         public DateTime Created { get; set; }
         public UserOptions Options { get; set; } = null!;
+        public ICollection<Deck> Decks { get; set; } = null!;
+        public ICollection<DeckOptionsEntity> DeckOptionPresets { get; set; } = null!;
+        public ICollection<Tag> Tags { get; set; } = null!;
+        public ICollection<CardLog> CardLogs { get; set; } = null!;
         
         public static UserEntity Create(string name)
         {

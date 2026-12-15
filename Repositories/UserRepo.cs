@@ -13,12 +13,29 @@ public class UserRepo(IDbContextFactory<AppDbContext> dbFactory): DbDependentCla
             .AsNoTracking()
             .ToArrayAsync();
     }
-    public async Task<UserEntity> GetByIdAsync(long userId)
+
+    /// <returns>The graph of user's entire collection; cards, decks, logs, tags, deck option presets, etc.</returns>
+    public async Task<UserEntity> GetWithEverything(long userId)
     {
         await using var db = GetDb;
 
         return await db.Users
-            .AsNoTracking()
+            .AsTracking()
+            .AsSplitQuery()
+            .Include(u => u.DeckOptionPresets)
+            .Include(u => u.Tags)
+            .Include(u => u.CardLogs)
+            .Include(u => u.Decks)
+                .ThenInclude(d => d.ChildrenDecks)
+            .Include(u => u.Decks)
+                .ThenInclude(d => d.Cards)
+                    .ThenInclude(c => c.CardLogs)
+            .Include(u => u.Decks)
+                .ThenInclude(d => d.Cards)
+                    .ThenInclude(c => c.Tags)
+            .Include(u => u.Decks)
+                .ThenInclude(d => d.Options)
+            
             .SingleAsync(u => u.Id == userId);
     }
     public async Task Remove(long userId)

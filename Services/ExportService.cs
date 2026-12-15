@@ -1,11 +1,13 @@
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using CsvHelper;
 using FlashMemo.Helpers;
 using FlashMemo.Model;
 using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
+using FlashMemo.Repositories;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Wrappers;
 
@@ -13,8 +15,27 @@ namespace FlashMemo.Services;
 
 /// <inheritdoc cref="IExportService"/>
 public class ExportService(INoteSerializer serializer, ICardQueryService cardQService,
-                           IDialogService dialogs, SafetyNet net) : IExportService
+                           IDialogService dialogs, SafetyNet net, IUserRepo userRepo) : IExportService
 {
+    public async Task<bool> TryExportFlame(long userId, string path)
+    {
+        if (!AssertValidPath(path))
+            return false;
+
+        var userLoad = await net.TryUnsafe(
+            () => userRepo.GetWithEverything(userId),
+            actionTried: "load the data needed for .FlamePKG export.",
+            retry: true);
+
+        if (!userLoad.Success) return false;
+
+        return await net.TryUnsafe(
+            () => WriteJsonAsync(userLoad.Value, path),
+            actionTried: "write the loaded user data to given path.",
+            retry: false
+        );
+    }
+
     #region .TXT export methods
     /// <inheritdoc/>
     public Task<int?> TryExportTxtAsync(string path, long userId, ICollection<long> deckIds,
@@ -161,7 +182,7 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
             return 0;
 
         bool saved = await net.TryUnsafe(
-            () => SaveAsync(export.content, path),
+            () => WriteTextAsync(export.content, path),
             actionTried: $"export cards to {format} format",
             retry: true);
 
@@ -216,7 +237,19 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
             : await cardQService.GetAllFromUser(userId);
     }
 
-    private static async Task SaveAsync(string content, string destination)
+    private static async Task WriteTextAsync(string content, string destination)
+    {
+        await WriteCore(destination,
+            tempPath => File.WriteAllTextAsync(tempPath, content));
+    }
+    private static async Task WriteJsonAsync<T>(T toWrite, string destination)
+    {
+        await using var stream = new FileStream(
+            destination, FileMode.OpenOrCreate);
+            
+        await JsonSerializer.SerializeAsync(stream, toWrite);
+    }
+    private static async Task WriteCore(string destination, Func<string, Task> write)
     {
         string tempPath = Path.Combine(
             Path.GetDirectoryName(destination)!,
@@ -224,7 +257,7 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
 
         try
         {
-            await File.WriteAllTextAsync(tempPath, content);
+            await write(tempPath);
             File.Move(tempPath, destination, overwrite: true);
         }
 

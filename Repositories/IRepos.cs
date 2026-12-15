@@ -48,7 +48,7 @@ public interface IUserRepo
 {
     Task<UserEntity> CreateNew(UserEntity toAdd);
     Task<ICollection<UserEntity>> GetAllAsync();
-    Task<UserEntity> GetByIdAsync(long userId);
+    Task<UserEntity> GetWithEverything(long userId);
     Task Rename(long userId, string newName);
     Task Remove(long userId);
 }

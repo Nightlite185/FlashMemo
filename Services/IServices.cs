@@ -179,6 +179,8 @@ public interface IExportService
     /// <returns>The number of cards saved, zero if there were no cards, or <see langword="null"/> if the export failed or was canceled.</returns>
     Task<int?> TryExportCsvAsync(string path, long userId, ICollection<long> deckIds,
         ICollection<DeckNode> deckTree, IEnumerable<CsvExportColumn> columns);
+
+    Task<bool> TryExportFlame(long userId, string path);
 }
 
 public readonly record struct ImportResult(

@@ -10,6 +10,7 @@ public class CardEntity: ICard
     public long Id { get; set; }
     public long NoteId { get; set; }
     public long UserId { get; set; }
+    public UserEntity User { get; set; } = null!;
     public Note Note { get; set; } = null!;
     public long DeckId { get; set; }
     public ICollection<Tag> Tags { get; set; } = [];

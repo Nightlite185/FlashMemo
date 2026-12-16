@@ -4,7 +4,6 @@ using FlashMemo.Services;
 using FlashMemo.ViewModel.Other;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace FlashMemo.Tests.VMTests;
@@ -45,7 +44,7 @@ public class FiltersVMReloadTests
         }
 
         var vm = new FiltersVM(tree.Object, tags.Object, bus, Mock.Of<ILastSessionService>(),
-            userId, NullLogger<FiltersVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+            userId, Helpers.GetSafetyNet(dialogs.Object));
         await vm.InitializeAsync();
 
         try

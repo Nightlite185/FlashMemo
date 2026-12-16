@@ -597,7 +597,7 @@ public class DecksUCTests(WpfTestHost host)
         dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
             .Returns(DialogResult.Cancel);
         var factory = new HeatmapVMF(activity.Object, options.Object, new VMEventBus(),
-            NullLogger<HeatmapVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+            Helpers.GetSafetyNet(dialogs.Object));
         var heatmap = factory.CreateAsync(1).GetAwaiter().GetResult();
         var (view, vm, _) = CreateView(heatmap);
 
@@ -617,7 +617,7 @@ public class DecksUCTests(WpfTestHost host)
         repo.Setup(r => r.SaveEditedDeck(It.IsAny<Deck>())).Returns(Task.CompletedTask);
         bus ??= new VMEventBus();
         heatmap ??= new HeatmapVM(null!, null!, bus, 1,
-            NullLogger<HeatmapVM>.Instance, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
+            Helpers.GetSafetyNet());
         var vm = new DecksVM(repo.Object, decksBuilder!, heatmap, null!, options!, 1, bus, null!,
             NullLogger<DecksVM>.Instance, dialogs ?? Mock.Of<IDialogService>(), null!, Helpers.GetSafetyNet(), Helpers.GetMapper(), importVMF!);
         vm.DeckTree.Add(new(new Deck { Id = 1, UserId = 1, Name = "First" }, []));

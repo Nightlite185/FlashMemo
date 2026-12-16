@@ -3,7 +3,6 @@ using FlashMemo.Model.Domain;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Other;
 using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace FlashMemo.Tests.VMTests;
@@ -17,8 +16,7 @@ public class AnswerRatioVMTests
         service.Setup(query => query.GetAnswerRatio(Answers.Good, TimePeriod.Month, 7))
             .ThrowsAsync(new IOException());
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
-        var vm = new AnswerRatioVM(7, service.Object, NullLogger<AnswerRatioVM>.Instance,
-            dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+        var vm = new AnswerRatioVM(7, service.Object, Helpers.GetSafetyNet(dialogs.Object));
 
         Func<Task> initialize = vm.InitAsync;
 
@@ -144,8 +142,7 @@ public class AnswerRatioVMTests
         {
             var flow = new Workflow();
             flow.Service.Setup(query => query.GetAnswerRatio(Answers.Good, TimePeriod.Month, 7)).ReturnsAsync(40);
-            flow.VM = new AnswerRatioVM(7, flow.Service.Object, NullLogger<AnswerRatioVM>.Instance,
-                flow.Dialogs.Object, Helpers.GetSafetyNet(flow.Dialogs.Object));
+            flow.VM = new AnswerRatioVM(7, flow.Service.Object, Helpers.GetSafetyNet(flow.Dialogs.Object));
             await flow.VM.InitAsync();
             flow.Service.Invocations.Clear();
             return flow;

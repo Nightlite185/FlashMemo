@@ -3,7 +3,6 @@ using FlashMemo.ViewModel.Other;
 using FlashMemo.ViewModel.Windows;
 using FluentAssertions;
 using Moq;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FlashMemo.Tests.VMTests;
 
@@ -63,10 +62,8 @@ public class StatsVMTests
 
     private static async Task<StatsVM> CreateViewModel(IStatsQueryService service)
     {
-        var answerRatioVM = new AnswerRatioVM(UserId, service,
-            NullLogger<AnswerRatioVM>.Instance, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
-        var vm = new StatsVM(new VMEventBus(), UserId, answerRatioVM, service,
-            NullLogger<StatsVM>.Instance, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
+        var answerRatioVM = new AnswerRatioVM(UserId, service, Helpers.GetSafetyNet());
+        var vm = new StatsVM(new VMEventBus(), UserId, answerRatioVM, service, Helpers.GetSafetyNet());
 
         await vm.InitAsync();
         return vm;

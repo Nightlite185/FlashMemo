@@ -14,7 +14,7 @@ namespace FlashMemo.ViewModel.Windows;
 public partial class CardEditorVM(ICardService cardService, ICardRepo cardRepo, IVMEventBus eventBus, INoteHasher noteHasher,
                                 DeckSelectVMF deckSelectVMF, EditableCardVM cardVM, IUserOptionsService userOptServ,
                                 ILogger<CardEditorVM> logger, IDialogService dialogs, SafetyNet net, ICardQueryService cardQuery)
-                                : BaseVM(eventBus, logger, dialogs, net), ICloseRequest, IPopupHost, ICtxMenuHost, ICardTagsVMHost
+                                : BaseVM(eventBus, net), ICloseRequest, IPopupHost, ICtxMenuHost, ICardTagsVMHost
 {
     public List<TagVM> Tags => Card.Tags;
     public EditableCardVM Card { get; private set; } = cardVM;

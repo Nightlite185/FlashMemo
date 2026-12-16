@@ -10,13 +10,12 @@ using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Other;
 using FlashMemo.ViewModel.Wrappers;
-using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Windows;
 
 public sealed partial class BrowseVM(ICardQueryService cardQueryS, FiltersVM filtersVM, long userId,
-                                    IVMEventBus bus, ILogger<BrowseVM> logger, IDialogService dialogService, SafetyNet net)
-                                    : BaseVM(bus, logger, dialogService, net), IPopupHost, IFiltrable, IClosedHandler, ICtxMenuHost
+                                    IVMEventBus bus, SafetyNet net)
+                                    : BaseVM(bus, net), IPopupHost, IFiltrable, IClosedHandler, ICtxMenuHost
 {
     #region Public properties
     public CollectionView CardsView { get; private set; } = null!;

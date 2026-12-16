@@ -19,7 +19,7 @@ public partial class DecksVM(IDeckRepo deckRepo, IDeckTreeBuilder decksBuilder, 
                             long userId, IVMEventBus bus, ExportVMF exportVMF, ILogger<DecksVM> logger,
                             IDialogService dialogs, CreateDeckVMF createDeckVMF, SafetyNet net, IMapper mapper,
                             ImportVMF importVMF)
-                            : BaseVM(bus, logger, dialogs, net), IPopupHost
+                            : BaseVM(bus, net), IPopupHost
 {
     public sealed record DeckReparentRequest(DeckNode Deck, DeckNode? NewParent);
 

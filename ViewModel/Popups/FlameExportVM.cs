@@ -1,4 +1,3 @@
-using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;

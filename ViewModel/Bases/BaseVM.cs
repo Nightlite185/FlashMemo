@@ -1,7 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
-using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Bases;
 
@@ -14,7 +13,7 @@ public record EditCardNavRequest(long CardId, long UserId): NavigationRequest;
 public record CreateCardNavRequest(IDeckMeta TargetDeck): NavigationRequest;
 public record DeckOptionsNavRequest(long DeckId): NavigationRequest;
 
-public abstract class BaseVM(IVMEventBus bus, ILogger logger, IDialogService dialogService, SafetyNet net)
+public abstract class BaseVM(IVMEventBus bus, SafetyNet net)
     : ObservableObject, IViewModel, INavRequestSender, IFocusState, IClosedHandler
 {
     private bool isReloading;

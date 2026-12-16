@@ -9,7 +9,6 @@ using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Moq;
-using Microsoft.Extensions.Logging.Abstractions;
 
 namespace FlashMemo.Tests.VMTests;
 
@@ -134,7 +133,7 @@ public sealed class FiltersVMTests : IDisposable
             new VMEventBus(),
             lastSession.Object,
             UserId,
-            NullLogger<FiltersVM>.Instance, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
+            Helpers.GetSafetyNet());
 
         await vm.InitializeAsync();
         return vm;

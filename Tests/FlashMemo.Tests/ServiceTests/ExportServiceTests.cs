@@ -2,6 +2,7 @@ using System.Globalization;
 using CsvHelper;
 using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
+using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
@@ -270,7 +271,8 @@ public class ExportServiceTests : IDisposable
         var query = new Mock<ICardQueryService>(MockBehavior.Strict);
         var serializer = new Mock<INoteSerializer>(MockBehavior.Strict);
         dialogs.Setup(service => service.ShowInvalidPath());
-        var service = new ExportService(serializer.Object, query.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+        var service = new ExportService(serializer.Object, query.Object, dialogs.Object,
+            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>());
 
         int? count = csv
             ? await service.TryExportCsvAsync(path, 7, [], [], [])

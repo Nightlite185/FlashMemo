@@ -1,14 +1,11 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;
-using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Popups;
 
-public partial class RescheduleVM
-    (Func<IRescheduleData, Task> confirm, Action cancel,
-    ILogger<RescheduleVM> logger, IDialogService dialogs, SafetyNet net)
-    : PopupVMBase(cancel)
+public partial class RescheduleVM(Func<IRescheduleData, Task> confirm,
+                                Action cancel, SafetyNet net): PopupVMBase(cancel)
 {
     private readonly Func<IRescheduleData, Task> confirm = confirm;
     protected override async Task Confirm()

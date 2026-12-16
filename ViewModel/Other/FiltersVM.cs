@@ -9,13 +9,11 @@ using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Wrappers;
-using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Other;
 
 public sealed partial class FiltersVM(IDeckTreeBuilder deckTB, ITagRepo tagRepo, IVMEventBus bus, 
-                                    ILastSessionService lastSession, long userId, ILogger<FiltersVM> logger, 
-                                    IDialogService dialogService, SafetyNet net): BaseVM(bus, logger, dialogService, net)
+                                    ILastSessionService lastSession, long userId, SafetyNet net): BaseVM(bus, net)
 {
     #region public properties
     public Filters CachedFilters { get; private set; } = null!;

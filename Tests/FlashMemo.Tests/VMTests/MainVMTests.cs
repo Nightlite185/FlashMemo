@@ -20,7 +20,7 @@ public class MainVMTests
         var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var dialogs = new Mock<IDialogService>();
         var vm = new MainVM(Mock.Of<ILastSessionService>(), Mock.Of<IDeckRepo>(), Mock.Of<IVMEventBus>(), 7,
-            NullLogger<MainVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+            dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
         var requests = new List<NavigationRequest>();
         vm.NavRequested += request =>
         {
@@ -54,7 +54,7 @@ public class MainVMTests
         var decks = new Mock<IDeckRepo>();
         decks.Setup(repo => repo.GetFirst(7)).Returns(completion.Task);
         var vm = new MainVM(Mock.Of<ILastSessionService>(), decks.Object, Mock.Of<IVMEventBus>(), 7,
-            NullLogger<MainVM>.Instance, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
+            Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
         var requests = new List<NavigationRequest>();
         vm.NavRequested += request => { requests.Add(request); return Task.CompletedTask; };
 
@@ -80,7 +80,7 @@ public class MainVMTests
         decksVM.SelectedDecks.Add(deck);
         var vm = new MainVM(
             Mock.Of<ILastSessionService>(), deckRepo.Object, Mock.Of<IVMEventBus>(), 7,
-            NullLogger<MainVM>.Instance, Mock.Of<IDialogService>(), Helpers.GetSafetyNet())
+            Mock.Of<IDialogService>(), Helpers.GetSafetyNet())
         {
             CurrentDisplay = decksVM
         };
@@ -119,7 +119,7 @@ public class MainVMTests
             deckRepo.Object,
             Mock.Of<IVMEventBus>(),
             userId,
-            NullLogger<MainVM>.Instance, Mock.Of<IDialogService>(), Helpers.GetSafetyNet())
+            Mock.Of<IDialogService>(), Helpers.GetSafetyNet())
         {
             CurrentDisplay = new DecksVM(
                 null!, null!, null!, null!, null!, userId, null!, null!,
@@ -158,7 +158,7 @@ public class MainVMTests
         dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
             .Returns(DialogResult.Cancel);
         var vm = new MainVM(lastSession.Object, deckRepo.Object, Mock.Of<IVMEventBus>(), 7,
-            NullLogger<MainVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+            dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
         bool navigated = false;
         vm.NavRequested += _ =>
         {
@@ -189,7 +189,7 @@ public class MainVMTests
         dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
             .Returns(DialogResult.Retry);
         var vm = new MainVM(Mock.Of<ILastSessionService>(), deckRepo.Object, Mock.Of<IVMEventBus>(), 7,
-            NullLogger<MainVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+            dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
         var navigations = new List<NavigationRequest>();
         vm.NavRequested += request =>
         {
@@ -230,7 +230,7 @@ public class MainVMTests
                 new Deck { Id = i + 1, UserId = userId, Name = $"Deck {i + 1}" }, []));
 
         var vm = new MainVM(Mock.Of<ILastSessionService>(), deckRepo.Object, Mock.Of<IVMEventBus>(),
-            userId, NullLogger<MainVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object))
+            userId, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object))
         {
             CurrentDisplay = decksVM
         };

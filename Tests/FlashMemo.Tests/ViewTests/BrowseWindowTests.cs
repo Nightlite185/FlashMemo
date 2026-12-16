@@ -41,10 +41,9 @@ public class BrowseWindowTests(WpfTestHost host)
         var bus = new VMEventBus();
         var dialogs = Mock.Of<IDialogService>();
         var net = Helpers.GetSafetyNet(dialogs);
-        var filters = new FiltersVM(null!, null!, bus, Mock.Of<ILastSessionService>(), userId,
-            NullLogger<FiltersVM>.Instance, dialogs, net);
+        var filters = new FiltersVM(null!, null!, bus, Mock.Of<ILastSessionService>(), userId, net);
         filters.RememberAppliedFilters(Filters.GetEmpty(userId));
-        var vm = new BrowseVM(query.Object, filters, userId, bus, NullLogger<BrowseVM>.Instance, dialogs, net);
+        var vm = new BrowseVM(query.Object, filters, userId, bus, net);
         var menu = new CardCtxMenuVM(null!, repo.Object, vm, null!, bus, options.Object, userId, vm,
             NullLogger<CardCtxMenuVM>.Instance, dialogs, net, Helpers.GetMapper(), null!);
         vm.InitializeAsync(menu).GetAwaiter().GetResult();

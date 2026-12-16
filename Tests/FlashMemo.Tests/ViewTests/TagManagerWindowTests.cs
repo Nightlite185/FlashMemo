@@ -88,8 +88,8 @@ public class TagManagerWindowTests(WpfTestHost host)
         var dialogs = Mock.Of<IDialogService>();
         var bus = new VMEventBus();
         var net = Helpers.GetSafetyNet(dialogs);
-        var first = new MainVM(null!, null!, bus, 7, NullLogger<MainVM>.Instance, dialogs, net);
-        var current = new MainVM(null!, null!, bus, 8, NullLogger<MainVM>.Instance, dialogs, net);
+        var first = new MainVM(null!, null!, bus, 7, dialogs, net);
+        var current = new MainVM(null!, null!, bus, 8, dialogs, net);
         var requests = new List<NavigationRequest>();
         current.NavRequested += request =>
         {

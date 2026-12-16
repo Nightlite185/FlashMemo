@@ -1,5 +1,6 @@
 using FlashMemo.Model;
 using FlashMemo.Model.Persistence;
+using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Popups;
@@ -69,7 +70,8 @@ public class ExportWorkflowTests : IDisposable
         var serializer = new Mock<INoteSerializer>(MockBehavior.Strict);
         serializer.Setup(service => service.Serialize(cards)).Returns(new[] { (cards[0], cards[0].Note) });
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
-        var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+        var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object,
+            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>());
         var vm = CreateViewModel(exporter, () => closed++);
         string path = vm.MyPath;
         await File.WriteAllTextAsync(path, "previous export");
@@ -117,7 +119,8 @@ public class ExportWorkflowTests : IDisposable
         }
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK)).Returns(DialogResult.OK);
-        var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+        var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object,
+            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>());
         var vm = CreateViewModel(exporter, () => closed++);
 
         await vm.ConfirmCommand.ExecuteAsync(null);

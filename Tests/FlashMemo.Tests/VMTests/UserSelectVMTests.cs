@@ -252,6 +252,6 @@ public class UserSelectVMTests
         return new UserSelectVM(repo ?? Mock.Of<IUserRepo>(), builder ?? Mock.Of<IUserVMBuilder>(),
             login ?? Mock.Of<ILoginService>(), session ?? Mock.Of<ILastSessionService>(),
             options ?? Mock.Of<IUserOptionsService>(), logger ?? NullLogger<UserSelectVM>.Instance,
-            dialogs, Helpers.GetSafetyNet(dialogs), currentUserId: 1);
+            dialogs, Helpers.GetSafetyNet(dialogs), exportVMF: null!, importVMF: null!, currentUserId: 1);
     }
 }

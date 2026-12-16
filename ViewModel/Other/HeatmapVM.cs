@@ -6,7 +6,6 @@ using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Wrappers;
-using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Other;
 
@@ -20,9 +19,8 @@ namespace FlashMemo.ViewModel.Other;
 /// If reviews can be saved while this VM stays focused, add a refresh path for that case.
 /// </remarks>
 public partial class HeatmapVM(IActivityVMBuilder builder, IUserOptionsService userOptService, 
-                            IVMEventBus bus, long userId, ILogger<HeatmapVM> logger,
-                            IDialogService dialogService, SafetyNet net)
-                            : BaseVM(bus, logger, dialogService, net)
+                            IVMEventBus bus, long userId, SafetyNet net)
+                            : BaseVM(bus, net)
 {
     #region private things
     private UserOptions? userOpt;

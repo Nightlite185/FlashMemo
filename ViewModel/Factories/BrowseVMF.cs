@@ -1,12 +1,10 @@
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Windows;
-using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Factories;
 
 public class BrowseVMF(ICardQueryService cqs, FiltersVMF filtersVMF, 
-                        CardCtxMenuVMF ctxFactory, IVMEventBus bus,
-                        ILogger<BrowseVM> logger, IDialogService dialogs, SafetyNet net)
+                        CardCtxMenuVMF ctxFactory, IVMEventBus bus, SafetyNet net)
 {
     public async Task<BrowseVM?> TryCreateAsync(long userId)
     {
@@ -18,8 +16,7 @@ public class BrowseVMF(ICardQueryService cqs, FiltersVMF filtersVMF,
 
                 BrowseVM bvm = new(
                     cqs, filtersVM,
-                    userId, bus,
-                    logger, dialogs, net);
+                    userId, bus, net);
 
                 try
                 {

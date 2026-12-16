@@ -82,7 +82,8 @@ public class UserSelectWindowTests(WpfTestHost host)
 
     private static UserSelectVM CreateVM(IUserRepo repo, IUserOptionsService options, IDialogService dialogs)
         => new(repo, null!, null!, Mock.Of<ILastSessionService>(), options,
-            NullLogger<UserSelectVM>.Instance, dialogs, Helpers.GetSafetyNet(dialogs), currentUserId: 1)
+            NullLogger<UserSelectVM>.Instance, dialogs, Helpers.GetSafetyNet(dialogs),
+            exportVMF: null!, importVMF: null!, currentUserId: 1)
         {
             Users =
             [

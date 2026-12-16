@@ -18,7 +18,7 @@ public partial class ReviewVM(ICardService cardService, ICardQueryService cardQu
                             IDeckMeta deck, ICardRepo cardRepo, IVMEventBus eventBus, 
                             IUserOptionsService uOptionsService, IDeckOptionsService deckOptService,
                             ILogger<ReviewVM> logger, IDialogService dialogs, SafetyNet net)
-                            : BaseVM(eventBus, logger, dialogs, net), IPopupHost, IFocusState, ICtxMenuHost, ICardsSource<CardVM>
+                            : BaseVM(eventBus, net), IPopupHost, IFocusState, ICtxMenuHost, ICardsSource<CardVM>
 {
     #region public properties
     

@@ -5,7 +5,6 @@ using FlashMemo.ViewModel.Factories;
 using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace FlashMemo.Tests.VMTests;
@@ -39,11 +38,9 @@ public class PopupConfirmationTests
         var deck = new DeckNode(new Deck { Id = 1, UserId = 7, Name = "Deck" }, []);
         PopupVMBase vm = kind switch
         {
-            "create" => new CreateDeckVM((_, _) => Confirm(), Close,
-                NullLogger<CreateDeckVM>.Instance, dialogs.Object, net) { NameField = "New deck" },
-            "deck" => new DeckSelectVM(_ => Confirm(), Close, [deck],
-                NullLogger<DeckSelectVM>.Instance, dialogs.Object, net) { SelectedDeck = deck },
-            "reschedule" => new RescheduleVMF(NullLogger<RescheduleVM>.Instance, dialogs.Object, net)
+            "create" => new CreateDeckVM((_, _) => Confirm(), Close, net) { NameField = "New deck" },
+            "deck" => new DeckSelectVM(_ => Confirm(), Close, [deck], net) { SelectedDeck = deck },
+            "reschedule" => new RescheduleVMF(net)
                 .Create(_ => Confirm(), Close),
             "note" => new NoteTypeSelectVM(_ => Confirm(), Close, net),
             _ => throw new ArgumentOutOfRangeException(nameof(kind))

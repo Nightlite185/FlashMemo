@@ -28,7 +28,7 @@ public class OptionsSaveWorkflowTests
         var dialogs = new Mock<IDialogService>();
         dialogs.Setup(dialog => dialog.ShowWarning(It.IsAny<string>(), It.IsAny<string>(), DialogButtons.YesNoCancel)).Returns(DialogResult.Yes);
         var vm = new UserOptionsMenuVM(7, service.Object, Helpers.GetMapper(), bus.Object,
-            NullLogger<UserOptionsMenuVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+            dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
         await vm.InitAsync();
         vm.Options.ConfirmTagDeletion.Should().BeTrue();
         vm.Options.CheckDuplicates.Should().BeTrue();

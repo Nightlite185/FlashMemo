@@ -4,12 +4,11 @@ using CommunityToolkit.Mvvm.Input;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Wrappers;
-using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Windows;
 
 public partial class UserOptionsMenuVM(long userId, IUserOptionsService optService, IMapper imapper,
-                                        IVMEventBus bus, ILogger<UserOptionsMenuVM> logger, IDialogService dialogs, SafetyNet net)
+                                        IVMEventBus bus, IDialogService dialogs, SafetyNet net)
                                         : ObservableObject, IViewModel, ICloseRequest, IClosingAware
 {
     public UserOptionsVM Options { get; private set; } = null!;

@@ -119,7 +119,7 @@ public class BaseVMReloadTests
         dialogs.Setup(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
             .Returns(DialogResult.Cancel);
         var vm = new BrowseVM(query.Object, null!, 7, new VMEventBus(),
-            NullLogger<BrowseVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+            Helpers.GetSafetyNet(dialogs.Object));
 
         await vm.TryApplyFiltersAsync(new Filters { UserId = 7 });
 
@@ -128,7 +128,7 @@ public class BaseVMReloadTests
     }
 
     private sealed class ReloadVM(SafetyNet net)
-        : BaseVM(new VMEventBus(), NullLogger.Instance, Mock.Of<IDialogService>(), net)
+        : BaseVM(new VMEventBus(), net)
     {
         public Func<Task<bool>> Load { get; set; } = () => Task.FromResult(true);
         public int Attempts { get; private set; }

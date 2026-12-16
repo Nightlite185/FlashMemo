@@ -55,7 +55,8 @@ public class ExportIntegrationTests : IDisposable
 
         bool closed = false;
         var net = Helpers.GetSafetyNet(dialogs.Object);
-        var exporter = new ExportService(new XamlNoteSerializer(), new CardQueryService(factory, counter, options, net), dialogs.Object, net);
+        var exporter = new ExportService(new XamlNoteSerializer(), new CardQueryService(factory, counter, options, net),
+            dialogs.Object, net, new UserRepo(factory));
         var vm = await new ExportVMF(exporter, counter, dialogs.Object, net)
             .TryCreateAsync(7, [root], () => closed = true);
         vm.Should().NotBeNull();

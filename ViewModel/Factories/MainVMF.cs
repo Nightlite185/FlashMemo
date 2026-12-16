@@ -1,12 +1,11 @@
 using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Windows;
-using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Factories;
 
 public class MainVMF(DisplayControlFactory dcFactory, IDeckRepo dr, ILastSessionService lss, 
-                    IVMEventBus bus, ILogger<MainVM> logger, IDialogService dialogs, SafetyNet net)
+                    IVMEventBus bus, IDialogService dialogs, SafetyNet net)
 {
     private readonly DisplayControlFactory displayControlFactory = dcFactory;
     private readonly IVMEventBus eventBus = bus;
@@ -16,8 +15,7 @@ public class MainVMF(DisplayControlFactory dcFactory, IDeckRepo dr, ILastSession
     {
         MainVM vm = new(
             lastSession, deckRepo,
-            eventBus, userId,
-            logger, dialogs, net);
+            eventBus, userId, dialogs, net);
 
         var dc = displayControlFactory.Create(vm);
 

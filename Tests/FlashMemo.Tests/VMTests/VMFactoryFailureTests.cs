@@ -59,12 +59,12 @@ public class VMFactoryFailureTests
             .ReturnsAsync(Array.Empty<DeckNode>());
         var dialogs = ErrorDialogs(retry);
         var net = Helpers.GetSafetyNet(dialogs.Object);
-        var factory = new DeckSelectVMF(builder.Object, NullLogger<DeckSelectVM>.Instance, dialogs.Object, net);
+        var factory = new DeckSelectVMF(builder.Object, net);
         var deck = new Deck { Id = 1, UserId = 7, Name = "Deck" };
         var vm = new CreateCardVM(null!, deck, factory, userOptServ: null!, cardQuery: null!, noteHasher: null!,
             lastSession: null!, bus: null!, deckRepo: null!,
             NullLogger<CreateCardVM>.Instance, dialogs.Object, net);
-        var original = new RescheduleVMF(NullLogger<RescheduleVM>.Instance, dialogs.Object, net)
+        var original = new RescheduleVMF(net)
             .Create(_ => Task.CompletedTask, () => { });
         vm.CurrentPopup = original;
 
@@ -120,8 +120,7 @@ public class VMFactoryFailureTests
         var stats = new Mock<IStatsQueryService>(MockBehavior.Strict);
         stats.Setup(service => service.GetAnswerRatio(Answers.Good, TimePeriod.Month, 7))
             .ThrowsAsync(new IOException());
-        var statsFactory = new StatsVMF(stats.Object, bus.Object, NullLogger<StatsVM>.Instance,
-            NullLogger<AnswerRatioVM>.Instance, dialogs.Object, net);
+        var statsFactory = new StatsVMF(stats.Object, bus.Object, net);
         var original = new Mock<IClosedHandler>(MockBehavior.Strict);
         var host = new Mock<IDisplayHost>();
         host.SetupProperty(value => value.CurrentDisplay, original.Object);
@@ -180,9 +179,9 @@ public class VMFactoryFailureTests
                 .Returns(retry ? DialogResult.Retry : DialogResult.Cancel);
             var net = Helpers.GetSafetyNet(dialogs.Object);
             var filters = new FiltersVMF(builder.Object, tags.Object, bus.Object, Mock.Of<ILastSessionService>(),
-                NullLogger<FiltersVM>.Instance, dialogs.Object, net);
+                net);
             var factory = new BrowseVMF(query.Object, filters, ContextMenuFactory(bus.Object, dialogs.Object, net),
-                bus.Object, NullLogger<BrowseVM>.Instance, dialogs.Object, net);
+                bus.Object, net);
 
             var vm = await factory.TryCreateAsync(7);
 

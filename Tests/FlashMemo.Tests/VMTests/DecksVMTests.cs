@@ -33,7 +33,7 @@ public class DecksVMTests
         dialogs.Setup(dialog => dialog.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK))
             .Returns(DialogResult.OK);
         var net = Helpers.GetSafetyNet(dialogs.Object);
-        var factory = new CreateDeckVMF(NullLogger<CreateDeckVM>.Instance, dialogs.Object, net);
+        var factory = new CreateDeckVMF(net);
         var vm = new DecksVM(repo.Object, null!, null!, null!, null!, 1, new VMEventBus(), null!,
             NullLogger<DecksVM>.Instance, dialogs.Object, factory, net, Helpers.GetMapper(), null!);
         vm.DeckTree.Add(root);

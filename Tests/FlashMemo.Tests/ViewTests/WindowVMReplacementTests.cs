@@ -111,9 +111,9 @@ public class WindowVMReplacementTests(WpfTestHost host)
         var service = new WindowService(null!, null!, null!, null!, null!, null!, null!,
             Helpers.GetSafetyNet(), NullLogger<WindowService>.Instance);
         var previous = new MainVM(null!, null!, Mock.Of<IVMEventBus>(), 1,
-            NullLogger<MainVM>.Instance, null!, null!);
+            null!, null!);
         var current = new MainVM(null!, null!, Mock.Of<IVMEventBus>(), 2,
-            NullLogger<MainVM>.Instance, null!, null!);
+            null!, null!);
         var previousDisplay = new Mock<IClosedHandler>();
         var currentDisplay = new Mock<IClosedHandler>();
         previous.CurrentDisplay = previousDisplay.Object;

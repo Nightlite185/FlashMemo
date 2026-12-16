@@ -4,13 +4,12 @@ using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;
-using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Windows;
 
 public partial class MainVM(ILastSessionService lss, IDeckRepo dr, IVMEventBus bus, long userId,
-                            ILogger<MainVM> logger, IDialogService dialogs, SafetyNet net)
-                            : BaseVM(bus, logger, dialogs, net), IViewModel, IDisplayHost
+                            IDialogService dialogs, SafetyNet net)
+                            : BaseVM(bus, net), IViewModel, IDisplayHost
 {
     // called by factory only. Need this two-step creation cuz circular dependency
     internal async Task InitAsync(IDisplayControl dsControl)

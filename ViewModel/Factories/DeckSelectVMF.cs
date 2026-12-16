@@ -1,12 +1,10 @@
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Popups;
-using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Factories;
 
-public class DeckSelectVMF(IDeckTreeBuilder dtb, ILogger<DeckSelectVM> logger, 
-                            IDialogService dialogs, SafetyNet net)
+public class DeckSelectVMF(IDeckTreeBuilder dtb, SafetyNet net)
 {
     private readonly IDeckTreeBuilder deckTreeBuilder = dtb;
     public async Task<DeckSelectVM?> TryCreateAsync(Func<IDeckMeta, Task> confirm, Action cancel, long userId)
@@ -18,8 +16,7 @@ public class DeckSelectVMF(IDeckTreeBuilder dtb, ILogger<DeckSelectVM> logger,
                     .BuildAsync(userId);
 
                 return new DeckSelectVM(
-                    confirm, cancel, deckTree,
-                    logger, dialogs, net);
+                    confirm, cancel, deckTree, net);
             },
             actionTried: "load the available decks",
             retry: true);

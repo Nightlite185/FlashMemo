@@ -1,12 +1,11 @@
 using AutoMapper;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Windows;
-using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Factories;
 
 public class UserOptionsMenuVMF(IUserOptionsService userOptRepo, IMapper mapper, IVMEventBus bus,
-                                ILogger<UserOptionsMenuVM> logger, IDialogService dialogs, SafetyNet net)
+                                IDialogService dialogs, SafetyNet net)
 {
     public async Task<UserOptionsMenuVM?> TryCreateAsync(long userId)
     {
@@ -16,7 +15,7 @@ public class UserOptionsMenuVMF(IUserOptionsService userOptRepo, IMapper mapper,
                 var vm = new UserOptionsMenuVM(
                     userId, userOptRepo,
                     mapper, bus,
-                    logger, dialogs, net);
+                    dialogs, net);
 
                 await vm.InitAsync();
                 return vm;

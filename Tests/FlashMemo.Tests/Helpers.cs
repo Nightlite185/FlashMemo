@@ -3,6 +3,7 @@ using System.Windows.Threading;
 using AutoMapper;
 using FlashMemo.Model;
 using FlashMemo.Model.Persistence;
+using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;
 using Microsoft.EntityFrameworkCore;
@@ -35,7 +36,7 @@ public static class Helpers
             .ReturnsAsync(cards);
 
         dialogs ??= Mock.Of<IDialogService>();
-        return new ExportService(serializer, query.Object, dialogs, GetSafetyNet(dialogs));
+        return new ExportService(serializer, query.Object, dialogs, GetSafetyNet(dialogs), Mock.Of<IUserRepo>());
     }
 
     // FlowDocument conversion needs an STA thread, but no Application or window.

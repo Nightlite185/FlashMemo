@@ -6,7 +6,6 @@ using FlashMemo.ViewModel.Other;
 using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
-using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace FlashMemo.Tests.VMTests;
@@ -228,12 +227,11 @@ public class BrowseVMReloadTests
             tags.Setup(repo => repo.GetFromUser(7)).ReturnsAsync(Array.Empty<Tag>());
             var net = Helpers.GetSafetyNet(flow.Dialogs.Object);
             flow.FilterVM = new FiltersVM(tree.Object, tags.Object, flow.Bus, flow.Session.Object,
-                7, NullLogger<FiltersVM>.Instance, flow.Dialogs.Object, net);
+                7, net);
             await flow.FilterVM.InitializeAsync();
             flow.Query.Setup(query => query.GetCardsWhere(It.IsAny<Filters>(),
                 It.IsAny<CardsOrder>(), It.IsAny<SortingDirection>())).ReturnsAsync(new[] { CreateCard(1) });
-            flow.VM = new BrowseVM(flow.Query.Object, flow.FilterVM, 7, flow.Bus,
-                NullLogger<BrowseVM>.Instance, flow.Dialogs.Object, net);
+            flow.VM = new BrowseVM(flow.Query.Object, flow.FilterVM, 7, flow.Bus, net);
             await flow.VM.InitializeAsync(null!);
             flow.originalCard = flow.VM.CardsView.Cast<CardVM>().Single();
             flow.originalCard.IsSelected = true;

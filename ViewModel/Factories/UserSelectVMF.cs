@@ -7,9 +7,9 @@ using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Factories;
 
-public class UserSelectVMF(IUserRepo ur, IUserVMBuilder uvmb, ILoginService ls,
-                            ILastSessionService lss, IUserOptionsService userOptionsService,
-                            ILogger<UserSelectVM> logger, IDialogService dialogs, SafetyNet net)
+public class UserSelectVMF(IUserRepo ur, IUserVMBuilder uvmb, ILoginService ls, ILastSessionService lss, 
+                            IUserOptionsService userOptionsService, ILogger<UserSelectVM> logger, IDialogService dialogs, 
+                            SafetyNet net, FlameExportVMF exportVMF, FlameImportVMF importVMF)
 {
     private readonly IUserRepo userRepo = ur;
     private readonly ILastSessionService lastSession = lss;
@@ -42,7 +42,8 @@ public class UserSelectVMF(IUserRepo ur, IUserVMBuilder uvmb, ILoginService ls,
                     userRepo, userVMBuilder,
                     loginService, lastSession,
                     userOptionsService, logger,
-                    dialogs, net, currentUserId);
+                    dialogs, net, exportVMF, importVMF, 
+                    currentUserId);
     
                 vm.Users.AddRange(
                     await userVMBuilder.BuildAllCounted());

@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Popups;
 
-public partial class FlameImportVM(IImportService importServ, Action cancel, UserVMBuilder userBuilder, 
+public partial class FlameImportVM(IImportService importServ, Action cancel, IUserVMBuilder userBuilder, 
                                     ILogger<FlameImportVM> logger, Action<UserVM>? onSuccess = null)
                                     : PopupVMBase(cancel)
 {

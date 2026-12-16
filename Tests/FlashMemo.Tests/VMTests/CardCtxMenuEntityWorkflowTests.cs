@@ -182,8 +182,7 @@ public class CardCtxMenuEntityWorkflowTests
     public async Task Browse_AppliesSavedDataToOriginalTargetsEvenWhenSelectionChanges()
     {
         var bus = new VMEventBus();
-        var browse = new BrowseVM(null!, null!, 7, bus, NullLogger<BrowseVM>.Instance,
-            Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
+        var browse = new BrowseVM(null!, null!, 7, bus, Helpers.GetSafetyNet());
         var first = new CardVM(CreateCard(1)) { IsSelected = true };
         var second = new CardVM(CreateCard(2));
         var cards = browse.GetPrivateField<ObservableCollection<CardVM>>("cards");
@@ -371,11 +370,11 @@ public class CardCtxMenuEntityWorkflowTests
         builder.Setup(value => value.BuildAsync(7)).ReturnsAsync(new List<DeckNode> { target });
         var dialogs = new Mock<IDialogService>();
         var net = Helpers.GetSafetyNet(dialogs.Object);
-        var deckFactory = new DeckSelectVMF(builder.Object, NullLogger<DeckSelectVM>.Instance, dialogs.Object, net);
+        var deckFactory = new DeckSelectVMF(builder.Object, net);
         var repo = new Mock<ICardRepo>(MockBehavior.Strict);
         var preferences = new Mock<IUserOptionsService>(MockBehavior.Strict);
         var bus = new Mock<IVMEventBus>();
-        var rescheduleFactory = new RescheduleVMF(NullLogger<RescheduleVM>.Instance, dialogs.Object, net);
+        var rescheduleFactory = new RescheduleVMF(net);
         var menuFactory = new CardCtxMenuVMF(repo.Object, persistingService ?? service.Object,
             eventBus ?? bus.Object, deckFactory, preferences.Object, logger ?? NullLogger<CardCtxMenuVM>.Instance,
             dialogs.Object, net, Helpers.GetMapper(), rescheduleFactory);

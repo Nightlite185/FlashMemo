@@ -3,6 +3,7 @@ using System.IO;
 using CsvHelper;
 using FlashMemo.Model;
 using FlashMemo.Model.Persistence;
+using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Factories;
@@ -354,7 +355,8 @@ public class ExportVMTests : IDisposable
         dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), It.IsAny<string>(), DialogButtons.YesNo))
             .Callback(() => confirmations++)
             .Returns(DialogResult.No);
-        var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+        var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object,
+            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>());
         var vm = new ExportVM(7, exporter, () => closed++, [1], [CreateDeck(1, "Deck")])
         {
             Format = format,
@@ -396,7 +398,8 @@ public class ExportVMTests : IDisposable
         dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), It.IsAny<string>(), DialogButtons.YesNo))
             .Callback(() => confirmations++)
             .Returns(DialogResult.Yes);
-        var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+        var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object,
+            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>());
         var vm = new ExportVM(7, exporter, () =>
         {
             closed++;
@@ -498,7 +501,8 @@ public class ExportVMTests : IDisposable
         query.Setup(service => service.GetAllFromUser(7)).ReturnsAsync(cards);
         var serializer = CreateSerializer(cards);
         bool closed = false;
-        var exporter = new ExportService(serializer.Object, query.Object, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
+        var exporter = new ExportService(serializer.Object, query.Object, Mock.Of<IDialogService>(),
+            Helpers.GetSafetyNet(), Mock.Of<IUserRepo>());
         var vm = new ExportVM(7, exporter, () => closed = true, [], []);
         vm.Format = FileFormat.csv;
         vm.MyPath = Path.Combine(exportDirectory.FullName, "all-cards.csv");
@@ -612,7 +616,7 @@ public class ExportVMTests : IDisposable
         var dialogs = Mock.Of<IDialogService>();
         var net = Helpers.GetSafetyNet(dialogs);
         var exporter = new ExportService(serializer ?? Mock.Of<INoteSerializer>(),
-            cardQuery ?? Mock.Of<ICardQueryService>(), dialogs, net);
+            cardQuery ?? Mock.Of<ICardQueryService>(), dialogs, net, Mock.Of<IUserRepo>());
         var vm = await new ExportVMF(exporter, counter.Object, dialogs, net)
             .TryCreateAsync(userId, deckTree ?? [CreateDeck(1, "Deck")], cancel ?? (() => { }));
 

@@ -36,7 +36,7 @@ public class HeatmapVMTests
         var bus = new Mock<IVMEventBus>();
         var dialogs = ErrorDialogs(retry);
         var factory = new HeatmapVMF(builder.Object, options.Object, bus.Object,
-            NullLogger<HeatmapVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+            Helpers.GetSafetyNet(dialogs.Object));
 
         var vm = await factory.CreateAsync(7);
 
@@ -83,7 +83,7 @@ public class HeatmapVMTests
         var dialogs = ErrorDialogs();
         var net = Helpers.GetSafetyNet(dialogs.Object);
         var heatmapFactory = new HeatmapVMF(activity.Object, options.Object, bus,
-            NullLogger<HeatmapVM>.Instance, dialogs.Object, net);
+            net);
         var tree = new Mock<IDeckTreeBuilder>(MockBehavior.Strict);
         var deck = new DeckNode(new Deck { Id = 1, UserId = 7, Name = "Deck" }, []);
         tree.Setup(service => service.BuildCountedAsync(7)).ReturnsAsync(new[] { deck });
@@ -139,7 +139,7 @@ public class HeatmapVMTests
             .ReturnsAsync(newWeeks);
         var dialogs = ErrorDialogs(retry);
         var factory = new HeatmapVMF(builder.Object, options.Object, new VMEventBus(),
-            NullLogger<HeatmapVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+            Helpers.GetSafetyNet(dialogs.Object));
         var vm = await factory.CreateAsync(7);
         vm.ShiftYearForwardCommand.CanExecute(null).Should().BeFalse();
 
@@ -167,7 +167,7 @@ public class HeatmapVMTests
         var bus = new VMEventBus();
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var factory = new HeatmapVMF(builder.Object, options.Object, bus,
-            NullLogger<HeatmapVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+            Helpers.GetSafetyNet(dialogs.Object));
         var vm = await factory.CreateAsync(7);
 
         vm.OnFocusLost();
@@ -196,7 +196,7 @@ public class HeatmapVMTests
         var bus = new VMEventBus();
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var factory = new HeatmapVMF(builder.Object, options.Object, bus,
-            NullLogger<HeatmapVM>.Instance, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+            Helpers.GetSafetyNet(dialogs.Object));
         var vm = await factory.CreateAsync(7);
         dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
             .Callback(() =>
@@ -226,7 +226,7 @@ public class HeatmapVMTests
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var net = Helpers.GetSafetyNet(dialogs.Object);
         var heatmap = new HeatmapVMF(Mock.Of<IActivityVMBuilder>(), options.Object, bus.Object,
-            NullLogger<HeatmapVM>.Instance, dialogs.Object, net);
+            net);
         var tree = new Mock<IDeckTreeBuilder>(MockBehavior.Strict);
         tree.Setup(service => service.BuildCountedAsync(7)).ThrowsAsync(new IOException());
         var factory = new DecksVMF(null!, tree.Object, bus.Object, heatmap, null!, options.Object,

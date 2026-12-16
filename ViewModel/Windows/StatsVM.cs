@@ -2,14 +2,12 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Other;
-using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.ViewModel.Windows;
 
 public partial class StatsVM (IVMEventBus bus, long userId, AnswerRatioVM ansRatioVM, 
-                            IStatsQueryService statsService,
-                            ILogger<StatsVM> log, IDialogService dialogService, SafetyNet net)
-                            : BaseVM(bus, log, dialogService, net)
+                            IStatsQueryService statsService, SafetyNet net)
+                            : BaseVM(bus, net)
 {
     private const string NotAvailable = "N/A";
 

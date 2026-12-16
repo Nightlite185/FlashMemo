@@ -17,7 +17,7 @@ public partial class CreateCardVM(ICardRepo cardRepo, IDeckMeta targetDeck, Deck
                                   IUserOptionsService userOptServ, ICardQueryService cardQuery, INoteHasher noteHasher,
                                   ILastSessionService lastSession, IVMEventBus bus, IDeckRepo deckRepo,
                                   ILogger<CreateCardVM> logger, IDialogService dialogs, SafetyNet net)
-                                  : BaseVM(bus, logger, dialogs, net), ICloseRequest, IPopupHost, ICardTagsVMHost
+                                  : BaseVM(bus, net), ICloseRequest, IPopupHost, ICardTagsVMHost
 {
     private const int HistoryCap = 10;
     private long UserId => CurrentDeck.UserId;

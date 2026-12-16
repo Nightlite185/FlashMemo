@@ -245,7 +245,7 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
     private static async Task WriteJsonAsync<T>(T toWrite, string destination)
     {
         await using var stream = new FileStream(
-            destination, FileMode.OpenOrCreate);
+            destination, FileMode.OpenOrCreate); // TODO: might need readwrite, or just write, idk whats the default if not specified.
             
         await JsonSerializer.SerializeAsync(stream, toWrite);
     }

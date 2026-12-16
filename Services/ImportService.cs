@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using System.Text.Unicode;
 using CsvHelper;
 using CsvHelper.TypeConversion;
@@ -136,6 +137,39 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         return new ImportResult(processed.NewCards.Count, totalRows);
     }
 
+    public async Task<UserEntity?> TryImportFlameAsync(string path)
+    {
+        if (!AssertValidPath(path)) return null;
+
+        var import = await net.TryUnsafe(
+            async () =>
+            {
+                await using var stream = new FileStream(
+                    path, FileMode.Open, FileAccess.Read);
+
+                return await JsonSerializer
+                    .DeserializeAsync<UserEntity>(stream);
+            },
+            actionTried: "read the file at given path and convert it into a user",
+            retry: true
+        );
+
+        if (!import.Success || import.Value is not UserEntity user)
+            return null;
+
+
+        var saved = await net.TryUnsafe(
+            async () =>
+            {
+                await using var db = GetDb;
+                await db.Users.AddAsync(user);
+            },
+            actionTried: "persist the imported user.",
+            retry: false
+        );
+
+        return saved ? user : null;
+    }
     #endregion
     
     #region private helpers

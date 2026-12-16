@@ -4,6 +4,8 @@ using CommunityToolkit.Mvvm.Input;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.Services;
+using FlashMemo.ViewModel.Bases;
+using FlashMemo.ViewModel.Factories;
 using FlashMemo.ViewModel.Wrappers;
 using Microsoft.Extensions.Logging;
 
@@ -11,8 +13,8 @@ namespace FlashMemo.ViewModel.Windows;
 
 public partial class UserSelectVM(IUserRepo userRepo, IUserVMBuilder userVMBuilder, ILoginService loginService, 
                                 ILastSessionService lastSession, IUserOptionsService userOptionsService,
-                                ILogger<UserSelectVM> logger, IDialogService dialogs, SafetyNet net,
-                                long? currentUserId = null): ObservableObject, IViewModel, ICloseRequest
+                                ILogger<UserSelectVM> logger, IDialogService dialogs, SafetyNet net, FlameExportVMF flameVMF,
+                                long? currentUserId = null): ObservableObject, IViewModel, ICloseRequest, IPopupHost
 {
     public bool IsNameAvailable(string name)
         => !Users.Any(u => u.Name == name);
@@ -23,12 +25,19 @@ public partial class UserSelectVM(IUserRepo userRepo, IUserVMBuilder userVMBuild
     [ObservableProperty]
     public partial string NewUsernameField { get; set; } = "";
     
-    [ObservableProperty]
+    [ObservableProperty] // TODO: to remove? its not used anywhere
     public partial UserVM? SelectedUser { get; set; }
     public event Action? OnCloseRequest;
     #endregion
 
     #region ICommands
+    [RelayCommand]
+    private async Task ExportFlame(UserVM user)
+    {
+        CurrentPopup = flameVMF.Create(
+            PopupCancel, user);
+    }
+
     [RelayCommand]
     private async Task RenameUser(UserVM user)
     {
@@ -135,5 +144,8 @@ public partial class UserSelectVM(IUserRepo userRepo, IUserVMBuilder userVMBuild
 
         OnCloseRequest?.Invoke();
     }
+
     #endregion
+    public PopupVMBase? CurrentPopup { get; set; }
+    private void PopupCancel() => CurrentPopup = null;
 }

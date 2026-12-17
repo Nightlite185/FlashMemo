@@ -312,11 +312,12 @@ public class CardEditorSaveWorkflowTests
         await editor.SaveChangesCommand.ExecuteAsync(null);
 
         await using var verificationDb = factory.CreateDbContext();
-        var persisted = await verificationDb.Cards.AsNoTracking().Include(card => card.Tags)
+        var persisted = await verificationDb.Cards.AsNoTracking().Include(card => card.Tags).Include(card => card.User)
             .SingleAsync(card => card.Id == original.Id);
         persisted.Should().BeEquivalentTo(original, options => options
-            .Excluding(card => card.Note).Excluding(card => card.Deck)
+            .Excluding(card => card.Note).Excluding(card => card.Deck).Excluding(card => card.User)
             .Excluding(card => card.DeckId).Excluding(card => card.Tags).Excluding(card => card.CardLogs));
+        persisted.User.Id.Should().Be(original.UserId);
         persisted.DeckId.Should().Be(newDeck.Id);
         persisted.Note.Id.Should().Be(original.NoteId);
         ((StandardNote)persisted.Note).FrontContent.Should().Be(changed.FrontContent);

@@ -99,6 +99,8 @@ namespace FlashMemo.Migrations
 
                     b.HasIndex("NoteId");
 
+                    b.HasIndex("UserId");
+
                     b.ToTable("Cards", (string)null);
                 });
 
@@ -322,9 +324,17 @@ namespace FlashMemo.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("FlashMemo.Model.Persistence.UserEntity", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.Navigation("Deck");
 
                     b.Navigation("Note");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("FlashMemo.Model.Persistence.CardLog", b =>
@@ -335,7 +345,7 @@ namespace FlashMemo.Migrations
                         .OnDelete(DeleteBehavior.SetNull);
 
                     b.HasOne("FlashMemo.Model.Persistence.UserEntity", "User")
-                        .WithMany()
+                        .WithMany("CardLogs")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -359,7 +369,7 @@ namespace FlashMemo.Migrations
                         .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("FlashMemo.Model.Persistence.UserEntity", "User")
-                        .WithMany()
+                        .WithMany("Decks")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -374,7 +384,7 @@ namespace FlashMemo.Migrations
             modelBuilder.Entity("FlashMemo.Model.Persistence.DeckOptionsEntity", b =>
                 {
                     b.HasOne("FlashMemo.Model.Persistence.UserEntity", "User")
-                        .WithMany()
+                        .WithMany("DeckOptionPresets")
                         .HasForeignKey("UserId");
 
                     b.OwnsOne("FlashMemo.Model.Persistence.DeckOptionsEntity+DailyLimitsOpt", "DailyLimits", b1 =>
@@ -501,7 +511,7 @@ namespace FlashMemo.Migrations
             modelBuilder.Entity("FlashMemo.Model.Persistence.Tag", b =>
                 {
                     b.HasOne("FlashMemo.Model.Persistence.UserEntity", "User")
-                        .WithMany()
+                        .WithMany("Tags")
                         .HasForeignKey("UserId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
@@ -654,6 +664,17 @@ namespace FlashMemo.Migrations
             modelBuilder.Entity("FlashMemo.Model.Persistence.DeckOptionsEntity", b =>
                 {
                     b.Navigation("Decks");
+                });
+
+            modelBuilder.Entity("FlashMemo.Model.Persistence.UserEntity", b =>
+                {
+                    b.Navigation("CardLogs");
+
+                    b.Navigation("DeckOptionPresets");
+
+                    b.Navigation("Decks");
+
+                    b.Navigation("Tags");
                 });
 #pragma warning restore 612, 618
         }

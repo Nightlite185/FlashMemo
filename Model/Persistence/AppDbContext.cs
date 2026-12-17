@@ -129,6 +129,12 @@ namespace FlashMemo.Model.Persistence
         private static void ConfigureDeletion(ModelBuilder mb)
         {
             mb.Entity<CardEntity>()
+                .HasOne(c => c.User)
+                .WithMany()
+                .HasForeignKey(c => c.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            mb.Entity<CardEntity>()
                 .HasOne(c => c.Deck)
                 .WithMany(d => d.Cards)
                 .OnDelete(DeleteBehavior.Cascade);

@@ -120,8 +120,12 @@ public sealed class DbSeederTests : IDisposable
                 INSERT INTO Notes (Id, NoteType, FrontContent, BackContent)
                 VALUES (7, 'Standard', {candidate.FrontContent}, {candidate.BackContent}),
                     (8, 'Standard', {candidate.FrontContent}, {candidate.BackContent});
-                INSERT INTO Cards (UserId, NoteId, DeckId, Created, IsBuried, IsSuspended, Interval, State)
-                VALUES (7, 7, 7, '2026-09-16', 0, 0, '00:00:00', 0), (8, 8, 8, '2026-09-16', 0, 0, '00:00:00', 0);
+                INSERT INTO Cards (Id, UserId, NoteId, DeckId, Created, IsBuried, IsSuspended, Interval, State)
+                VALUES (7, 7, 7, 7, '2026-09-16', 0, 0, '00:00:00', 0), (8, 8, 8, 8, '2026-09-16', 0, 0, '00:00:00', 0);
+                INSERT INTO Tags (Id, UserId, Name) VALUES (7, 7, 'Legacy tag');
+                INSERT INTO CardEntityTag (CardsId, TagsId) VALUES (7, 7);
+                INSERT INTO CardLogs (Id, UserId, CardId, Action, NewCardState, TimeStamp)
+                VALUES (7, 7, 7, 0, 0, '2026-09-16');
                 """);
             await db.Database.MigrateAsync();
         }
@@ -142,6 +146,12 @@ public sealed class DbSeederTests : IDisposable
         notes[7].FrontContent.Should().Be(candidate.FrontContent);
         notes[7].BackContent.Should().Be(candidate.BackContent);
         notes[8].HashedContent.Should().BeNull();
+
+        var card = await verification.Cards.Include(c => c.User).Include(c => c.Tags)
+            .Include(c => c.CardLogs).SingleAsync(c => c.Id == 7);
+        card.User.Id.Should().Be(7);
+        card.Tags.Select(tag => tag.Id).Should().Equal(7L);
+        card.CardLogs.Select(log => log.Id).Should().Equal(7L);
     });
 
     [Theory]

@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.Unicode;
 using CsvHelper;
 using CsvHelper.TypeConversion;
@@ -19,6 +20,8 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
                             INoteSerializer serializer, INoteHasher noteHasher) : DbDependentClass(dbFactory), IImportService
 {
     private static readonly TimeSpan MaxImportedInterval = TimeSpan.FromDays(3_650);
+    private static readonly JsonSerializerOptions jsonOptions = new()
+        { ReferenceHandler = ReferenceHandler.Preserve };
 
     #region public methods
     public async Task<ImportResult?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck)
@@ -147,8 +150,8 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
                 await using var stream = new FileStream(
                     path, FileMode.Open, FileAccess.Read);
 
-                return await JsonSerializer
-                    .DeserializeAsync<UserEntity>(stream);
+                return await JsonSerializer.DeserializeAsync<UserEntity>(
+                    stream, jsonOptions);
             },
             actionTried: "read the file at given path and convert it into a user",
             retry: true

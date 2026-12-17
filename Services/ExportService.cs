@@ -2,6 +2,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using CsvHelper;
 using FlashMemo.Helpers;
 using FlashMemo.Model;
@@ -17,6 +18,9 @@ namespace FlashMemo.Services;
 public class ExportService(INoteSerializer serializer, ICardQueryService cardQService,
                            IDialogService dialogs, SafetyNet net, IUserRepo userRepo) : IExportService
 {
+    private static readonly JsonSerializerOptions JsonOptions = new()
+        { ReferenceHandler = ReferenceHandler.Preserve};
+    
     public async Task<bool> TryExportFlame(long userId, string path)
     {
         if (!AssertValidPath(path))
@@ -242,12 +246,21 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
         await WriteCore(destination,
             tempPath => File.WriteAllTextAsync(tempPath, content));
     }
-    private static async Task WriteJsonAsync<T>(T toWrite, string destination)
+    private static Task WriteJsonAsync<T>(T toWrite, string destination)
     {
-        await using var stream = new FileStream(
-            destination, FileMode.OpenOrCreate); // TODO: might need readwrite, or just write, idk whats the default if not specified.
-            
-        await JsonSerializer.SerializeAsync(stream, toWrite);
+        return WriteCore(destination, async tempPath =>
+        {
+            await using var stream = new FileStream(
+                path: tempPath,
+                options: FileOptions.Asynchronous,
+                mode: FileMode.CreateNew,
+                access: FileAccess.ReadWrite,
+                share: FileShare.None,
+                bufferSize: 4096); // default size.
+
+            await JsonSerializer.SerializeAsync(
+                stream, toWrite, JsonOptions);
+        });
     }
     private static async Task WriteCore(string destination, Func<string, Task> write)
     {

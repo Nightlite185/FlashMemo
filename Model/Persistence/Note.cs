@@ -1,7 +1,10 @@
+using System.Text.Json.Serialization;
+
 namespace FlashMemo.Model.Persistence;
 
 public enum NoteTypes { Standard }
 
+[JsonDerivedType(typeof(StandardNote), "standard")]
 public abstract class Note
 {
     public long Id { get; set; }

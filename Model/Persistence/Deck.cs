@@ -1,7 +1,6 @@
-using System.Collections;
 namespace FlashMemo.Model.Persistence
 {
-    public class Deck: IEnumerable<CardEntity>, IEquatable<Deck>, IDeckMeta
+    public class Deck: IEquatable<Deck>, IDeckMeta
     {
         public long Id { get; set; }
         public string Name { get; set; } = null!;
@@ -38,11 +37,6 @@ namespace FlashMemo.Model.Persistence
             => HashCode.Combine(Id);
         public bool Equals(Deck? other)
             => other is Deck d && d.Id == this.Id;
-
-        public IEnumerator<CardEntity> GetEnumerator()
-            => Cards.Concat(ChildrenDecks.SelectMany(d => d.AsEnumerable()))
-              .GetEnumerator();
-        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
         #endregion
     }
 }

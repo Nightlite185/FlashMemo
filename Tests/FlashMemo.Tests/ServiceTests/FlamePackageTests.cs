@@ -1,4 +1,5 @@
 using System.Text.Json;
+using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.Services;
@@ -44,6 +45,78 @@ public sealed class FlamePackageTests : IDisposable
         imported.Should().NotBeNull();
         imported!.Tags.Should().ContainSingle().Which.User.Should().BeSameAs(imported);
         imported.CardLogs.Should().ContainSingle().Which.User.Should().BeSameAs(imported);
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ExportThenImport_PreservesStandardNotesAndCustomPresetValues()
+    {
+        const string front = """
+            <FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Paragraph><Bold>Question</Bold></Paragraph></FlowDocument>
+            """;
+        const string back = """
+            <FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Paragraph><Italic>Answer</Italic></Paragraph></FlowDocument>
+            """;
+        const string unhashedFront = """
+            <FlowDocument xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"><Paragraph>Unhashed card</Paragraph></FlowDocument>
+            """;
+        byte[] hash = [0x00, 0x7f, 0xff];
+        using var source = new FakeDbFactory();
+        using var destination = new FakeDbFactory();
+        var sourceRepo = new UserRepo(source);
+        var profile = CreateProfile("Notes and presets");
+        var preset = new DeckOptionsEntity
+        {
+            Name = "Custom preset",
+            Scheduling = new() { LearningStages = new(7, 13, 29), GoodMultiplier = 2.5 },
+            DailyLimits = new() { Lessons = 17, Reviews = 63 },
+            Sorting = new()
+            {
+                LessonsOrder = LessonOrder.LastModified,
+                ReviewsOrder = ReviewOrder.Interval,
+                ReviewsSortDir = SortingDirection.Descending,
+                LessonsSortDir = SortingDirection.Descending,
+                CardStateOrder = CardStateOrder.Mix
+            }
+        };
+        profile.DeckOptionPresets.Add(preset);
+        profile.Decks.Add(new Deck
+        {
+            Name = "Notes deck",
+            Options = preset,
+            Cards =
+            [
+                new()
+                {
+                    User = profile,
+                    Note = new StandardNote { FrontContent = front, BackContent = back, HashedContent = hash }
+                },
+                new() { User = profile, Note = new StandardNote { FrontContent = unhashedFront, BackContent = back } }
+            ]
+        });
+        await sourceRepo.CreateNew(profile);
+
+        (await CreateExporter(sourceRepo).TryExportFlame(profile.Id, PackagePath)).Should().BeTrue();
+        var imported = await Helpers.CreateImportService(destination, dialogs.Object).TryImportFlameAsync(PackagePath);
+
+        imported.Should().NotBeNull();
+        var deck = imported!.Decks.Should().ContainSingle().Which;
+        deck.Cards.Should().HaveCount(2).And.OnlyContain(card => card.Note is StandardNote);
+        var notes = deck.Cards.Select(card => (StandardNote)card.Note);
+        var formattedNote = notes.Should().ContainSingle(note => note.FrontContent == front).Which;
+        formattedNote.BackContent.Should().Be(back);
+        formattedNote.HashedContent.Should().Equal(hash);
+        var unhashedNote = notes.Should().ContainSingle(note => note.FrontContent == unhashedFront).Which;
+        unhashedNote.BackContent.Should().Be(back);
+        unhashedNote.HashedContent.Should().BeNull();
+
+        var importedPreset = imported.DeckOptionPresets.Should().ContainSingle().Which;
+        deck.Options.Should().BeSameAs(importedPreset);
+        importedPreset.Name.Should().Be(preset.Name);
+        importedPreset.Scheduling.LearningStages.Should().Be(new LearningStages(7, 13, 29));
+        importedPreset.Scheduling.GoodMultiplier.Should().Be(2.5);
+        importedPreset.DailyLimits.Should().BeEquivalentTo(preset.DailyLimits);
+        importedPreset.Sorting.Should().BeEquivalentTo(preset.Sorting);
         dialogs.VerifyNoOtherCalls();
     }
 

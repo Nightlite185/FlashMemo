@@ -65,7 +65,8 @@ namespace FlashMemo.View
 
         private void ClearFocus(object sender, MouseButtonEventArgs e)
         {
-            Keyboard.ClearFocus();
+            if (VM?.CurrentPopup is null)
+                Keyboard.ClearFocus();
         }
 
         private void RenameBox_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -143,7 +144,7 @@ namespace FlashMemo.View
                         : idx++;
                     break;
 
-                case Key.Enter:
+                case Key.Enter when e.OriginalSource is ListBox or ListBoxItem:
                     await VM.LoginCommand.ExecuteAsync(user);
                     break;
 

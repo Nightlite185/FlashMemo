@@ -6,6 +6,7 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:FlashMemo.View"
         xmlns:vm="clr-namespace:FlashMemo.ViewModel.Windows"
+        xmlns:popups="clr-namespace:FlashMemo.ViewModel.Popups"
         xmlns:wrapperVMs="clr-namespace:FlashMemo.ViewModel.Wrappers" d:DataContext="{d:DesignInstance Type=vm:UserSelectVM}"
         mc:Ignorable="d"
         Title="Choose user"
@@ -19,6 +20,15 @@
             <GradientStop Color="#FFFF6E6E" Offset="1"/>
         </LinearGradientBrush>
     </Window.Background>
+
+    <Window.Resources>
+        <DataTemplate DataType="{x:Type popups:FlameExportVM}">
+            <local:FlamePackageUC/>
+        </DataTemplate>
+        <DataTemplate DataType="{x:Type popups:FlameImportVM}">
+            <local:FlamePackageUC IsImport="True"/>
+        </DataTemplate>
+    </Window.Resources>
 
     <Grid Margin="20" MouseDown="ClearFocus">
         <Grid.RowDefinitions>
@@ -40,6 +50,7 @@
             Grid.Row="1"
             ItemsSource="{Binding Users}"
             KeyDown="UserList_KeyDown"
+            IsEnabled="{Binding IsVisible, ElementName=PopupOverlay, Converter={StaticResource InverseBoolConverter}}"
             Background="Transparent"
             BorderThickness="0"
             HorizontalContentAlignment="Stretch" 
@@ -172,6 +183,15 @@
                                     <Image Width="20" Height="20"
                                            Source="{svgc:SvgImage Source=/Assets/Icons/delete_user.svg, AppName=FlashMemo}"/>
                                 </Button>
+
+                                <Button Width="38" Height="36" Margin="6,0,0,0" Focusable="True"
+                                        ToolTip="Export user" AutomationProperties.Name="Export user"
+                                        Command="{Binding DataContext.ExportUserCommand, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                        CommandParameter="{Binding}"
+                                        Style="{StaticResource NavButtonStyle}">
+                                    <Image Width="20" Height="20"
+                                           Source="{svgc:SvgImage Source=/Assets/Icons/export_2.svg, AppName=FlashMemo}"/>
+                                </Button>
                             </StackPanel>
                         </Grid>
                     </Border>
@@ -181,11 +201,25 @@
 
 
         <!-- FOOTER -->
+        <Button Grid.Row="2" HorizontalAlignment="Left" VerticalAlignment="Center"
+                Width="106" Height="36" Margin="0,12,0,0" Focusable="True"
+                Style="{StaticResource NavButtonStyle}"
+                AutomationProperties.Name="Import profile"
+                IsEnabled="{Binding IsVisible, ElementName=PopupOverlay, Converter={StaticResource InverseBoolConverter}}"
+                Command="{Binding ImportUserCommand}">
+            <StackPanel Orientation="Horizontal">
+                <Image Width="18" Height="18" Margin="0,0,6,0"
+                       Source="{svgc:SvgImage Source=/Assets/Icons/user_import.svg, AppName=FlashMemo}"/>
+                <TextBlock Text="Import" VerticalAlignment="Center"/>
+            </StackPanel>
+        </Button>
+
         <StackPanel
             Grid.Row="2"
             Orientation="Horizontal"
             HorizontalAlignment="Right"
             Margin="0,12,0,0"
+            IsEnabled="{Binding IsVisible, ElementName=PopupOverlay, Converter={StaticResource InverseBoolConverter}}"
             VerticalAlignment="Center">
 
             <!-- New user name -->
@@ -232,5 +266,13 @@
             </Button>
 
         </StackPanel>
+
+        <Grid x:Name="PopupOverlay" Grid.RowSpan="3" Margin="-20"
+              Background="#99000000"
+              Visibility="{Binding CurrentPopup, ValidatesOnNotifyDataErrors=False,
+                                   Converter={StaticResource NullToVisConverter}}">
+            <ContentControl x:Name="PopupContent" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Content="{Binding CurrentPopup, ValidatesOnNotifyDataErrors=False}"/>
+        </Grid>
     </Grid>
 </Window>

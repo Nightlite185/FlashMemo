@@ -503,7 +503,7 @@
                                             </LinearGradientBrush>
                                         </Rectangle.Fill>
                                         <Rectangle.OpacityMask>
-                                            <ImageBrush ImageSource="{svgc:SvgImage Source=/Assets/Icons/streak.svg, AppName=FlashMemo}" Stretch="Uniform"/>
+                                            <ImageBrush ImageSource="{svgc:SvgImage Source=/Assets/Icons/flame.svg, AppName=FlashMemo}" Stretch="Uniform"/>
                                         </Rectangle.OpacityMask>
                                     </Rectangle>
                                     <TextBlock Style="{StaticResource StatsBodyTextStyle}" VerticalAlignment="Center"

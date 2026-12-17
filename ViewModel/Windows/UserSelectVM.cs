@@ -152,6 +152,7 @@ public partial class UserSelectVM(IUserRepo userRepo, IUserVMBuilder userVMBuild
     }
 
     #endregion
-    public PopupVMBase? CurrentPopup { get; set; }
+    [ObservableProperty]
+    public partial PopupVMBase? CurrentPopup { get; set; }
     private void PopupCancel() => CurrentPopup = null;
 }

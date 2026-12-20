@@ -12,7 +12,6 @@ namespace FlashMemo.View
         public UserSelectWindow()
         {
             InitializeComponent();
-            CreateButton.IsEnabled = false;
         }
 
         private async void User_DoubleClick(object sender, MouseButtonEventArgs e)
@@ -39,17 +38,9 @@ namespace FlashMemo.View
                 if (e.Key != Key.Enter)
                     return;
 
-                if (string.IsNullOrWhiteSpace(user.TempName) || user.TempName == user.Name)
-                {
-                    user.CancelRenameCommand.Execute(null);
-                }
-
-                else if (!IsNameConflicting(user.TempName))
-                {
-                    await VM.RenameUserCommand.ExecuteAsync(user);
-                }
-
                 e.Handled = true;
+                if (VM.RenameUserCommand.CanExecute(user))
+                    await VM.RenameUserCommand.ExecuteAsync(user);
             }
         }
 
@@ -82,45 +73,17 @@ namespace FlashMemo.View
             });
         }
 
-        private async void CreateButton_Click(object sender, RoutedEventArgs e)
-        {
-            string name = VM.NewUsernameField;
-
-            if (IsNameConflicting(name))
-                return;
-
-            Keyboard.ClearFocus();
-            await VM.CreateUserCommand.ExecuteAsync(name);
-        }
-
-        private void NewUserNameBox_KeyDown(object sender, KeyEventArgs e)
+        private async void NewUserNameBox_KeyDown(object sender, KeyEventArgs e)
         {
             if (e.Key == Key.Enter)
-                CreateButton_Click(sender, new());
+            {
+                e.Handled = true;
+                if (VM.CreateUserCommand.CanExecute(null))
+                    await VM.CreateUserCommand.ExecuteAsync(null);
+            }
 
             else if (e.Key == Key.Escape)
                 Keyboard.ClearFocus();
-        }
-
-        private bool IsNameConflicting(string name)
-        {
-            if (!VM.IsNameValid(name))
-            {
-                MessageBox.Show("A user with this name already exists, try picking another one.",
-                "Name conflict",
-                MessageBoxButton.OK,
-                MessageBoxImage.Information);
-
-                return true;
-            }
-
-            return false;
-        }
-
-        private void NewUserNameBox_TextChanged(object sender, TextChangedEventArgs e)
-        {
-            CreateButton.IsEnabled = !string
-                .IsNullOrWhiteSpace(NewUserNameBox.Text);
         }
 
         private async void UserList_KeyDown(object sender, KeyEventArgs e)

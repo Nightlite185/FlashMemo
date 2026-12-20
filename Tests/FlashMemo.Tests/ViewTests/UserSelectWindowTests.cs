@@ -18,6 +18,39 @@ namespace FlashMemo.Tests.ViewTests;
 [Collection("WPF")]
 public class UserSelectWindowTests(WpfTestHost host)
 {
+    [Fact]
+    public Task CreateButtonAndEnter_UseTheViewModelCommandAndItsValidation() => host.Run(() =>
+    {
+        var repo = new Mock<IUserRepo>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(service => service.ShowInfo("A user with this name already exists, try picking another one.",
+            "Name conflict", DialogButtons.OK)).Returns(DialogResult.OK);
+        var vm = CreateVM(repo.Object, Mock.Of<IUserOptionsService>(), dialogs.Object);
+        var window = new UserSelectWindow { VM = vm, DataContext = vm };
+
+        try
+        {
+            ArrangeUserList(window);
+            var input = (TextBox)window.FindName("NewUserNameBox");
+            var button = (Button)window.FindName("CreateButton");
+            button.Command.Should().BeSameAs(vm.CreateUserCommand);
+            button.CommandParameter.Should().BeNull();
+            button.IsEnabled.Should().BeFalse();
+            PressKey(input, Key.Enter).Handled.Should().BeTrue();
+            dialogs.VerifyNoOtherCalls();
+
+            input.SetCurrentValue(TextBox.TextProperty, vm.Users[0].Name);
+            button.IsEnabled.Should().BeTrue();
+            PressKey(input, Key.Enter).Handled.Should().BeTrue();
+
+            vm.NewUsernameField.Should().Be(vm.Users[0].Name);
+            vm.Users.Should().HaveCount(2);
+            dialogs.VerifyAll();
+            repo.VerifyNoOtherCalls();
+        }
+        finally { window.Close(); }
+    });
+
     [Theory]
     [InlineData(DialogResult.Yes)]
     [InlineData(DialogResult.No)]
@@ -40,7 +73,7 @@ public class UserSelectWindowTests(WpfTestHost host)
             list.SelectedItem = selected;
             var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(selected);
 
-            PressDelete(row).Handled.Should().BeTrue();
+            PressKey(row, Key.Delete).Handled.Should().BeTrue();
 
             bool confirmed = answer == DialogResult.Yes;
             dialogs.VerifyAll();
@@ -69,7 +102,7 @@ public class UserSelectWindowTests(WpfTestHost host)
             var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(other);
             var renameBox = FindRenameBox(row);
 
-            PressDelete(renameBox);
+            PressKey(renameBox, Key.Delete);
 
             other.IsRenaming.Should().BeTrue();
             vm.Users.Should().HaveCount(2);
@@ -101,13 +134,13 @@ public class UserSelectWindowTests(WpfTestHost host)
         return (ListBox)window.FindName("UsersList");
     }
 
-    private static KeyEventArgs PressDelete(UIElement target)
+    private static KeyEventArgs PressKey(UIElement target, Key pressed)
     {
         using var source = new HwndSource(new HwndSourceParameters("FlashMemo profile shortcut test")
         {
             Width = 1, Height = 1, WindowStyle = unchecked((int)0x80000000)
         });
-        var key = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, Key.Delete)
+        var key = new KeyEventArgs(Keyboard.PrimaryDevice, source, Environment.TickCount, pressed)
         {
             RoutedEvent = Keyboard.KeyDownEvent
         };

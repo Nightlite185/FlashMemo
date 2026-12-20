@@ -229,7 +229,6 @@
                     AutomationProperties.Name="Username"
                     KeyDown="NewUserNameBox_KeyDown"
                     Text="{Binding NewUsernameField, UpdateSourceTrigger=PropertyChanged}"
-                    TextChanged="NewUserNameBox_TextChanged"
                     VerticalContentAlignment="Center"
                     Padding="8,0"
                     FontSize="16"
@@ -257,7 +256,7 @@
                 Style="{StaticResource NavButtonStyle}"
                 AutomationProperties.Name="Create user"
                 Name="CreateButton"
-                Click="CreateButton_Click" Width="106" Height="36">
+                Command="{Binding CreateUserCommand}" Width="106" Height="36">
                 <StackPanel Orientation="Horizontal">
                     <Image Width="18" Height="18" Margin="0,0,6,0"
                            Source="{svgc:SvgImage Source=/Assets/Icons/user_add.svg, AppName=FlashMemo}"/>

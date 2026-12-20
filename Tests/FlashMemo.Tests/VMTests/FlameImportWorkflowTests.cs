@@ -52,6 +52,37 @@ public class FlameImportWorkflowTests
         dialogs.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData("", "")]
+    [InlineData("   ", "")]
+    [InlineData("", "   ")]
+    [InlineData(null, "   ")]
+    public async Task Confirm_WhenBothNamesAreBlank_RequiresANameBeforeSaving(string? packageName, string input)
+    {
+        var profile = UserEntity.Create(packageName!);
+        imports.Setup(service => service.TryDeserializeFlameAsync(PackagePath)).ReturnsAsync(profile);
+        dialogs.Setup(service => service.ShowInfo(It.Is<string>(message => message.Contains("empty or whitespace")),
+            "Info", DialogButtons.OK)).Returns(DialogResult.OK);
+        var chooser = CreateChooser();
+        var popup = await OpenImport(chooser);
+        popup.ImportedUserName = input;
+        var messages = new List<string>();
+        popup.ToastRequested += messages.Add;
+
+        await popup.ConfirmCommand.ExecuteAsync(null);
+
+        chooser.CurrentPopup.Should().BeSameAs(popup);
+        chooser.Users.Should().BeEmpty();
+        popup.MyPath.Should().Be(PackagePath);
+        popup.ImportedUserName.Should().Be(input);
+        messages.Should().BeEmpty();
+        imports.Verify(service => service.TryDeserializeFlameAsync(PackagePath), Times.Once);
+        imports.VerifyNoOtherCalls();
+        builder.VerifyNoOtherCalls();
+        dialogs.Verify(service => service.ShowInfo(It.IsAny<string>(), "Info", DialogButtons.OK), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task Confirm_WhenNamesConflict_AllowsCorrectionBeforeSaving()
     {
@@ -90,10 +121,13 @@ public class FlameImportWorkflowTests
     }
 
     [Fact]
-    public async Task Confirm_WhenSaveFails_KeepsThePopupAndRestoresTheOriginalNameForRetry()
+    public async Task Confirm_WhenSaveFails_KeepsThePopupAndReadsTheOriginalNameAgainForRetry()
     {
         var profile = UserEntity.Create("Original profile");
-        imports.Setup(service => service.TryDeserializeFlameAsync(PackagePath)).ReturnsAsync(profile);
+        var retriedProfile = UserEntity.Create("Original profile");
+        imports.SetupSequence(service => service.TryDeserializeFlameAsync(PackagePath))
+            .ReturnsAsync(profile)
+            .ReturnsAsync(retriedProfile);
         imports.Setup(service => service.TryImportUserAsync(It.Is<UserEntity>(user => user.Name == "New name")))
             .ReturnsAsync(false);
         var chooser = CreateChooser();
@@ -108,19 +142,21 @@ public class FlameImportWorkflowTests
         chooser.Users.Should().BeEmpty();
         messages.Should().BeEmpty();
         popup.ImportedUserName.Should().Be("New name");
-        profile.Name.Should().Be("Original profile");
+        profile.Name.Should().Be("New name");
         builder.VerifyNoOtherCalls();
 
         popup.ImportedUserName = "";
-        imports.Setup(service => service.TryImportUserAsync(It.Is<UserEntity>(user => user.Name == "Original profile")))
+        imports.Setup(service => service.TryImportUserAsync(It.Is<UserEntity>(user =>
+            ReferenceEquals(user, retriedProfile) && user.Name == "Original profile")))
             .ReturnsAsync(true);
-        builder.Setup(service => service.BuildCounted(profile)).ReturnsAsync(() => new UserVM(profile, default));
+        builder.Setup(service => service.BuildCounted(retriedProfile)).ReturnsAsync(() => new UserVM(retriedProfile, default));
 
         await popup.ConfirmCommand.ExecuteAsync(null);
 
         chooser.CurrentPopup.Should().BeNull();
         chooser.Users.Should().ContainSingle().Which.Name.Should().Be("Original profile");
         messages.Should().ContainSingle();
+        imports.Verify(service => service.TryDeserializeFlameAsync(PackagePath), Times.Exactly(2));
         imports.VerifyAll();
         builder.VerifyAll();
         dialogs.VerifyNoOtherCalls();

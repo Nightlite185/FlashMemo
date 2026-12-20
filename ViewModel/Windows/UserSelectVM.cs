@@ -16,15 +16,24 @@ public partial class UserSelectVM(IUserRepo userRepo, IUserVMBuilder userVMBuild
                                 ILogger<UserSelectVM> logger, IDialogService dialogs, SafetyNet net, FlameExportVMF exportVMF,
                                 FlameImportVMF importVMF, long? currentUserId = null): ObservableObject, IViewModel, ICloseRequest, IPopupHost
 {
-    public bool IsNameValid(string name)
+    private bool IsNameUnique(string name)
+        => !Users.Any(u => u.Name == name);
+
+    private bool ValidateName(string name)
     {
-        return !Users.Any(u => u.Name == name);
+        if (IsNameUnique(name)) return true;
+
+        dialogs.ShowInfo(
+            message: "A user with this name already exists, try picking another one.",
+            title: "Name conflict");
+
+        return false;
     }
 
     #region public properties
     public ObservableCollection<UserVM> Users { get; init; } = [];
 
-    [ObservableProperty]
+    [ObservableProperty] [NotifyCanExecuteChangedFor(nameof(CreateUserCommand))]
     public partial string NewUsernameField { get; set; } = "";
     public event Action? OnCloseRequest;
     #endregion
@@ -43,19 +52,21 @@ public partial class UserSelectVM(IUserRepo userRepo, IUserVMBuilder userVMBuild
         void onSuccess(UserVM vm) => Users.Add(vm);
 
         CurrentPopup = importVMF.Create(
-            PopupCancel, IsNameValid, onSuccess);
+            PopupCancel, IsNameUnique, onSuccess);
     }
 
     [RelayCommand]
     private async Task RenameUser(UserVM user)
     {
-        await user.RenameAsync(
-            name => net.TryUnsafe(
+        await user.RenameAsync(async name =>
+        {
+            if (!ValidateName(name)) return false;
+
+            return await net.TryUnsafe(
                 () => userRepo.Rename(user.Id, name),
                 actionTried: "rename the user",
-                retry: false
-            )
-        );
+                retry: false);
+        });
     }
 
     [RelayCommand]
@@ -118,9 +129,16 @@ public partial class UserSelectVM(IUserRepo userRepo, IUserVMBuilder userVMBuild
         }
     }
 
-    [RelayCommand]
-    private async Task CreateUser(string name)
+    private bool CanCreateUser => !string.IsNullOrWhiteSpace(NewUsernameField);
+
+    [RelayCommand(CanExecute = nameof(CanCreateUser))]
+    private async Task CreateUser()
     {
+        string name = NewUsernameField;
+        
+        if (!CanCreateUser || !ValidateName(name))
+            return;
+
         var user = UserEntity.Create(name);
 
         var saveRes = await net.TryUnsafe(

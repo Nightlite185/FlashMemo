@@ -49,6 +49,30 @@ public class UserSelectVMTests
             succeeds ? Times.Never() : Times.Once());
     }
 
+    [Fact]
+    public async Task RenameUser_WhenNameTaken_ShowsConflictAndKeepsTheDraft()
+    {
+        var repo = new Mock<IUserRepo>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(service => service.ShowInfo("A user with this name already exists, try picking another one.",
+            "Name conflict", DialogButtons.OK)).Returns(DialogResult.OK);
+        var vm = CreateVM(repo: repo.Object, dialogs: dialogs.Object);
+        var user = CreateUser(1);
+        var other = CreateUser(2);
+        vm.Users.Add(user);
+        vm.Users.Add(other);
+        user.BeginRenameCommand.Execute(null);
+        user.TempName = other.Name;
+
+        await vm.RenameUserCommand.ExecuteAsync(user);
+
+        user.Name.Should().Be("User 1");
+        user.TempName.Should().Be(other.Name);
+        user.IsRenaming.Should().BeTrue();
+        repo.VerifyNoOtherCalls();
+        dialogs.VerifyAll();
+    }
+
     [Theory]
     [InlineData(DialogResult.Yes)]
     [InlineData(DialogResult.No)]
@@ -155,7 +179,7 @@ public class UserSelectVMTests
         var vm = CreateVM(repo: repo.Object, builder: builder.Object, dialogs: dialogs.Object);
         vm.NewUsernameField = "Submitted";
 
-        var creating = vm.CreateUserCommand.ExecuteAsync(vm.NewUsernameField);
+        var creating = vm.CreateUserCommand.ExecuteAsync(null);
         vm.Users.Should().BeEmpty();
         vm.NewUsernameField.Should().Be("Submitted");
         if (editsWhileSaving)
@@ -178,6 +202,47 @@ public class UserSelectVMTests
         repo.VerifyNoOtherCalls();
         dialogs.Verify(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK),
             succeeds ? Times.Never() : Times.Once());
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("   ")]
+    public async Task CreateUser_WhenNameIsBlank_DisablesCommandAndRejectsDirectExecution(string name)
+    {
+        var repo = new Mock<IUserRepo>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var vm = CreateVM(repo: repo.Object, dialogs: dialogs.Object);
+        vm.NewUsernameField = "Valid name";
+        vm.CreateUserCommand.CanExecute(null).Should().BeTrue();
+        vm.NewUsernameField = name;
+
+        vm.CreateUserCommand.CanExecute(null).Should().BeFalse();
+        await vm.CreateUserCommand.ExecuteAsync(null);
+
+        vm.Users.Should().BeEmpty();
+        vm.NewUsernameField.Should().Be(name);
+        repo.VerifyNoOtherCalls();
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task CreateUser_WhenNameTaken_ShowsConflictAndKeepsTheDraft()
+    {
+        var repo = new Mock<IUserRepo>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(service => service.ShowInfo("A user with this name already exists, try picking another one.",
+            "Name conflict", DialogButtons.OK)).Returns(DialogResult.OK);
+        var vm = CreateVM(repo: repo.Object, dialogs: dialogs.Object);
+        var existing = CreateUser(2);
+        vm.Users.Add(existing);
+        vm.NewUsernameField = existing.Name;
+
+        await vm.CreateUserCommand.ExecuteAsync(null);
+
+        vm.Users.Should().Equal(existing);
+        vm.NewUsernameField.Should().Be(existing.Name);
+        repo.VerifyNoOtherCalls();
+        dialogs.VerifyAll();
     }
 
     [Theory]

@@ -22,7 +22,7 @@ public partial class FlameImportVM(IImportService importServ, Action cancel, IDi
     {
         string path = MyPath;
 
-        var user = await importServ.TryDeserializeFlameAsync(path);
+        var user = await importServ.TryReadFlameAsync(path);
         
         if (user is null || !ValidateApplyName(user))
             return;

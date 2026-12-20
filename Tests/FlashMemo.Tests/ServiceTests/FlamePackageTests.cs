@@ -42,7 +42,7 @@ public sealed class FlamePackageTests : IDisposable
         }
 
         var importer = Helpers.CreateImportService(destination, dialogs.Object);
-        var imported = await importer.TryDeserializeFlameAsync(PackagePath);
+        var imported = await importer.TryReadFlameAsync(PackagePath);
 
         imported.Should().NotBeNull();
         imported!.Tags.Should().ContainSingle().Which.User.Should().BeSameAs(imported);
@@ -109,7 +109,7 @@ public sealed class FlamePackageTests : IDisposable
 
         (await CreateExporter(sourceRepo).TryExportFlame(profile.Id, PackagePath)).Should().BeTrue();
         var importer = Helpers.CreateImportService(destination, dialogs.Object);
-        var imported = await importer.TryDeserializeFlameAsync(PackagePath);
+        var imported = await importer.TryReadFlameAsync(PackagePath);
 
         imported.Should().NotBeNull();
         var deck = imported!.Decks.Should().ContainSingle().Which;
@@ -179,7 +179,7 @@ public sealed class FlamePackageTests : IDisposable
         (await CreateExporter(sourceRepo).TryExportFlame(profile.Id, PackagePath)).Should().BeTrue();
         (await File.ReadAllTextAsync(PackagePath)).Should().NotContain("\"LastFilters\"");
         var importer = Helpers.CreateImportService(destination, dialogs.Object);
-        var imported = await importer.TryDeserializeFlameAsync(PackagePath);
+        var imported = await importer.TryReadFlameAsync(PackagePath);
         imported.Should().NotBeNull();
         (await importer.TryImportUserAsync(imported!)).Should().BeTrue();
 

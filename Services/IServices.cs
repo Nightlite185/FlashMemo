@@ -191,7 +191,7 @@ public interface IImportService
     Task<ImportResult?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck);
     Task<ImportResult?> TryImportCsvAsync(string path, IDeckMeta deck);
     Task<bool> TryImportUserAsync(UserEntity user);
-    Task<UserEntity?> TryDeserializeFlameAsync(string path);
+    Task<UserEntity?> TryReadFlameAsync(string path);
 }
 
 public interface INoteHasher

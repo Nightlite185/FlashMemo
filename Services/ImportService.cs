@@ -142,6 +142,8 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
     public async Task<bool> TryImportUserAsync(UserEntity user)
     {
+        CleanupFlame(user);
+
         return await net.TryUnsafe(
             async () =>
             {
@@ -155,7 +157,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         );
     }
 
-    public async Task<UserEntity?> TryDeserializeFlameAsync(string path)
+    public async Task<UserEntity?> TryReadFlameAsync(string path)
     {
         if (!AssertValidPath(path)) return null;
 
@@ -440,6 +442,51 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
             default: throw new ArgumentException(
                 "Invalid card state.", nameof(dto));
+        }
+    }
+    private static void CleanupFlame(UserEntity user)
+    {
+        user.Id = 0;
+
+        foreach (var tag in user.Tags)
+        {
+            tag.Id = 0;
+            tag.UserId = 0;
+        }
+
+        foreach (var log in user.CardLogs)
+        {
+            log.Id = 0;
+            log.CardId = 0;
+            log.UserId = 0;
+        }
+
+        foreach (var deck in user.Decks)
+        {
+            deck.Id = 0;
+            deck.UserId = 0;
+            deck.OptionsId = 0;
+            deck.ParentDeckId = 0;
+
+            foreach (var card in deck.Cards)
+            {
+                card.Id = 0;
+                card.UserId = 0;
+                card.DeckId = 0;
+                card.NoteId = 0;
+            }
+        }
+
+        foreach (var opt in user.DeckOptionPresets)
+        {
+            if (opt.Id == DeckOptions.DefaultId)
+                opt.UserId = null; // just to be safe..
+
+            else
+            {
+                opt.Id = 0;
+                opt.UserId = 0;
+            }
         }
     }
     #endregion

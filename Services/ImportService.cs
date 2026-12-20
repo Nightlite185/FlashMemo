@@ -140,11 +140,26 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         return new ImportResult(processed.NewCards.Count, totalRows);
     }
 
-    public async Task<UserEntity?> TryImportFlameAsync(string path)
+    public async Task<bool> TryImportUserAsync(UserEntity user)
+    {
+        return await net.TryUnsafe(
+            async () =>
+            {
+                await using var db = GetDb;
+                
+                db.Users.Add(user);
+                await db.SaveChangesAsync();
+            },
+            actionTried: "persist the imported user.",
+            retry: false
+        );
+    }
+
+    public async Task<UserEntity?> TryDeserializeFlameAsync(string path)
     {
         if (!AssertValidPath(path)) return null;
 
-        var import = await net.TryUnsafe(
+        var deserial = await net.TryUnsafe(
             async () =>
             {
                 await using var stream = new FileStream(
@@ -157,21 +172,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             retry: true
         );
 
-        if (!import.Success || import.Value is not UserEntity user)
-            return null;
-
-
-        var saved = await net.TryUnsafe(
-            async () =>
-            {
-                await using var db = GetDb;
-                await db.Users.AddAsync(user);
-            },
-            actionTried: "persist the imported user.",
-            retry: false
-        );
-
-        return saved ? user : null;
+        return deserial.Success ? deserial.Value : null;
     }
     #endregion
     

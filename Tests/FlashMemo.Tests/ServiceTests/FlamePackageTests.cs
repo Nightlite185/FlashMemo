@@ -1,10 +1,12 @@
 using System.Text.Json;
+using FlashMemo.Model;
 using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.Tests.Fakes.Model;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 
 namespace FlashMemo.Tests.ServiceTests;
@@ -40,11 +42,20 @@ public sealed class FlamePackageTests : IDisposable
         }
 
         var importer = Helpers.CreateImportService(destination, dialogs.Object);
-        var imported = await importer.TryImportFlameAsync(PackagePath);
+        var imported = await importer.TryDeserializeFlameAsync(PackagePath);
 
         imported.Should().NotBeNull();
         imported!.Tags.Should().ContainSingle().Which.User.Should().BeSameAs(imported);
         imported.CardLogs.Should().ContainSingle().Which.User.Should().BeSameAs(imported);
+
+        var destinationRepo = new UserRepo(destination);
+        (await destinationRepo.GetAllAsync()).Should().BeEmpty();
+        (await importer.TryImportUserAsync(imported)).Should().BeTrue();
+
+        var stored = await destinationRepo.GetWithEverything(imported.Id);
+        stored.Name.Should().Be(profile.Name);
+        stored.Tags.Should().ContainSingle().Which.Name.Should().Be("Shared tag");
+        stored.CardLogs.Should().ContainSingle().Which.Action.Should().Be(CardAction.Review);
         dialogs.VerifyNoOtherCalls();
     }
 
@@ -97,7 +108,8 @@ public sealed class FlamePackageTests : IDisposable
         await sourceRepo.CreateNew(profile);
 
         (await CreateExporter(sourceRepo).TryExportFlame(profile.Id, PackagePath)).Should().BeTrue();
-        var imported = await Helpers.CreateImportService(destination, dialogs.Object).TryImportFlameAsync(PackagePath);
+        var importer = Helpers.CreateImportService(destination, dialogs.Object);
+        var imported = await importer.TryDeserializeFlameAsync(PackagePath);
 
         imported.Should().NotBeNull();
         var deck = imported!.Decks.Should().ContainSingle().Which;
@@ -117,6 +129,67 @@ public sealed class FlamePackageTests : IDisposable
         importedPreset.Scheduling.GoodMultiplier.Should().Be(2.5);
         importedPreset.DailyLimits.Should().BeEquivalentTo(preset.DailyLimits);
         importedPreset.Sorting.Should().BeEquivalentTo(preset.Sorting);
+        (await importer.TryImportUserAsync(imported)).Should().BeTrue();
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Import_WhenSaveFails_RollsBackTheProfileAndItsRelatedRows()
+    {
+        using var destination = new FakeDbFactory();
+        var original = CreateProfile("Existing profile");
+        original.Tags.Add(new Tag { Name = "Existing tag" });
+        await new UserRepo(destination).CreateNew(original);
+        var profile = CreateProfile("Failed import");
+        profile.Tags.Add(new Tag { Name = "New tag" });
+        profile.Tags.Add(new Tag { Name = "Duplicate" });
+        profile.Tags.Add(new Tag { Name = "Duplicate" });
+        profile.CardLogs.Add(new CardLog { Action = CardAction.Review });
+        dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("persist the imported user")),
+            "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+
+        var importer = Helpers.CreateImportService(destination, dialogs.Object);
+        (await importer.TryImportUserAsync(profile)).Should().BeFalse();
+
+        await using var verify = destination.CreateDbContext();
+        (await verify.Users.Select(user => user.Name).ToArrayAsync()).Should().Equal(original.Name);
+        (await verify.Tags.Select(tag => tag.Name).ToArrayAsync()).Should().Equal("Existing tag");
+        (await verify.CardLogs.ToArrayAsync()).Should().BeEmpty();
+        dialogs.VerifyAll();
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ExportThenImport_ExcludesTheLastSessionCache()
+    {
+        using var source = new FakeDbFactory();
+        using var destination = new FakeDbFactory();
+        var sourceRepo = new UserRepo(source);
+        var profile = await sourceRepo.CreateNew(CreateProfile("Profile with session"));
+        await using (var db = source.CreateDbContext())
+        {
+            db.UserSessionCaches.Add(new UserSessionCache
+            {
+                UserId = profile.Id,
+                LastFilters = Filters.GetEmpty(profile.Id)
+            });
+            await db.SaveChangesAsync();
+        }
+
+        (await CreateExporter(sourceRepo).TryExportFlame(profile.Id, PackagePath)).Should().BeTrue();
+        (await File.ReadAllTextAsync(PackagePath)).Should().NotContain("\"LastFilters\"");
+        var importer = Helpers.CreateImportService(destination, dialogs.Object);
+        var imported = await importer.TryDeserializeFlameAsync(PackagePath);
+        imported.Should().NotBeNull();
+        (await importer.TryImportUserAsync(imported!)).Should().BeTrue();
+
+        await using var restoredDb = destination.CreateDbContext();
+        (await restoredDb.Users.CountAsync()).Should().Be(1);
+        (await restoredDb.UserSessionCaches.CountAsync()).Should().Be(0);
+        await using var sourceDb = source.CreateDbContext();
+        var cache = await sourceDb.UserSessionCaches.SingleAsync();
+        cache.UserId.Should().Be(profile.Id);
+        cache.LastFilters.Should().NotBeNull();
         dialogs.VerifyNoOtherCalls();
     }
 

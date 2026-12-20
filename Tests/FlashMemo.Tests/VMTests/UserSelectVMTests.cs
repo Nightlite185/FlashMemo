@@ -40,7 +40,7 @@ public class UserSelectVMTests
         await saving;
 
         user.Name.Should().Be(succeeds ? "Submitted" : "Original");
-        entity.Name.Should().Be(user.Name);
+        entity.Name.Should().Be("Original");
         user.IsRenaming.Should().Be(!succeeds);
         user.TempName.Should().Be(succeeds ? null : "Later edit");
         repo.Verify(service => service.Rename(2, "Submitted"), Times.Once);

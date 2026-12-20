@@ -6,10 +6,10 @@ namespace FlashMemo.ViewModel.Wrappers;
 
 public partial class UserVM: RenameVMBase
 {
-    public UserVM(UserEntity u, UserVMStats stats)
+    public UserVM(UserEntity user, UserVMStats stats)
     {
-        user = u;
-        Name = u.Name;
+        Name = user.Name;
+        Id = user.Id;
 
         ReadyForReview = stats.ReadyForReview;
         DeckCount = stats.DeckCount;
@@ -17,13 +17,7 @@ public partial class UserVM: RenameVMBase
         Created = stats.Created;
     }
 
-    private readonly UserEntity user;
-
-    protected override void OnRenameCommitted(string name)
-        => user.Name = name;
-
-    #region Public properties
-    public long Id => user.Id;
+    public long Id { get; private init; }
     
     [ObservableProperty]
     public partial int DeckCount { get; private set; }
@@ -36,9 +30,6 @@ public partial class UserVM: RenameVMBase
 
     [ObservableProperty]
     public partial DateTime Created { get; private set; }
-
-    #endregion
-
 }
 
 public readonly struct UserVMStats

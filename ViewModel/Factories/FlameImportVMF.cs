@@ -6,11 +6,12 @@ using Microsoft.Extensions.Logging;
 namespace FlashMemo.ViewModel.Factories;
 
 public class FlameImportVMF(IImportService importServ, IUserVMBuilder userBuilder, 
-                            ILogger<FlameImportVM> logger)
+                            ILogger<FlameImportVM> logger, IDialogService dialogs)
 {
-    public FlameImportVM Create(Action cancel, Action<UserVM>? onSuccess = null)
+    public FlameImportVM Create(Action cancel, Func<string, bool> validateName, 
+                                Action<UserVM>? onSuccess = null)
     {
-        return new(importServ, cancel,
-            userBuilder, logger, onSuccess);
+        return new(importServ, cancel, dialogs, userBuilder,
+            logger, validateName, onSuccess);
     }
 }

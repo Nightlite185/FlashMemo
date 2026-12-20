@@ -17,6 +17,21 @@
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Focusable" Value="True"/>
         </Style>
+
+        <DataTemplate x:Key="ImportNameTemplate">
+            <StackPanel Margin="0,14,0,0"
+                        IsEnabled="{Binding ConfirmCommand.IsRunning, Converter={StaticResource InverseBoolConverter}}">
+                <Label Target="{Binding ElementName=ImportedUserNameTextBox}"
+                       Content="Profile name (optional)" Foreground="{StaticResource NavTextBrush}"
+                       FontSize="14" FontWeight="SemiBold" Padding="0,0,0,6"/>
+                <TextBox x:Name="ImportedUserNameTextBox" Height="38" Padding="9,0"
+                         VerticalContentAlignment="Center" FontSize="14"
+                         Background="{StaticResource NavBgBrush}" Foreground="{StaticResource NavTextBrush}"
+                         BorderBrush="#52606C" BorderThickness="1" CaretBrush="White"
+                         ToolTip="Leave empty to use the name saved in the package."
+                         Text="{Binding ImportedUserName, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+            </StackPanel>
+        </DataTemplate>
     </UserControl.Resources>
 
     <Border Background="#20242A" BorderBrush="#425160" BorderThickness="1"
@@ -79,6 +94,21 @@
                     </StackPanel>
                 </Button>
             </Grid>
+
+            <ContentControl HorizontalContentAlignment="Stretch">
+                <ContentControl.Style>
+                    <Style TargetType="ContentControl">
+                        <Setter Property="Visibility" Value="Collapsed"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsImport, ElementName=Root}" Value="True">
+                                <Setter Property="Visibility" Value="Visible"/>
+                                <Setter Property="Content" Value="{Binding ValidatesOnNotifyDataErrors=False}"/>
+                                <Setter Property="ContentTemplate" Value="{StaticResource ImportNameTemplate}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ContentControl.Style>
+            </ContentControl>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,20,0,0">
                 <Button Width="94" Margin="0,0,8,0" Content="Cancel"

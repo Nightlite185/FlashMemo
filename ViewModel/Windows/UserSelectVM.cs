@@ -16,8 +16,10 @@ public partial class UserSelectVM(IUserRepo userRepo, IUserVMBuilder userVMBuild
                                 ILogger<UserSelectVM> logger, IDialogService dialogs, SafetyNet net, FlameExportVMF exportVMF,
                                 FlameImportVMF importVMF, long? currentUserId = null): ObservableObject, IViewModel, ICloseRequest, IPopupHost
 {
-    public bool IsNameAvailable(string name)
-        => !Users.Any(u => u.Name == name);
+    public bool IsNameValid(string name)
+    {
+        return !Users.Any(u => u.Name == name);
+    }
 
     #region public properties
     public ObservableCollection<UserVM> Users { get; init; } = [];
@@ -41,7 +43,7 @@ public partial class UserSelectVM(IUserRepo userRepo, IUserVMBuilder userVMBuild
         void onSuccess(UserVM vm) => Users.Add(vm);
 
         CurrentPopup = importVMF.Create(
-            PopupCancel, onSuccess);
+            PopupCancel, IsNameValid, onSuccess);
     }
 
     [RelayCommand]

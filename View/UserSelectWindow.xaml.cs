@@ -104,7 +104,7 @@ namespace FlashMemo.View
 
         private bool IsNameConflicting(string name)
         {
-            if (!VM.IsNameAvailable(name))
+            if (!VM.IsNameValid(name))
             {
                 MessageBox.Show("A user with this name already exists, try picking another one.",
                 "Name conflict",

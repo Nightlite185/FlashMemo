@@ -7,6 +7,7 @@ using FlashMemo.Services;
 using FlashMemo.Tests.Fakes.Model;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Moq;
 
 namespace FlashMemo.Tests.ServiceTests;
@@ -50,7 +51,7 @@ public sealed class FlamePackageTests : IDisposable
 
         var destinationRepo = new UserRepo(destination);
         (await destinationRepo.GetAllAsync()).Should().BeEmpty();
-        (await importer.TryImportUserAsync(imported)).Should().BeTrue();
+        await AssertImportSucceeds(destination, imported);
 
         var stored = await destinationRepo.GetWithEverything(imported.Id);
         stored.Name.Should().Be(profile.Name);
@@ -129,7 +130,156 @@ public sealed class FlamePackageTests : IDisposable
         importedPreset.Scheduling.GoodMultiplier.Should().Be(2.5);
         importedPreset.DailyLimits.Should().BeEquivalentTo(preset.DailyLimits);
         importedPreset.Sorting.Should().BeEquivalentTo(preset.Sorting);
-        (await importer.TryImportUserAsync(imported)).Should().BeTrue();
+        await AssertImportSucceeds(destination, imported);
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ExportThenImport_IntoSameDatabase_GeneratesNewUserTagAndPresetIds()
+    {
+        using var database = new FakeDbFactory();
+        await new TestsDbSeeder(database).SeedDefault();
+        var repo = new UserRepo(database);
+        var original = CreateProfile("Original profile");
+        original.Tags.Add(new Tag { Name = "Unused tag" });
+        original.DeckOptionPresets.Add(CreateCustomPreset());
+        await repo.CreateNew(original);
+
+        var imported = await ReadProfileCopy(database, repo, original);
+        await AssertImportSucceeds(database, imported);
+
+        imported.Id.Should().BePositive().And.NotBe(original.Id);
+        var stored = await repo.GetWithEverything(imported.Id);
+        var tag = stored.Tags.Should().ContainSingle().Which;
+        tag.Id.Should().BePositive().And.NotBe(original.Tags.Single().Id);
+        tag.UserId.Should().Be(stored.Id);
+        var preset = stored.DeckOptionPresets.Should().ContainSingle().Which;
+        preset.Id.Should().BePositive().And.NotBe(original.DeckOptionPresets.Single().Id);
+        preset.UserId.Should().Be(stored.Id);
+        (await repo.GetAllAsync()).Should().HaveCount(2);
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ExportThenImport_IntoSameDatabase_GeneratesNewIdForLogWithoutCard()
+    {
+        using var database = new FakeDbFactory();
+        var repo = new UserRepo(database);
+        var original = CreateProfile("Original profile");
+        original.CardLogs.Add(new CardLog { Action = CardAction.Review });
+        await repo.CreateNew(original);
+
+        var imported = await ReadProfileCopy(database, repo, original);
+        await AssertImportSucceeds(database, imported);
+
+        var stored = await repo.GetWithEverything(imported.Id);
+        var log = stored.CardLogs.Should().ContainSingle().Which;
+        log.Id.Should().BePositive().And.NotBe(original.CardLogs.Single().Id);
+        log.UserId.Should().Be(stored.Id);
+        log.CardId.Should().BeNull();
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task ExportThenImport_IntoSameDatabase_ReusesDefaultPreset()
+    {
+        using var database = new FakeDbFactory();
+        await new TestsDbSeeder(database).SeedDefault();
+        var repo = new UserRepo(database);
+        var original = CreateProfile("Original profile");
+        original.Decks.Add(Deck.CreateNew("Default deck", original.Id, null));
+        await repo.CreateNew(original);
+
+        var imported = await ReadProfileCopy(database, repo, original);
+        await AssertImportSucceeds(database, imported);
+
+        var stored = await repo.GetWithEverything(imported.Id);
+        var deck = stored.Decks.Should().ContainSingle().Which;
+        deck.Id.Should().BePositive().And.NotBe(original.Decks.Single().Id);
+        deck.UserId.Should().Be(stored.Id);
+        deck.ParentDeckId.Should().BeNull();
+        deck.OptionsId.Should().Be(DeckOptions.DefaultId);
+        stored.DeckOptionPresets.Should().BeEmpty();
+        await using var verify = database.CreateDbContext();
+        (await verify.DeckOptions.CountAsync()).Should().Be(1);
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExportThenImport_IntoSameDatabase_GeneratesIdsAndForeignKeysForEntireCollection(bool usesDefaultPreset)
+    {
+        using var database = new FakeDbFactory();
+        await new TestsDbSeeder(database).SeedDefault();
+        var repo = new UserRepo(database);
+        var original = CreateProfile("Original collection");
+        original.Options = original.Options with { DayStartOffset = 5, ShowReviewTimer = true };
+        var preset = CreateCustomPreset();
+        original.DeckOptionPresets.Add(preset);
+
+        var sharedTag = new Tag { Name = "Shared tag" };
+        original.Tags.Add(sharedTag);
+        original.Tags.Add(new Tag { Name = "Unused tag" });
+
+        var root = new Deck { Name = "Root", Options = preset };
+        var child = new Deck { Name = "Child", ParentDeck = root, Options = preset };
+        var empty = usesDefaultPreset
+            ? Deck.CreateNew("Empty", original.Id, null)
+            : new Deck { Name = "Empty", Options = preset };
+        original.Decks = [root, child, empty];
+        var first = new CardEntity
+        {
+            User = original,
+            Note = new XamlNoteSerializer().Deserialize("First question", "First answer"),
+            Tags = [sharedTag],
+            State = CardState.Review,
+            Interval = TimeSpan.FromDays(7)
+        };
+        var second = new CardEntity
+        {
+            User = original,
+            Note = new XamlNoteSerializer().Deserialize("Second question", "Second answer"),
+            Tags = [sharedTag]
+        };
+        first.Note.HashedContent = [1, 2, 3];
+        root.Cards.Add(first);
+        child.Cards.Add(second);
+        original.CardLogs.Add(new CardLog { Card = first, Action = CardAction.Review, NewCardState = CardState.Review });
+        original.CardLogs.Add(new CardLog { Action = CardAction.Modify });
+        await repo.CreateNew(original);
+
+        AssertCollectionRelationships(await repo.GetWithEverything(original.Id), usesDefaultPreset);
+        var imported = await ReadProfileCopy(database, repo, original);
+        await AssertImportSucceeds(database, imported);
+
+        imported.Id.Should().BePositive().And.NotBe(original.Id);
+        var stored = await repo.GetWithEverything(imported.Id);
+        var source = await repo.GetWithEverything(original.Id);
+        var originalCards = source.Decks.SelectMany(deck => deck.Cards).ToArray();
+        var storedCards = stored.Decks.SelectMany(deck => deck.Cards).ToArray();
+        AssertFreshIds(stored.Decks.Select(deck => deck.Id), source.Decks.Select(deck => deck.Id));
+        AssertFreshIds(storedCards.Select(card => card.Id), originalCards.Select(card => card.Id));
+        AssertFreshIds(storedCards.Select(card => card.NoteId), originalCards.Select(card => card.NoteId));
+        AssertFreshIds(stored.Tags.Select(tag => tag.Id), source.Tags.Select(tag => tag.Id));
+        AssertFreshIds(stored.CardLogs.Select(log => log.Id), source.CardLogs.Select(log => log.Id));
+        AssertFreshIds(stored.DeckOptionPresets.Select(options => options.Id),
+            source.DeckOptionPresets.Select(options => options.Id));
+
+        stored.Name.Should().Be(imported.Name);
+        source.Name.Should().Be(original.Name);
+        AssertCollectionRelationships(stored, usesDefaultPreset);
+        AssertCollectionRelationships(source, usesDefaultPreset);
+
+        await using var verify = database.CreateDbContext();
+        (await verify.Users.CountAsync()).Should().Be(2);
+        (await verify.Decks.CountAsync()).Should().Be(6);
+        (await verify.Cards.CountAsync()).Should().Be(4);
+        (await verify.Set<Note>().CountAsync()).Should().Be(4);
+        (await verify.Tags.CountAsync()).Should().Be(4);
+        (await verify.CardLogs.CountAsync()).Should().Be(4);
+        (await verify.DeckOptions.CountAsync()).Should().Be(3);
+        (await verify.DeckOptions.CountAsync(options => options.Id == DeckOptions.DefaultId)).Should().Be(1);
         dialogs.VerifyNoOtherCalls();
     }
 
@@ -251,6 +401,105 @@ public sealed class FlamePackageTests : IDisposable
         (await File.ReadAllTextAsync(PackagePath)).Should().Be(backup);
         directory.GetFiles().Should().ContainSingle(file => file.FullName == PackagePath);
         dialogs.Verify(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK), Times.Once);
+    }
+
+    private async Task<UserEntity> ReadProfileCopy(FakeDbFactory database, UserRepo repo, UserEntity original)
+    {
+        (await CreateExporter(repo).TryExportFlame(original.Id, PackagePath)).Should().BeTrue();
+        var importer = Helpers.CreateImportService(database, dialogs.Object);
+        var imported = await importer.TryReadFlameAsync(PackagePath);
+        imported.Should().NotBeNull();
+        imported!.Name = "Restored profile";
+        return imported;
+    }
+
+    private async Task AssertImportSucceeds(FakeDbFactory database, UserEntity profile)
+    {
+        var logger = new Mock<ILogger<SafetyNet>>();
+        dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK))
+            .Returns(DialogResult.OK);
+        var importer = new ImportService(database, dialogs.Object, new SafetyNet(logger.Object, dialogs.Object),
+            new XamlNoteSerializer(), Mock.Of<INoteHasher>());
+
+        var saved = await importer.TryImportUserAsync(profile);
+
+        // Include the database exception that SafetyNet handles in the failed test's output.
+        var error = logger.Invocations
+            .Where(call => call.Method.Name == nameof(ILogger.Log))
+            .Select(call => call.Arguments[3])
+            .OfType<Exception>()
+            .SingleOrDefault();
+        saved.Should().BeTrue("the imported profile should be saved, database error: {0}",
+            error?.GetBaseException().Message ?? "none");
+    }
+
+    private static DeckOptionsEntity CreateCustomPreset()
+        => Helpers.GetMapper().Map<DeckOptionsEntity>(DeckOptions.CreateNew("Custom preset", 0));
+
+    private static void AssertFreshIds(IEnumerable<long> newIds, IEnumerable<long> originalIds)
+    {
+        newIds.Should().OnlyContain(id => id > 0).And.OnlyHaveUniqueItems();
+        newIds.Intersect(originalIds).Should().BeEmpty();
+    }
+
+    private static void AssertCollectionRelationships(UserEntity user, bool usesDefaultPreset)
+    {
+        user.Options.DayStartOffset.Should().Be(5);
+        user.Options.ShowReviewTimer.Should().BeTrue();
+        var preset = user.DeckOptionPresets.Should().ContainSingle().Which;
+        preset.UserId.Should().Be(user.Id);
+        preset.Name.Should().Be("Custom preset");
+
+        user.Decks.Should().HaveCount(3).And.OnlyContain(deck => deck.UserId == user.Id);
+        var root = user.Decks.Single(deck => deck.Name == "Root");
+        var child = user.Decks.Single(deck => deck.Name == "Child");
+        var empty = user.Decks.Single(deck => deck.Name == "Empty");
+        root.ParentDeckId.Should().BeNull();
+        empty.ParentDeckId.Should().BeNull();
+        child.ParentDeckId.Should().Be(root.Id);
+        child.ParentDeck.Should().BeSameAs(root);
+        root.ChildrenDecks.Should().ContainSingle().Which.Should().BeSameAs(child);
+        root.OptionsId.Should().Be(preset.Id);
+        child.OptionsId.Should().Be(preset.Id);
+        root.Options.Should().BeSameAs(preset);
+        child.Options.Should().BeSameAs(preset);
+        empty.OptionsId.Should().Be(usesDefaultPreset ? DeckOptions.DefaultId : preset.Id);
+        empty.Cards.Should().BeEmpty();
+
+        var first = root.Cards.Should().ContainSingle().Which;
+        var second = child.Cards.Should().ContainSingle().Which;
+        first.DeckId.Should().Be(root.Id);
+        second.DeckId.Should().Be(child.Id);
+        foreach (var card in new[] { first, second })
+        {
+            card.UserId.Should().Be(user.Id);
+            card.NoteId.Should().Be(card.Note.Id);
+            card.Note.Id.Should().BePositive();
+        }
+        first.State.Should().Be(CardState.Review);
+        first.Interval.Should().Be(TimeSpan.FromDays(7));
+        first.Note.HashedContent.Should().Equal(1, 2, 3);
+        second.Note.HashedContent.Should().BeNull();
+        ((StandardNote)first.Note).FrontContent.Should().Contain("First question");
+        ((StandardNote)first.Note).BackContent.Should().Contain("First answer");
+        ((StandardNote)second.Note).FrontContent.Should().Contain("Second question");
+        ((StandardNote)second.Note).BackContent.Should().Contain("Second answer");
+
+        user.Tags.Should().HaveCount(2).And.OnlyContain(tag => tag.UserId == user.Id);
+        var shared = user.Tags.Single(tag => tag.Name == "Shared tag");
+        var unused = user.Tags.Single(tag => tag.Name == "Unused tag");
+        first.Tags.Should().ContainSingle().Which.Should().BeSameAs(shared);
+        second.Tags.Should().ContainSingle().Which.Should().BeSameAs(shared);
+        shared.Cards.Select(card => card.Id).Should().BeEquivalentTo(new[] { first.Id, second.Id });
+        unused.Cards.Should().BeEmpty();
+
+        user.CardLogs.Should().HaveCount(2).And.OnlyContain(log => log.UserId == user.Id);
+        var linkedLog = user.CardLogs.Single(log => log.Action == CardAction.Review);
+        linkedLog.CardId.Should().Be(first.Id);
+        linkedLog.Card.Should().BeSameAs(first);
+        first.CardLogs.Should().ContainSingle().Which.Should().BeSameAs(linkedLog);
+        second.CardLogs.Should().BeEmpty();
+        user.CardLogs.Single(log => log.Action == CardAction.Modify).CardId.Should().BeNull();
     }
 
     private static UserEntity CreateProfile(string name)

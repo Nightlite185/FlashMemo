@@ -21,7 +21,7 @@ public static class XamlSerializer
         using var stringReader = new StringReader(xaml);
         using var xmlReader = XmlReader.Create(stringReader);
 
-        return (FlowDocument)XamlReader.Load(xmlReader);
+        return (FlowDocument)XamlReader.Load(xmlReader, useRestrictiveXamlReader: true);
     }
 
     public static string GetPlainText(string? xaml, bool trimSpaces = true)

@@ -309,6 +309,49 @@ public sealed class FlamePackageTests : IDisposable
         dialogs.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData("<Paragraph>", true)]
+    [InlineData("<Paragraph><UnknownElement/></Paragraph>", false)]
+    [InlineData("<Paragraph UnsupportedProperty=\"1\"/>", true)]
+    [InlineData("<Paragraph><Run Text=\"{Binding Name}\"/></Paragraph>", false)]
+    [InlineData("<Paragraph><Paragraph.Resources/></Paragraph>", true)]
+    [InlineData("<Paragraph FontFamily=\"https://example.com/fonts/#Example\"/>", false)]
+    [InlineData("<Paragraph xmlns:other=\"clr-namespace:System;assembly=mscorlib\"/>", true)]
+    [InlineData("<Paragraph xml:base=\"https://example.com/\"/>", false)]
+    [InlineData("<Paragraph FontSize=\"-1\"/>", true)]
+    public async Task Import_RejectsInvalidOrUnsupportedNoteContent(string blocks, bool invalidFront)
+    {
+        using var destination = new FakeDbFactory();
+        var profile = CreateProfile("Invalid note content");
+        var preset = CreateCustomPreset();
+        profile.DeckOptionPresets.Add(preset);
+        var note = new XamlNoteSerializer().Deserialize("Question", "Answer");
+        string invalid = $"<FlowDocument xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\">{blocks}</FlowDocument>";
+        if (invalidFront)
+            note.FrontContent = invalid;
+        else
+            note.BackContent = invalid;
+
+        profile.Decks.Add(new Deck
+        {
+            Name = "Deck",
+            Options = preset,
+            Cards = [new CardEntity { User = profile, Note = note }]
+        });
+        dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("rich-text content")),
+            "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+
+        var importer = Helpers.CreateImportService(destination, dialogs.Object);
+        (await importer.TryImportUserAsync(profile)).Should().BeFalse();
+
+        await using var verify = destination.CreateDbContext();
+        (await verify.Users.CountAsync()).Should().Be(0);
+        (await verify.Cards.CountAsync()).Should().Be(0);
+        (await verify.Set<Note>().CountAsync()).Should().Be(0);
+        dialogs.VerifyAll();
+        dialogs.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task ExportThenImport_ExcludesTheLastSessionCache()
     {

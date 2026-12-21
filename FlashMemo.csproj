@@ -22,6 +22,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="SyncfusionLicense.txt" LogicalName="FlashMemo.SyncfusionLicense" Condition="Exists('SyncfusionLicense.txt')" />
+    <EmbeddedResource Include="Helpers\RichText.xsd" />
     <Resource Include="Assets\Icons\*.svg" />
     <None Update="THIRD-PARTY-NOTICES.txt" CopyToPublishDirectory="PreserveNewest" ExcludeFromSingleFile="true" />
   </ItemGroup>

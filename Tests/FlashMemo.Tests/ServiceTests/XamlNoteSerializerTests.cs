@@ -1,5 +1,8 @@
 using System.Globalization;
+using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Media;
 using FlashMemo.Helpers;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
@@ -23,8 +26,55 @@ public class XamlNoteSerializerTests
 
         var note = serializer.Deserialize(front, back);
 
+        XamlValidator.Validate(note.FrontContent);
+        XamlValidator.Validate(note.BackContent);
         AssertContent(note.FrontContent, front);
         AssertContent(note.BackContent, back);
+    });
+
+    [Fact]
+    public Task Validate_AcceptsRichTextGeneratedByTheEditor() => Helpers.RunOnSta(() =>
+    {
+        var editor = new RichTextBox { FontSize = 24, Foreground = Brushes.White };
+        editor.Document.Blocks.Clear();
+
+        var run = new Run("{Binding literal text}")
+        {
+            FontFamily = new FontFamily("Arial"),
+            FontSize = 16.5,
+            FontWeight = FontWeights.Bold,
+            Foreground = Brushes.Red,
+            Background = Brushes.Yellow,
+            TextDecorations = TextDecorations.Strikethrough
+        };
+        editor.Document.Blocks.Add(new Paragraph(run) { TextAlignment = TextAlignment.Center });
+        var list = new List { MarkerStyle = TextMarkerStyle.Decimal };
+        list.ListItems.Add(new ListItem(new Paragraph(new Italic(new Run("List item")))));
+        editor.Document.Blocks.Add(list);
+
+        var table = new Table();
+        table.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+        var group = new TableRowGroup();
+        var row = new TableRow();
+        row.Cells.Add(new TableCell(new Paragraph(new Run("Table cell"))) { BorderThickness = new Thickness(1) });
+        group.Rows.Add(row);
+        table.RowGroups.Add(group);
+        editor.Document.Blocks.Add(table);
+
+        string xaml = XamlSerializer.ToXaml(editor.Document);
+        XamlValidator.Validate(xaml);
+        var restored = XamlSerializer.FromXaml(xaml);
+
+        var restoredRun = ((Paragraph)restored.Blocks.FirstBlock).Inlines.OfType<Run>().Single();
+        restoredRun.Text.Should().Be(run.Text);
+        restoredRun.FontFamily.Source.Should().Be(run.FontFamily.Source);
+        restoredRun.FontSize.Should().Be(run.FontSize);
+        restoredRun.FontWeight.Should().Be(run.FontWeight);
+        ((SolidColorBrush)restoredRun.Foreground).Color.Should().Be(((SolidColorBrush)run.Foreground).Color);
+        restoredRun.TextDecorations.Should().ContainSingle()
+            .Which.Location.Should().Be(TextDecorationLocation.Strikethrough);
+        restored.Blocks.OfType<List>().Should().ContainSingle();
+        restored.Blocks.OfType<Table>().Should().ContainSingle();
     });
 
     [Theory]

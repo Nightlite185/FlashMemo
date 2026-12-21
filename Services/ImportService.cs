@@ -394,6 +394,20 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             await CleanupFlame(user, db);
             db.Users.Add(user);
 
+            var validated = net.TryUnsafeSync(() =>
+            {
+                foreach (var entry in db.ChangeTracker.Entries<StandardNote>())
+                {
+                    XamlValidator.Validate(entry.Entity.FrontContent);
+                    XamlValidator.Validate(entry.Entity.BackContent);
+                }
+                return true;
+            },
+            actionTried: "validate the imported notes' rich-text content",
+            retry: false);
+
+            if (!validated.Success) return false;
+
             var saved = await net.TryUnsafe(
                 () => db.SaveChangesAsync(),
                 actionTried: "persist the imported user.",

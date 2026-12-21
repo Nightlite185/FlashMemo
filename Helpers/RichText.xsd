@@ -1,0 +1,119 @@
+<?xml version="1.0" encoding="utf-8"?>
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"
+           xmlns:note="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+           targetNamespace="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+           elementFormDefault="qualified">
+
+    <!-- A note must contain a FlowDocument. WPF checks the nesting and formatting
+         values after the allowed elements and attributes have been validated. -->
+    <xs:element name="FlowDocument" type="note:RichText"/>
+
+    <xs:complexType name="RichText" mixed="true">
+        <xs:choice minOccurs="0" maxOccurs="unbounded">
+            <!-- Text, paragraphs and lists -->
+            <xs:element name="Paragraph" type="note:RichText"/>
+            <xs:element name="Run" type="note:RichText"/>
+            <xs:element name="Span" type="note:RichText"/>
+            <xs:element name="Bold" type="note:RichText"/>
+            <xs:element name="Italic" type="note:RichText"/>
+            <xs:element name="Underline" type="note:RichText"/>
+            <xs:element name="LineBreak" type="note:RichText"/>
+            <xs:element name="Section" type="note:RichText"/>
+            <xs:element name="List" type="note:RichText"/>
+            <xs:element name="ListItem" type="note:RichText"/>
+
+            <!-- Tables pasted into the editor -->
+            <xs:element name="Table" type="note:RichText"/>
+            <xs:element name="Table.Columns" type="note:RichText"/>
+            <xs:element name="TableColumn" type="note:RichText"/>
+            <xs:element name="TableRowGroup" type="note:RichText"/>
+            <xs:element name="TableRow" type="note:RichText"/>
+            <xs:element name="TableCell" type="note:RichText"/>
+
+            <!-- WPF can serialize text decorations as property elements -->
+            <xs:element name="Run.TextDecorations" type="note:RichText"/>
+            <xs:element name="Span.TextDecorations" type="note:RichText"/>
+            <xs:element name="Bold.TextDecorations" type="note:RichText"/>
+            <xs:element name="Italic.TextDecorations" type="note:RichText"/>
+            <xs:element name="Underline.TextDecorations" type="note:RichText"/>
+            <xs:element name="Paragraph.TextDecorations" type="note:RichText"/>
+            <xs:element name="TextDecoration" type="note:RichText"/>
+        </xs:choice>
+
+        <!-- Text and appearance -->
+        <xs:attribute name="Text" type="note:LiteralText"/>
+        <xs:attribute name="FontFamily" type="note:LocalFontFamily"/>
+        <xs:attribute name="FontSize" type="xs:double"/>
+        <xs:attribute name="FontWeight" type="note:LiteralValue"/>
+        <xs:attribute name="FontStyle" type="note:LiteralValue"/>
+        <xs:attribute name="FontStretch" type="note:LiteralValue"/>
+        <xs:attribute name="Foreground" type="note:Color"/>
+        <xs:attribute name="Background" type="note:Color"/>
+        <xs:attribute name="TextDecorations" type="note:LiteralValue"/>
+        <xs:attribute name="BaselineAlignment" type="note:LiteralValue"/>
+        <xs:attribute name="Location" type="note:LiteralValue"/>
+        <xs:attribute name="PenOffset" type="xs:double"/>
+        <xs:attribute name="PenOffsetUnit" type="note:LiteralValue"/>
+        <xs:attribute name="PenThicknessUnit" type="note:LiteralValue"/>
+        <xs:attribute name="FlowDirection" type="note:LiteralValue"/>
+
+        <!-- Paragraph, document and table layout -->
+        <xs:attribute name="TextAlignment" type="note:LiteralValue"/>
+        <xs:attribute name="TextIndent" type="xs:double"/>
+        <xs:attribute name="LineHeight" type="note:LiteralValue"/>
+        <xs:attribute name="LineStackingStrategy" type="note:LiteralValue"/>
+        <xs:attribute name="Margin" type="note:LiteralValue"/>
+        <xs:attribute name="Padding" type="note:LiteralValue"/>
+        <xs:attribute name="BorderThickness" type="note:LiteralValue"/>
+        <xs:attribute name="BorderBrush" type="note:Color"/>
+        <xs:attribute name="KeepTogether" type="note:LiteralValue"/>
+        <xs:attribute name="KeepWithNext" type="note:LiteralValue"/>
+        <xs:attribute name="BreakPageBefore" type="note:LiteralValue"/>
+        <xs:attribute name="BreakColumnBefore" type="note:LiteralValue"/>
+        <xs:attribute name="PagePadding" type="note:LiteralValue"/>
+        <xs:attribute name="ColumnGap" type="note:LiteralValue"/>
+        <xs:attribute name="ColumnWidth" type="note:LiteralValue"/>
+        <xs:attribute name="PageWidth" type="note:LiteralValue"/>
+        <xs:attribute name="PageHeight" type="note:LiteralValue"/>
+        <xs:attribute name="IsHyphenationEnabled" type="note:LiteralValue"/>
+        <xs:attribute name="Width" type="note:LiteralValue"/>
+        <xs:attribute name="CellSpacing" type="xs:double"/>
+        <xs:attribute name="ColumnSpan" type="xs:positiveInteger"/>
+        <xs:attribute name="RowSpan" type="xs:positiveInteger"/>
+
+        <!-- Lists and defaults emitted by RichTextBox -->
+        <xs:attribute name="MarkerStyle" type="note:LiteralValue"/>
+        <xs:attribute name="MarkerOffset" type="note:LiteralValue"/>
+        <xs:attribute name="StartIndex" type="xs:positiveInteger"/>
+        <xs:attribute name="AllowDrop" type="note:LiteralValue"/>
+        <xs:attribute name="NumberSubstitution.CultureSource" type="note:LiteralValue"/>
+        <xs:attribute name="NumberSubstitution.Substitution" type="note:LiteralValue"/>
+    </xs:complexType>
+
+    <!-- Notes may contain curly braces as text. XAML uses {} to escape a
+         leading brace in the Text attribute. Other leading braces are markup. -->
+    <xs:simpleType name="LiteralText">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="([^{][\s\S]*|\{\}[\s\S]*)?"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="LiteralValue">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[^{}]*"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- Font names can include fallback families, but no paths or URIs. -->
+    <xs:simpleType name="LocalFontFamily">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="[^{}:/\\#]+"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <xs:simpleType name="Color">
+        <xs:restriction base="xs:string">
+            <xs:pattern value="#[0-9a-fA-F]{3,8}|[a-zA-Z]+"/>
+        </xs:restriction>
+    </xs:simpleType>
+</xs:schema>

@@ -1,6 +1,6 @@
 namespace FlashMemo.Model.Persistence
 {
-    public class Deck: IEquatable<Deck>, IDeckMeta
+    public class Deck: IEquatable<Deck>, IDeckMeta, IEntity
     {
         public long Id { get; set; }
         public string Name { get; set; } = null!;

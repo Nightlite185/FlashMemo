@@ -4,7 +4,7 @@ using FlashMemo.ViewModel.Popups;
 
 namespace FlashMemo.Model.Persistence;
 
-public class CardEntity: ICard
+public class CardEntity: ICard, IEntity
 {
     #region Properties
     public long Id { get; set; }

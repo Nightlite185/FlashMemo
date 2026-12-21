@@ -10,3 +10,8 @@ public interface IDeckMeta
 
     Deck ToEntity();
 }
+
+public interface IEntity
+{
+    public long Id { get; }
+}

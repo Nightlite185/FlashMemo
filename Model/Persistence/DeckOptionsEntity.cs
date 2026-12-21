@@ -13,7 +13,7 @@ public enum ReviewOrder { Created, Due, Interval, LastModified, LastReviewed, Ra
 
 public enum SortingDirection { Ascending, Descending }
 #endregion
-public class DeckOptionsEntity
+public class DeckOptionsEntity: IEntity
 {
     public void NewOwnedTypes()
     {

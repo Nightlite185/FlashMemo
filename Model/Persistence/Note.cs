@@ -5,7 +5,7 @@ namespace FlashMemo.Model.Persistence;
 public enum NoteTypes { Standard }
 
 [JsonDerivedType(typeof(StandardNote), "standard")]
-public abstract class Note
+public abstract class Note: IEntity
 {
     public long Id { get; set; }
     public byte[]? HashedContent { get; set; }

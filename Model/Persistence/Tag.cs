@@ -1,6 +1,6 @@
 namespace FlashMemo.Model.Persistence
 {
-    public class Tag
+    public class Tag: IEntity
     {
         public Tag(long id) => Id = id;
         public Tag(){}

@@ -1,6 +1,6 @@
 namespace FlashMemo.Model.Persistence
 {
-    public class UserEntity
+    public class UserEntity: IEntity
     {
         public long Id { get; set; }
         public string Name { get; set; } = null!;

@@ -21,7 +21,10 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 {
     private static readonly TimeSpan MaxImportedInterval = TimeSpan.FromDays(3_650);
     private static readonly JsonSerializerOptions jsonOptions = new()
-        { ReferenceHandler = ReferenceHandler.Preserve };
+    {
+        ReferenceHandler = ReferenceHandler.Preserve,
+        RespectRequiredConstructorParameters = true
+    };
 
     #region .TXT import methods
     public async Task<ImportResult?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck)
@@ -389,24 +392,13 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     {
         return await net.TryUnsafe(async () =>
         {
+            if (!ValidateFlame(user))
+                return false;
+
             await using var db = GetDb;
-
             await CleanupFlame(user, db);
+
             db.Users.Add(user);
-
-            var validated = net.TryUnsafeSync(() =>
-            {
-                foreach (var entry in db.ChangeTracker.Entries<StandardNote>())
-                {
-                    XamlValidator.Validate(entry.Entity.FrontContent);
-                    XamlValidator.Validate(entry.Entity.BackContent);
-                }
-                return true;
-            },
-            actionTried: "validate the imported notes' rich-text content",
-            retry: false);
-
-            if (!validated.Success) return false;
 
             var saved = await net.TryUnsafe(
                 () => db.SaveChangesAsync(),
@@ -421,7 +413,8 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
     public async Task<UserEntity?> TryReadFlameAsync(string path)
     {
-        if (!AssertValidPath(path)) return null;
+        if (!AssertValidPath(path))
+            return null;
 
         var deserial = await net.TryUnsafe(
             async () =>
@@ -429,10 +422,11 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
                 await using var stream = new FileStream(
                     path, FileMode.Open, FileAccess.Read);
 
-                return await JsonSerializer.DeserializeAsync<UserEntity>(
-                    stream, jsonOptions);
+                return await JsonSerializer
+                    .DeserializeAsync<UserEntity>(stream, jsonOptions)
+                    ?? throw new JsonException("Missing profile in the json file.");
             },
-            actionTried: "read the file at given path and convert it into a user",
+            actionTried: "process the FlamePKG file and convert it into a user.",
             retry: true
         );
 
@@ -515,6 +509,41 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         }
     
         return true;
+    }
+    private bool ValidateFlame(UserEntity user)
+    {
+        string? error = FlamePackageValidator
+            .GetValidationError(user);
+        
+        if (error is not null)
+        {
+            dialogs.ShowError(error);
+            return false;
+        }
+
+        return TryValidateNotes(user);
+    }
+    private bool TryValidateNotes(UserEntity user)
+    {
+        var notes = user.Decks
+            .SelectMany(d => d.Cards)
+            .Select(c => c.Note)
+            .OfType<StandardNote>()
+            .Distinct();
+
+        var validation = net.TryUnsafeSync(() =>
+            {
+                foreach (var n in notes)
+                {
+                    XamlValidator.Validate(n.FrontContent);
+                    XamlValidator.Validate(n.BackContent);
+                }
+                return true;
+            },
+            actionTried: "validate the imported notes' rich-text content",
+            retry: false);
+
+        return validation.Success;
     }
     #endregion
 

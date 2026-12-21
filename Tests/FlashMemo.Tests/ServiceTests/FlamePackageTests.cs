@@ -286,6 +286,7 @@ public sealed class FlamePackageTests : IDisposable
     [Fact]
     public async Task Import_WhenSaveFails_RollsBackTheProfileAndItsRelatedRows()
     {
+        using var source = new FakeDbFactory();
         using var destination = new FakeDbFactory();
         var original = CreateProfile("Existing profile");
         original.Tags.Add(new Tag { Name = "Existing tag" });
@@ -293,8 +294,14 @@ public sealed class FlamePackageTests : IDisposable
         var profile = CreateProfile("Failed import");
         profile.Tags.Add(new Tag { Name = "New tag" });
         profile.Tags.Add(new Tag { Name = "Duplicate" });
-        profile.Tags.Add(new Tag { Name = "Duplicate" });
+        profile.Tags.Add(new Tag { Name = "Another tag" });
         profile.CardLogs.Add(new CardLog { Action = CardAction.Review });
+
+        var sourceRepo = new UserRepo(source);
+        await sourceRepo.CreateNew(profile);
+        profile = await sourceRepo.GetWithEverything(profile.Id);
+        profile.Tags.Single(tag => tag.Name == "Another tag").Name = "Duplicate";
+
         dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("persist the imported user")),
             "Error", DialogButtons.RetryCancel)).Returns(DialogResult.Cancel);
 
@@ -322,22 +329,14 @@ public sealed class FlamePackageTests : IDisposable
     public async Task Import_RejectsInvalidOrUnsupportedNoteContent(string blocks, bool invalidFront)
     {
         using var destination = new FakeDbFactory();
-        var profile = CreateProfile("Invalid note content");
-        var preset = CreateCustomPreset();
-        profile.DeckOptionPresets.Add(preset);
-        var note = new XamlNoteSerializer().Deserialize("Question", "Answer");
+        var profile = await CreateStoredGraph();
+        var note = (StandardNote)profile.Decks.Single(deck => deck.Name == "Root").Cards.Single().Note;
         string invalid = $"<FlowDocument xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\">{blocks}</FlowDocument>";
         if (invalidFront)
             note.FrontContent = invalid;
         else
             note.BackContent = invalid;
 
-        profile.Decks.Add(new Deck
-        {
-            Name = "Deck",
-            Options = preset,
-            Cards = [new CardEntity { User = profile, Note = note }]
-        });
         dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("rich-text content")),
             "Error", DialogButtons.OK)).Returns(DialogResult.OK);
 
@@ -348,6 +347,160 @@ public sealed class FlamePackageTests : IDisposable
         (await verify.Users.CountAsync()).Should().Be(0);
         (await verify.Cards.CountAsync()).Should().Be(0);
         (await verify.Set<Note>().CountAsync()).Should().Be(0);
+        dialogs.VerifyAll();
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("null")]
+    [InlineData("[]")]
+    [InlineData("{\"Id\":\"invalid\"}")]
+    [InlineData("{\"$ref\":\"missing\"}")]
+    [InlineData("{\"DeckOptionPresets\":[{\"Scheduling\":{\"LearningStages\":{\"I\":\"00:04:00\",\"II\":\"00:08:00\"}}}]}")]
+    public async Task Read_LogsInvalidPackageAndReturnsNullWhenRetryIsCancelled(string json)
+    {
+        using var destination = new FakeDbFactory();
+        await File.WriteAllTextAsync(PackagePath, json);
+        dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("process the FlamePKG file")),
+            "Error", DialogButtons.RetryCancel)).Returns(DialogResult.Cancel);
+
+        var logger = new Mock<ILogger<SafetyNet>>();
+        var importer = new ImportService(destination, dialogs.Object, new SafetyNet(logger.Object, dialogs.Object),
+            new XamlNoteSerializer(), Mock.Of<INoteHasher>());
+        (await importer.TryReadFlameAsync(PackagePath)).Should().BeNull();
+        logger.Invocations.Where(call => call.Method.Name == nameof(ILogger.Log))
+            .Select(call => call.Arguments[3]).OfType<Exception>().Should().ContainSingle();
+        dialogs.VerifyAll();
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Read_RetriesFileAccessFailureAndImportsEmptyProfile()
+    {
+        using var source = new FakeDbFactory();
+        using var destination = new FakeDbFactory();
+        var repo = new UserRepo(source);
+        var profile = await repo.CreateNew(CreateProfile("Empty profile"));
+        (await CreateExporter(repo).TryExportFlame(profile.Id, PackagePath)).Should().BeTrue();
+
+        using var locked = new FileStream(PackagePath, FileMode.Open, FileAccess.Read, FileShare.None);
+        dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("process the FlamePKG file")),
+            "Error", DialogButtons.RetryCancel)).Callback(locked.Dispose).Returns(DialogResult.Retry);
+
+        var importer = Helpers.CreateImportService(destination, dialogs.Object);
+        var imported = await importer.TryReadFlameAsync(PackagePath);
+        imported.Should().NotBeNull();
+        (await importer.TryImportUserAsync(imported!)).Should().BeTrue();
+
+        var stored = await new UserRepo(destination).GetWithEverything(imported!.Id);
+        stored.Decks.Should().BeEmpty();
+        stored.Tags.Should().BeEmpty();
+        stored.CardLogs.Should().BeEmpty();
+        stored.DeckOptionPresets.Should().BeEmpty();
+        dialogs.VerifyAll();
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Import_RejectsAnIncompleteJsonObject()
+    {
+        using var destination = new FakeDbFactory();
+        await File.WriteAllTextAsync(PackagePath, "{}");
+        dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("missing required data")),
+            "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+
+        var importer = Helpers.CreateImportService(destination, dialogs.Object);
+        var imported = await importer.TryReadFlameAsync(PackagePath);
+        imported.Should().NotBeNull();
+        (await importer.TryImportUserAsync(imported!)).Should().BeFalse();
+
+        await using var verify = destination.CreateDbContext();
+        (await verify.Users.CountAsync()).Should().Be(0);
+        dialogs.VerifyAll();
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData("Missing options", "missing required data")]
+    [InlineData("Missing deck collection", "missing required data")]
+    [InlineData("Missing preset settings", "missing required data")]
+    [InlineData("Missing note content", "missing required data")]
+    [InlineData("Duplicate deck ID", "duplicate entity IDs")]
+    [InlineData("Different card owner", "invalid profile or deck relationship")]
+    [InlineData("Wrong parent ID", "invalid parent or child relationship")]
+    [InlineData("Missing preset", "preset outside the profile")]
+    [InlineData("Card outside decks", "invalid profile or card relationship")]
+    [InlineData("Missing log card", "invalid profile or card relationship")]
+    [InlineData("Circular parents", "circular deck hierarchy")]
+    public async Task Import_RejectsBrokenProfileGraph(string problem, string expectedError)
+    {
+        using var destination = new FakeDbFactory();
+        var profile = await CreateStoredGraph();
+        var root = profile.Decks.Single(deck => deck.Name == "Root");
+        var child = profile.Decks.Single(deck => deck.Name == "Child");
+        var card = root.Cards.Single();
+
+        switch (problem)
+        {
+            case "Missing options":
+                profile.Options = null!;
+                break;
+            case "Missing deck collection":
+                profile.Decks = null!;
+                break;
+            case "Missing preset settings":
+                root.Options.Scheduling.LearningStages = null!;
+                break;
+            case "Missing note content":
+                ((StandardNote)card.Note).FrontContent = null!;
+                break;
+            case "Duplicate deck ID":
+                child.Id = root.Id;
+                break;
+            case "Different card owner":
+                card.User = new UserEntity { Id = profile.Id, Name = "Different profile" };
+                break;
+            case "Wrong parent ID":
+                child.ParentDeckId = child.Id;
+                break;
+            case "Missing preset":
+                profile.DeckOptionPresets.Clear();
+                break;
+            case "Card outside decks":
+                profile.Tags.Single().Cards.Add(new CardEntity { Id = card.Id });
+                break;
+            case "Missing log card":
+                profile.CardLogs.Single().Card = null;
+                break;
+            case "Circular parents":
+                root.ParentDeck = child;
+                root.ParentDeckId = child.Id;
+                child.ChildrenDecks.Add(root);
+                break;
+            default:
+                throw new ArgumentException("Unknown test case.", nameof(problem));
+        }
+
+        users.Setup(repo => repo.GetWithEverything(profile.Id)).ReturnsAsync(profile);
+        (await CreateExporter(users.Object).TryExportFlame(profile.Id, PackagePath)).Should().BeTrue();
+        dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains(expectedError)),
+            "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+
+        var importer = Helpers.CreateImportService(destination, dialogs.Object);
+        var imported = await importer.TryReadFlameAsync(PackagePath);
+        imported.Should().NotBeNull();
+        (await importer.TryImportUserAsync(imported!)).Should().BeFalse();
+        imported!.Id.Should().Be(profile.Id);
+
+        await using var verify = destination.CreateDbContext();
+        (await verify.Users.CountAsync()).Should().Be(0);
+        (await verify.Decks.CountAsync()).Should().Be(0);
+        (await verify.Cards.CountAsync()).Should().Be(0);
+        (await verify.Set<Note>().CountAsync()).Should().Be(0);
+        (await verify.Tags.CountAsync()).Should().Be(0);
+        (await verify.CardLogs.CountAsync()).Should().Be(0);
+        (await verify.DeckOptions.CountAsync()).Should().Be(0);
         dialogs.VerifyAll();
         dialogs.VerifyNoOtherCalls();
     }
@@ -478,6 +631,31 @@ public sealed class FlamePackageTests : IDisposable
 
     private static DeckOptionsEntity CreateCustomPreset()
         => Helpers.GetMapper().Map<DeckOptionsEntity>(DeckOptions.CreateNew("Custom preset", 0));
+
+    private static async Task<UserEntity> CreateStoredGraph()
+    {
+        using var database = new FakeDbFactory();
+        var repo = new UserRepo(database);
+        var profile = CreateProfile("Profile with complete relationships");
+        var preset = CreateCustomPreset();
+        profile.DeckOptionPresets.Add(preset);
+        var tag = new Tag { Name = "Tag" };
+        profile.Tags.Add(tag);
+        var root = new Deck { Name = "Root", Options = preset };
+        var child = new Deck { Name = "Child", ParentDeck = root, Options = preset };
+        profile.Decks = [root, child];
+        var card = new CardEntity
+        {
+            User = profile,
+            Note = new XamlNoteSerializer().Deserialize("Question", "Answer"),
+            Tags = [tag]
+        };
+        root.Cards.Add(card);
+        profile.CardLogs.Add(new CardLog { Card = card, Action = CardAction.Review });
+
+        await repo.CreateNew(profile);
+        return await repo.GetWithEverything(profile.Id);
+    }
 
     private static void AssertFreshIds(IEnumerable<long> newIds, IEnumerable<long> originalIds)
     {

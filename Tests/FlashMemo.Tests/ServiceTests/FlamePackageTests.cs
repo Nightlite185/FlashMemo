@@ -296,7 +296,7 @@ public sealed class FlamePackageTests : IDisposable
         profile.Tags.Add(new Tag { Name = "Duplicate" });
         profile.CardLogs.Add(new CardLog { Action = CardAction.Review });
         dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("persist the imported user")),
-            "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+            "Error", DialogButtons.RetryCancel)).Returns(DialogResult.Cancel);
 
         var importer = Helpers.CreateImportService(destination, dialogs.Object);
         (await importer.TryImportUserAsync(profile)).Should().BeFalse();

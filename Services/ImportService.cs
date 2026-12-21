@@ -387,19 +387,22 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     #region .FlamePKG import methods
     public async Task<bool> TryImportUserAsync(UserEntity user)
     {
-        CleanupFlame(user);
+        return await net.TryUnsafe(async () =>
+        {
+            await using var db = GetDb;
 
-        return await net.TryUnsafe(
-            async () =>
-            {
-                await using var db = GetDb;
-                
-                db.Users.Add(user);
-                await db.SaveChangesAsync();
-            },
-            actionTried: "persist the imported user.",
-            retry: false
-        );
+            await CleanupFlame(user, db);
+            db.Users.Add(user);
+
+            var saved = await net.TryUnsafe(
+                () => db.SaveChangesAsync(),
+                actionTried: "persist the imported user.",
+                retry: true);
+
+            return saved.Success;
+        },
+        actionTried: "prepare the imported user profile",
+        retry: false);
     }
 
     public async Task<UserEntity?> TryReadFlameAsync(string path)
@@ -422,9 +425,11 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         return deserial.Success ? deserial.Value : null;
     }
 
-    private static void CleanupFlame(UserEntity user)
+    private static async Task<bool> CleanupFlame(UserEntity user, AppDbContext db)
     {
         user.Id = 0;
+
+        DeckOptionsEntity? defaultDeckOpt = null;
 
         foreach (var tag in user.Tags)
         {
@@ -435,25 +440,50 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         foreach (var log in user.CardLogs)
         {
             log.Id = 0;
-            log.CardId = 0;
             log.UserId = 0;
+
+            if (log.CardId is not null && log.Card is not null)
+                log.CardId = 0;
+
+            else
+            {
+                // cardId FK being null means that the card was already deleted and it cascaded.
+                // We need to preserve this instead of blindly setting 0 everywhere.
+                log.CardId = null;
+                log.Card = null;
+            }
         }
 
         foreach (var deck in user.Decks)
         {
             deck.Id = 0;
             deck.UserId = 0;
-            deck.ParentDeckId = 0;
+            
+            if (deck.ParentDeck is not null && deck.ParentDeckId is not null)
+                deck.ParentDeckId = 0;
+
+            else
+            {
+                deck.ParentDeck = null;
+                deck.ParentDeckId = null;
+            }
 
             if (deck.OptionsId != DeckOptions.DefaultId)
                 deck.OptionsId = 0;
+
+            else
+            {
+                deck.Options = defaultDeckOpt ??= await db.DeckOptions
+                    .AsTracking().SingleAsync(d => d.Id == DeckOptions.DefaultId);
+            }
 
             foreach (var card in deck.Cards)
             {
                 card.Id = 0;
                 card.UserId = 0;
-                card.DeckId = 0;
+                card.DeckId = 0;   
                 card.NoteId = 0;
+                card.Note.Id = 0;
             }
         }
 
@@ -469,6 +499,8 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
                 opt.UserId = 0;
             }
         }
+    
+        return true;
     }
     #endregion
 

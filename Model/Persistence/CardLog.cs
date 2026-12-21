@@ -9,7 +9,7 @@ namespace FlashMemo.Model.Persistence
         public long? CardId { get; set; }
         public long UserId { get; set; }
         public UserEntity User { get; set; } = null!;
-        public CardEntity Card { get; set; } = null!;
+        public CardEntity? Card { get; set; }
         public CardAction Action { get; set; }
         public Answers? Answer { get; set; }
         public int? AnswerTimeSeconds { get; set; }

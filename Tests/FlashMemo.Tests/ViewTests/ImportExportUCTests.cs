@@ -10,7 +10,9 @@ using FlashMemo.View;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Factories;
 using FlashMemo.ViewModel.Popups;
+using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace FlashMemo.Tests.ViewTests;
@@ -149,6 +151,75 @@ public class ImportExportUCTests(WpfTestHost host)
         importer.Verify(service => service.TryImportTxtAsync("cards.txt", "::", NoteSeparator.Space, deck), Times.Once);
         importer.Verify(service => service.TryImportCsvAsync("cards.CSV", deck), Times.Once);
         importer.VerifyNoOtherCalls();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task PackagePath_ValidatesInitialValueAndEveryEdit(bool isImport) => host.Run(() =>
+    {
+        AddTransferResources();
+        var imports = new Mock<IImportService>(MockBehavior.Strict);
+        var exports = new Mock<IExportService>(MockBehavior.Strict);
+        var profile = new UserVM(new UserEntity { Id = 7, Name = "Profile" }, default);
+        FlamePackageVMBase vm = isImport
+            ? new FlameImportVM(imports.Object, () => { }, Mock.Of<IDialogService>(),
+                Mock.Of<IUserVMBuilder>(), NullLogger<FlameImportVM>.Instance, _ => true)
+            : new FlameExportVM(exports.Object, () => { }, profile);
+
+        var view = new FlamePackageUC { IsImport = isImport, DataContext = vm };
+        view.Measure(new Size(460, 600));
+        view.Arrange(new Rect(0, 0, 460, 600));
+        view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+        var path = (TextBox)view.FindName("FilePathTextBox");
+        var confirm = (Button)view.FindName("ConfirmButton");
+        var messages = (ItemsControl)view.FindName("PathValidationMessages");
+
+        vm.HasErrors.Should().Be(isImport);
+        confirm.Command.Should().BeSameAs(vm.ConfirmCommand);
+        path.Text.Should().Be(vm.MyPath);
+        confirm.IsEnabled.Should().Be(!isImport);
+        Validation.GetHasError(path).Should().Be(isImport);
+        if (!isImport) Path.GetExtension(vm.MyPath).Should().Be(".flamepkg");
+
+        foreach (var (value, error) in new[]
+        {
+            ("profile", "The filename must end in .flamepkg."),
+            ("profile.txt", "The filename must end in .flamepkg."),
+            ("   ", "Choose a file."),
+            ("", "Choose a file.")
+        })
+        {
+            path.SetCurrentValue(TextBox.TextProperty, value);
+            view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            vm.MyPath.Should().Be(value);
+            vm.HasErrors.Should().BeTrue();
+            confirm.IsEnabled.Should().BeFalse();
+            Validation.GetErrors(path).Should().ContainSingle().Which.ErrorContent.ToString().Should().Be(error);
+            messages.Items.Cast<ValidationError>().Should().ContainSingle().Which.ErrorContent.ToString().Should().Be(error);
+            messages.Visibility.Should().Be(Visibility.Visible);
+            Validation.GetErrorTemplate(path).Should().BeSameAs(view.Resources["PathValidationErrorTemplate"]);
+            vm.ConfirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        }
+
+        imports.VerifyNoOtherCalls();
+        exports.VerifyNoOtherCalls();
+
+        const string validPath = "profile.FlamePKG";
+        path.SetCurrentValue(TextBox.TextProperty, validPath);
+        view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+        vm.HasErrors.Should().BeFalse();
+        confirm.IsEnabled.Should().BeTrue();
+        Validation.GetHasError(path).Should().BeFalse();
+        messages.Visibility.Should().Be(Visibility.Collapsed);
+        if (isImport)
+            imports.Setup(service => service.TryReadFlameAsync(validPath)).ReturnsAsync((UserEntity?)null);
+        else
+            exports.Setup(service => service.TryExportFlame(profile.Id, validPath)).ReturnsAsync(false);
+
+        vm.ConfirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+        imports.VerifyAll();
+        exports.VerifyAll();
     });
 
     private static void AddTransferResources()

@@ -561,6 +561,22 @@ public sealed class FlamePackageTests : IDisposable
     }
 
     [Fact]
+    public async Task Export_WhenExtensionIsIncorrect_RejectsBeforeLoadingProfile()
+    {
+        string path = Path.ChangeExtension(PackagePath, ".txt");
+        dialogs.Setup(service => service.ShowError(
+            "Given path has incorrect file extension - .txt, while the chosen format was .flamepkg",
+            "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+
+        (await CreateExporter(users.Object).TryExportFlame(7, path)).Should().BeFalse();
+
+        File.Exists(path).Should().BeFalse();
+        dialogs.VerifyAll();
+        dialogs.VerifyNoOtherCalls();
+        users.VerifyNoOtherCalls();
+    }
+
+    [Fact]
     public async Task Export_WhenOverwriteIsDeclined_KeepsTheExistingBackup()
     {
         const string backup = "previous backup";

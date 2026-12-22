@@ -561,6 +561,35 @@ public sealed class ImportServiceTests : IDisposable
     }
 
     [Theory]
+    [InlineData(".txt")]
+    [InlineData(".csv")]
+    [InlineData(".flamepkg")]
+    public async Task Import_WhenExtensionIsIncorrect_RejectsBeforeReading(string format)
+    {
+        string path = Path.Combine(importDirectory.FullName, "cards.invalid");
+        await File.WriteAllTextAsync(path, "invalid content");
+        var dbFactory = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(dialog => dialog.ShowError(
+            $"Given path has incorrect file extension - .invalid, while the chosen format was {format}",
+            "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+        var service = Helpers.CreateImportService(dbFactory.Object, dialogs.Object);
+
+        object? result = format switch
+        {
+            ".txt" => await service.TryImportTxtAsync(path, " - ", NoteSeparator.Enter, new Deck()),
+            ".csv" => await service.TryImportCsvAsync(path, new Deck()),
+            ".flamepkg" => await service.TryReadFlameAsync(path),
+            _ => throw new ArgumentOutOfRangeException(nameof(format))
+        };
+
+        result.Should().BeNull();
+        dialogs.VerifyAll();
+        dialogs.VerifyNoOtherCalls();
+        dbFactory.VerifyNoOtherCalls();
+    }
+
+    [Theory]
     [InlineData(FileFormat.txt, "")]
     [InlineData(FileFormat.csv, "")]
     [InlineData(FileFormat.csv, "Front content,Back content\r\n")]

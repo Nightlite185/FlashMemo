@@ -11,6 +11,12 @@
             <GradientStop Color="#00BDFC" Offset="1"/>
         </LinearGradientBrush>
 
+        <ControlTemplate x:Key="PathValidationErrorTemplate">
+            <Border BorderBrush="#FF8080" BorderThickness="1.5" CornerRadius="2">
+                <AdornedElementPlaceholder/>
+            </Border>
+        </ControlTemplate>
+
         <Style x:Key="PopupButtonStyle" TargetType="Button" BasedOn="{StaticResource NavButtonStyle}">
             <Setter Property="Height" Value="38"/>
             <Setter Property="FontSize" Value="14"/>
@@ -83,7 +89,8 @@
                          Background="{StaticResource NavBgBrush}" Foreground="{StaticResource NavTextBrush}"
                          BorderBrush="#52606C" BorderThickness="1" CaretBrush="White"
                          AutomationProperties.Name="Package path"
-                         Text="{Binding MyPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"/>
+                         Validation.ErrorTemplate="{StaticResource PathValidationErrorTemplate}"
+                         Text="{Binding MyPath, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, ValidatesOnNotifyDataErrors=True}"/>
 
                 <Button Grid.Column="1" Width="100" Margin="8,0,0,0"
                         Style="{StaticResource PopupButtonStyle}" Click="BrowseForPackage">
@@ -94,6 +101,26 @@
                     </StackPanel>
                 </Button>
             </Grid>
+
+            <ItemsControl x:Name="PathValidationMessages"
+                          ItemsSource="{Binding ElementName=FilePathTextBox, Path=(Validation.Errors)}">
+                <ItemsControl.Style>
+                    <Style TargetType="ItemsControl">
+                        <Setter Property="Margin" Value="0,6,0,0"/>
+                        <Style.Triggers>
+                            <Trigger Property="HasItems" Value="False">
+                                <Setter Property="Visibility" Value="Collapsed"/>
+                            </Trigger>
+                        </Style.Triggers>
+                    </Style>
+                </ItemsControl.Style>
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding ErrorContent}" Foreground="#FF8080"
+                                   FontSize="12" TextWrapping="Wrap"/>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
 
             <ContentControl HorizontalContentAlignment="Stretch">
                 <ContentControl.Style>
@@ -127,9 +154,6 @@
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsImport, ElementName=Root}" Value="True">
                                     <Setter Property="Content" Value="Import"/>
-                                </DataTrigger>
-                                <DataTrigger Binding="{Binding Text, ElementName=FilePathTextBox}" Value="">
-                                    <Setter Property="IsEnabled" Value="False"/>
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>

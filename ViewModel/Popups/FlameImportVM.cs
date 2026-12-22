@@ -10,16 +10,17 @@ namespace FlashMemo.ViewModel.Popups;
 public partial class FlameImportVM(IImportService importServ, Action cancel, IDialogService dialogs,
                                     IUserVMBuilder userBuilder, ILogger<FlameImportVM> logger, 
                                     Func<string, bool> isUnique, Action<UserVM>? onSuccess = null) 
-                                    : PopupVMBase(cancel)
+                                    : FlamePackageVMBase(cancel)
 {
-    [ObservableProperty] public partial string MyPath { get; set; }
-
     //* Optional field, prioritize it if not empty, else take the one stored on imported user.
     //* When either of them fails bc of collissions: tell the user to enter a diff name in this field.
     [ObservableProperty] public partial string ImportedUserName { get; set; } = "";
 
     protected override async Task Confirm()
     {
+        ValidateAllProperties();
+        if (HasErrors) return;
+
         string path = MyPath;
 
         var user = await importServ.TryReadFlameAsync(path);

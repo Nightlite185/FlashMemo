@@ -29,7 +29,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     #region .TXT import methods
     public async Task<ImportResult?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck)
     {
-        if (!AssertValidPath(path))
+        if (!AssertValidPath(path, ".txt"))
             return null;
 
         var read = await net.TryUnsafe(
@@ -124,7 +124,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     /// </summary>
     public async Task<ImportResult?> TryImportCsvAsync(string path, IDeckMeta deck)
     {
-        if (!AssertValidPath(path))
+        if (!AssertValidPath(path, ".csv"))
             return null;
 
         var read = await net.TryUnsafe(
@@ -413,7 +413,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
     public async Task<UserEntity?> TryReadFlameAsync(string path)
     {
-        if (!AssertValidPath(path))
+        if (!AssertValidPath(path, ".flamepkg"))
             return null;
 
         var deserial = await net.TryUnsafe(
@@ -551,11 +551,19 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     private void NoCardsFoundDialog() => dialogs.ShowInfo(
         "File at given path doesn't have any cards to import.");
 
-    private bool AssertValidPath(string path)
+    private bool AssertValidPath(string path, string format)
     {
         if (!File.Exists(path))
         {
             dialogs.ShowInvalidPath();
+            return false;
+        }
+
+        string ext = Path.GetExtension(path);
+
+        if (!string.Equals(ext, format, StringComparison.OrdinalIgnoreCase))
+        {
+            dialogs.ShowError($"Given path has incorrect file extension - {ext}, while the chosen format was {format}");
             return false;
         }
 

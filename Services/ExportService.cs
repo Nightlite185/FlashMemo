@@ -20,10 +20,10 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
         { ReferenceHandler = ReferenceHandler.Preserve};
-    
+
     public async Task<bool> TryExportFlame(long userId, string path)
     {
-        if (!AssertValidPath(path))
+        if (!AssertValidPath(path, ".flamepkg"))
             return false;
 
         var userLoad = await net.TryUnsafe(
@@ -159,7 +159,7 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
     private async Task<int?> TryExportAsync(string path, long userId, ICollection<long> deckIds,
         FileFormat format, Func<IList<CardEntity>, string?> prepareContent)
     {
-        if (!AssertValidPath(path))
+        if (!AssertValidPath(path, $".{format}"))
             return null;
 
         var prepared = await net.TryUnsafe<(string content, int count)?>(
@@ -193,7 +193,7 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
         return saved ? export.count : null;
     }
 
-    private bool AssertValidPath(string path)
+    private bool AssertValidPath(string path, string format)
     {
         // First - try to get dir path, and see if its valid.
         // Show dialog and return quickly if invalid.
@@ -211,6 +211,14 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
         catch
         {
             dialogs.ShowInvalidPath();
+            return false;
+        }
+
+        string ext = Path.GetExtension(path);
+
+        if (!string.Equals(ext, format, StringComparison.OrdinalIgnoreCase))
+        {
+            dialogs.ShowError($"Given path has incorrect file extension - {ext}, while the chosen format was {format}");
             return false;
         }
 

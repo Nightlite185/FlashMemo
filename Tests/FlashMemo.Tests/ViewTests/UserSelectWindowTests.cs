@@ -3,21 +3,129 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.View;
+using FlashMemo.ViewModel.Bases;
+using FlashMemo.ViewModel.Factories;
+using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Syncfusion.UI.Xaml.SfToastNotification;
 
 namespace FlashMemo.Tests.ViewTests;
 
 [Collection("WPF")]
 public class UserSelectWindowTests(WpfTestHost host)
 {
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, null)]
+    [InlineData(false, null)]
+    public Task PackageTransfer_ShowsToastOnlyAfterSuccessfulDismissal(bool isImport, bool? success) => host.Run(() =>
+    {
+        Application.Current.Resources["NavTextBrush"] = Brushes.White;
+        var imports = new Mock<IImportService>(MockBehavior.Strict);
+        var exports = new Mock<IExportService>(MockBehavior.Strict);
+        var builder = new Mock<IUserVMBuilder>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var profile = new UserEntity { Id = 7, Name = "Profile" };
+        var user = new UserVM(profile, default);
+        var vm = new UserSelectVM(null!, builder.Object, null!, null!, null!, NullLogger<UserSelectVM>.Instance,
+            dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new FlameExportVMF(exports.Object),
+            new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance, dialogs.Object));
+
+        var shown = new List<ToastOptions>();
+        var closed = new List<string>();
+        var window = new UserSelectWindow((sender, options) =>
+        {
+            var popupContent = (ContentControl)((UserSelectWindow)sender).FindName("PopupContent");
+            popupContent.Content.Should().BeNull();
+            ((Grid)popupContent.Parent).Visibility.Should().Be(Visibility.Collapsed);
+            vm.Users.Should().ContainSingle().Which.Should().BeSameAs(user);
+            shown.Add(options);
+        }, id =>
+        {
+            closed.Add(id);
+            return true;
+        }) { VM = vm, DataContext = vm };
+
+        try
+        {
+            ArrangeUserList(window);
+            window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            if (isImport)
+                vm.ImportUserCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+            else
+            {
+                vm.Users.Add(user);
+                vm.ExportUserCommand.ExecuteAsync(user).GetAwaiter().GetResult();
+            }
+
+            var popup = vm.CurrentPopup.Should().BeAssignableTo<FlamePackageVMBase>().Subject;
+            const string path = "profile.flamepkg";
+            popup.MyPath = path;
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            var content = (ContentControl)window.FindName("PopupContent");
+            content.Content.Should().BeSameAs(popup);
+
+            if (success is bool result)
+            {
+                if (isImport)
+                {
+                    imports.Setup(service => service.TryReadFlameAsync(path)).ReturnsAsync(profile);
+                    imports.Setup(service => service.TryImportUserAsync(profile)).ReturnsAsync(result);
+                    if (result) builder.Setup(service => service.BuildCounted(profile)).ReturnsAsync(user);
+                }
+                else exports.Setup(service => service.TryExportFlame(user.Id, path)).ReturnsAsync(result);
+
+                popup.ConfirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+            }
+            else popup.CloseCommand.Execute(null);
+
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            shown.Should().BeEmpty();
+            imports.VerifyAll();
+            exports.VerifyAll();
+            builder.VerifyAll();
+            dialogs.VerifyNoOtherCalls();
+
+            var pendingToast = window.ToastController.PendingToast;
+            if (success != true)
+            {
+                pendingToast.Should().BeNull();
+                vm.CurrentPopup.Should().BeSameAs(success is false ? popup : null);
+                if (isImport) vm.Users.Should().BeEmpty();
+                return;
+            }
+
+            vm.CurrentPopup.Should().BeNull();
+            pendingToast.Should().NotBeNull();
+            pendingToast!.Priority.Should().Be(DispatcherPriority.Loaded);
+            pendingToast.Priority = DispatcherPriority.DataBind;
+            pendingToast.Wait(TimeSpan.FromSeconds(1)).Should().Be(DispatcherOperationStatus.Completed);
+            pendingToast.Task.GetAwaiter().GetResult();
+
+            var toast = shown.Should().ContainSingle().Subject;
+            toast.Message.Should().Be(isImport
+                ? "Successfully imported user Profile!"
+                : "Successfully exported Profile's whole collection to a .flamePKG file!");
+            toast.Severity.Should().Be(ToastSeverity.Success);
+            toast.Duration.Should().Be(TimeSpan.FromSeconds(3));
+        }
+        finally { window.Close(); }
+
+        closed.Should().ContainSingle().Which.Should().Be(shown.Single().Id);
+    });
+
     [Fact]
     public Task CreateButtonAndEnter_UseTheViewModelCommandAndItsValidation() => host.Run(() =>
     {

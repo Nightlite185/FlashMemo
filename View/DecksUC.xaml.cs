@@ -1,15 +1,13 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
-using System.Windows.Threading;
 using Syncfusion.UI.Xaml.SfToastNotification;
 using Syncfusion.UI.Xaml.TreeView;
 using Syncfusion.UI.Xaml.TreeView.Engine;
-using FlashMemo.ViewModel.Bases;
+using FlashMemo.Helpers;
 using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
 using System.Collections.ObjectModel;
@@ -17,85 +15,14 @@ using System.Collections.ObjectModel;
 namespace FlashMemo.View;
 public partial class DecksUC: UserControl
 {
-    private readonly Action<DependencyObject, ToastOptions> showToast;
-    private readonly Func<string, bool> closeToast;
-    private PopupVMBase? toastSource;
-    private DispatcherOperation? pendingToast;
-    private string? activeToastId;
+    internal PopupToastController ToastController { get; }
 
     public DecksUC() : this(SfToastNotification.Show, SfToastNotification.Close) { }
 
     internal DecksUC(Action<DependencyObject, ToastOptions> showToast, Func<string, bool> closeToast)
     {
-        this.showToast = showToast;
-        this.closeToast = closeToast;
         InitializeComponent();
-
-        Loaded += (_, _) =>
-        {
-            Binding.AddTargetUpdatedHandler(PopupContent, PopupContent_TargetUpdated);
-            SetToastSource(PopupContent.Content as PopupVMBase);
-        };
-
-        Unloaded += (_, _) =>
-        {
-            Binding.RemoveTargetUpdatedHandler(PopupContent, PopupContent_TargetUpdated);
-            SetToastSource(null);
-            ClearToast();
-        };
-
-        DataContextChanged += (_, _) => ClearToast();
-    }
-
-    private void PopupContent_TargetUpdated(object? sender, DataTransferEventArgs e)
-    {
-        if (ReferenceEquals(e.TargetObject, PopupContent) && e.Property == ContentProperty)
-            SetToastSource(PopupContent.Content as PopupVMBase);
-    }
-
-    private void SetToastSource(PopupVMBase? popup)
-    {
-        if (ReferenceEquals(toastSource, popup))
-            return;
-
-        toastSource?.ToastRequested -= OnToastRequested;
-        toastSource = popup;
-        toastSource?.ToastRequested += OnToastRequested;
-    }
-
-    private void OnToastRequested(string message)
-    {
-        ClearToast();
-        // Let the popup dismissal reach the view before starting the toast.
-        pendingToast = Dispatcher.InvokeAsync(() =>
-        {
-            pendingToast = null;
-            activeToastId = Guid.NewGuid().ToString("N");
-            showToast(this, new ToastOptions
-            {
-                Id = activeToastId,
-                Message = message,
-                Mode = ToastMode.Window,
-                Placement = ToastPlacement.BottomRight,
-                VerticalOffset = -65,
-                Severity = ToastSeverity.Success,
-                ToastSound = ToastSound.Silent,
-                ShowCloseButton = false,
-                ShowActionButtons = false,
-                Duration = TimeSpan.FromSeconds(3),
-                ShowAnimationType = ToastAnimation.FadeIn,
-                CloseAnimationType = ToastAnimation.FadeOut
-            });
-        }, DispatcherPriority.Loaded);
-    }
-
-    private void ClearToast()
-    {
-        pendingToast?.Abort();
-        pendingToast = null;
-        if (activeToastId is not null)
-            closeToast(activeToastId);
-        activeToastId = null;
+        ToastController = new(this, PopupContent, showToast, closeToast);
     }
 
     private void DeckTreeItem_Loaded(object sender, RoutedEventArgs e)

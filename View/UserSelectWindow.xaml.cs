@@ -1,17 +1,24 @@
+using FlashMemo.Helpers;
 using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using Syncfusion.UI.Xaml.SfToastNotification;
 
 namespace FlashMemo.View
 {
     public partial class UserSelectWindow: Window, IViewFor<UserSelectVM>
     {
         public UserSelectVM VM { get; set; } = null!;
-        public UserSelectWindow()
+        internal PopupToastController ToastController { get; }
+
+        public UserSelectWindow() : this(SfToastNotification.Show, SfToastNotification.Close) { }
+
+        internal UserSelectWindow(Action<DependencyObject, ToastOptions> showToast, Func<string, bool> closeToast)
         {
             InitializeComponent();
+            ToastController = new(this, PopupContent, showToast, closeToast);
         }
 
         private async void User_DoubleClick(object sender, MouseButtonEventArgs e)

@@ -271,7 +271,7 @@
               Visibility="{Binding CurrentPopup, ValidatesOnNotifyDataErrors=False,
                                    Converter={StaticResource NullToVisConverter}}">
             <ContentControl x:Name="PopupContent" HorizontalAlignment="Center" VerticalAlignment="Center"
-                            Content="{Binding CurrentPopup, ValidatesOnNotifyDataErrors=False}"/>
+                            Content="{Binding CurrentPopup, NotifyOnTargetUpdated=True, ValidatesOnNotifyDataErrors=False}"/>
         </Grid>
     </Grid>
 </Window>

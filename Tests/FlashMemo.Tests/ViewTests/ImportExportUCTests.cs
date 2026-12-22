@@ -184,8 +184,8 @@ public class ImportExportUCTests(WpfTestHost host)
 
         foreach (var (value, error) in new[]
         {
-            ("profile", "The filename must end in .flamepkg."),
-            ("profile.txt", "The filename must end in .flamepkg."),
+            ("profile", "The filename must end in '.flamepkg'"),
+            ("profile.txt", "The filename must end in '.flamepkg'"),
             ("   ", "Choose a file."),
             ("", "Choose a file.")
         })

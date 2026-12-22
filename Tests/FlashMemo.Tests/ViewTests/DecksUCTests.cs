@@ -130,8 +130,7 @@ public class DecksUCTests(WpfTestHost host)
             if (importedCards)
                 vm.DeckTree.Should().Equal(refreshedDeck);
             shown.Should().BeEmpty();
-            var pendingToast = (DispatcherOperation?)typeof(DecksUC)
-                .GetField("pendingToast", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(view);
+            var pendingToast = view.ToastController.PendingToast;
 
             if (message is null)
             {

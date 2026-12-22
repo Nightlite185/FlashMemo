@@ -224,10 +224,11 @@ public sealed class FlamePackageTests : IDisposable
 
         var root = new Deck { Name = "Root", Options = preset };
         var child = new Deck { Name = "Child", ParentDeck = root, Options = preset };
+        var grandchild = new Deck { Name = "Grandchild", ParentDeck = child, Options = preset };
         var empty = usesDefaultPreset
             ? Deck.CreateNew("Empty", original.Id, null)
             : new Deck { Name = "Empty", Options = preset };
-        original.Decks = [root, child, empty];
+        original.Decks = [root, child, grandchild, empty];
         var first = new CardEntity
         {
             User = original,
@@ -251,6 +252,7 @@ public sealed class FlamePackageTests : IDisposable
 
         AssertCollectionRelationships(await repo.GetWithEverything(original.Id), usesDefaultPreset);
         var imported = await ReadProfileCopy(database, repo, original);
+        AssertCollectionRelationships(imported, usesDefaultPreset);
         await AssertImportSucceeds(database, imported);
 
         imported.Id.Should().BePositive().And.NotBe(original.Id);
@@ -273,7 +275,7 @@ public sealed class FlamePackageTests : IDisposable
 
         await using var verify = database.CreateDbContext();
         (await verify.Users.CountAsync()).Should().Be(2);
-        (await verify.Decks.CountAsync()).Should().Be(6);
+        (await verify.Decks.CountAsync()).Should().Be(8);
         (await verify.Cards.CountAsync()).Should().Be(4);
         (await verify.Set<Note>().CountAsync()).Should().Be(4);
         (await verify.Tags.CountAsync()).Should().Be(4);
@@ -685,31 +687,54 @@ public sealed class FlamePackageTests : IDisposable
         user.Options.ShowReviewTimer.Should().BeTrue();
         var preset = user.DeckOptionPresets.Should().ContainSingle().Which;
         preset.UserId.Should().Be(user.Id);
+        preset.User.Should().BeSameAs(user);
         preset.Name.Should().Be("Custom preset");
 
-        user.Decks.Should().HaveCount(3).And.OnlyContain(deck => deck.UserId == user.Id);
+        user.Decks.Should().HaveCount(4).And.OnlyContain(deck =>
+            deck.UserId == user.Id && ReferenceEquals(deck.User, user));
         var root = user.Decks.Single(deck => deck.Name == "Root");
         var child = user.Decks.Single(deck => deck.Name == "Child");
+        var grandchild = user.Decks.Single(deck => deck.Name == "Grandchild");
         var empty = user.Decks.Single(deck => deck.Name == "Empty");
         root.ParentDeckId.Should().BeNull();
         empty.ParentDeckId.Should().BeNull();
         child.ParentDeckId.Should().Be(root.Id);
         child.ParentDeck.Should().BeSameAs(root);
         root.ChildrenDecks.Should().ContainSingle().Which.Should().BeSameAs(child);
+        grandchild.ParentDeckId.Should().Be(child.Id);
+        grandchild.ParentDeck.Should().BeSameAs(child);
+        child.ChildrenDecks.Should().ContainSingle().Which.Should().BeSameAs(grandchild);
+        grandchild.ChildrenDecks.Should().BeEmpty();
+        empty.ChildrenDecks.Should().BeEmpty();
         root.OptionsId.Should().Be(preset.Id);
         child.OptionsId.Should().Be(preset.Id);
+        grandchild.OptionsId.Should().Be(preset.Id);
         root.Options.Should().BeSameAs(preset);
         child.Options.Should().BeSameAs(preset);
+        grandchild.Options.Should().BeSameAs(preset);
         empty.OptionsId.Should().Be(usesDefaultPreset ? DeckOptions.DefaultId : preset.Id);
+        if (usesDefaultPreset)
+        {
+            empty.Options.Id.Should().Be(DeckOptions.DefaultId);
+            empty.Options.UserId.Should().BeNull();
+            empty.Options.Decks.Should().ContainSingle().Which.Should().BeSameAs(empty);
+        }
+        else empty.Options.Should().BeSameAs(preset);
+        preset.Decks.Should().HaveCount(usesDefaultPreset ? 3 : 4).And.OnlyContain(deck =>
+            user.Decks.Any(owned => ReferenceEquals(owned, deck)) && ReferenceEquals(deck.Options, preset));
+        grandchild.Cards.Should().BeEmpty();
         empty.Cards.Should().BeEmpty();
 
         var first = root.Cards.Should().ContainSingle().Which;
         var second = child.Cards.Should().ContainSingle().Which;
         first.DeckId.Should().Be(root.Id);
         second.DeckId.Should().Be(child.Id);
+        first.Deck.Should().BeSameAs(root);
+        second.Deck.Should().BeSameAs(child);
         foreach (var card in new[] { first, second })
         {
             card.UserId.Should().Be(user.Id);
+            card.User.Should().BeSameAs(user);
             card.NoteId.Should().Be(card.Note.Id);
             card.Note.Id.Should().BePositive();
         }
@@ -722,7 +747,8 @@ public sealed class FlamePackageTests : IDisposable
         ((StandardNote)second.Note).FrontContent.Should().Contain("Second question");
         ((StandardNote)second.Note).BackContent.Should().Contain("Second answer");
 
-        user.Tags.Should().HaveCount(2).And.OnlyContain(tag => tag.UserId == user.Id);
+        user.Tags.Should().HaveCount(2).And.OnlyContain(tag =>
+            tag.UserId == user.Id && ReferenceEquals(tag.User, user));
         var shared = user.Tags.Single(tag => tag.Name == "Shared tag");
         var unused = user.Tags.Single(tag => tag.Name == "Unused tag");
         first.Tags.Should().ContainSingle().Which.Should().BeSameAs(shared);
@@ -730,7 +756,8 @@ public sealed class FlamePackageTests : IDisposable
         shared.Cards.Select(card => card.Id).Should().BeEquivalentTo(new[] { first.Id, second.Id });
         unused.Cards.Should().BeEmpty();
 
-        user.CardLogs.Should().HaveCount(2).And.OnlyContain(log => log.UserId == user.Id);
+        user.CardLogs.Should().HaveCount(2).And.OnlyContain(log =>
+            log.UserId == user.Id && ReferenceEquals(log.User, user));
         var linkedLog = user.CardLogs.Single(log => log.Action == CardAction.Review);
         linkedLog.CardId.Should().Be(first.Id);
         linkedLog.Card.Should().BeSameAs(first);

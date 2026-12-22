@@ -19,6 +19,7 @@ public class UserRepo(IDbContextFactory<AppDbContext> dbFactory): DbDependentCla
     {
         await using var db = GetDb;
 
+        // Tracking fixup connects the loaded decks to their parents and logs to their cards.
         return await db.Users
             .AsTracking()
             .AsSplitQuery()
@@ -26,16 +27,10 @@ public class UserRepo(IDbContextFactory<AppDbContext> dbFactory): DbDependentCla
             .Include(u => u.Tags)
             .Include(u => u.CardLogs)
             .Include(u => u.Decks)
-                .ThenInclude(d => d.ChildrenDecks)
-            .Include(u => u.Decks)
-                .ThenInclude(d => d.Cards)
-                    .ThenInclude(c => c.CardLogs)
-            .Include(u => u.Decks)
                 .ThenInclude(d => d.Cards)
                     .ThenInclude(c => c.Tags)
             .Include(u => u.Decks)
                 .ThenInclude(d => d.Options)
-            
             .SingleAsync(u => u.Id == userId);
     }
     public async Task Remove(long userId)

@@ -5,6 +5,7 @@ using Microsoft.Extensions.DependencyInjection;
 using FlashMemo.Model.Persistence;
 using Microsoft.EntityFrameworkCore;
 using FlashMemo.Services;
+using FlashMemo.Helpers;
 using FlashMemo.Repositories;
 using FlashMemo.ViewModel.Factories;
 using FlashMemo.Model;
@@ -130,6 +131,19 @@ public partial class App : Application
             if (!seeded)
                 return false;
         }
+
+        #if !DEBUG
+        // Register from release builds to avoid replacing the association with a debug executable.
+        try
+        {
+            FileAssociation.Register();
+        }
+        catch (Exception ex)
+        {
+            sp.GetRequiredService<ILogger<App>>()
+                .LogWarning(ex, "Failed to register .flamePKG file association");
+        }
+        #endif
 
         var net = sp.GetRequiredService<SafetyNet>();
 

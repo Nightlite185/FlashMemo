@@ -1,9 +1,13 @@
 using FlashMemo.Model.Persistence;
+using FlashMemo.Repositories;
 using FlashMemo.Services;
+using FlashMemo.ViewModel.Factories;
+using FlashMemo.ViewModel.Windows;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -93,11 +97,12 @@ public sealed class DbSeederTests : IDisposable
     }
 
     [Fact]
-    public Task Upgrade_BackfillsLegacyCardsForOnlyTheSelectedUser() => Helpers.RunOnSta(async () =>
+    public Task Upgrade_LegacyProfilesCanLogInAndDeleteDecksAndProfiles() => Helpers.RunOnSta(async () =>
     {
         Directory.CreateDirectory(DataDirectory);
         var factory = new Mock<IDbContextFactory<AppDbContext>>();
         factory.Setup(f => f.CreateDbContext()).Returns(() => CreateContext(DatabasePath));
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var serializer = new XamlNoteSerializer();
         var candidate = serializer.Deserialize("  Legacy front  ", "Legacy back\n");
 
@@ -122,36 +127,107 @@ public sealed class DbSeederTests : IDisposable
                     (8, 'Standard', {candidate.FrontContent}, {candidate.BackContent});
                 INSERT INTO Cards (Id, UserId, NoteId, DeckId, Created, IsBuried, IsSuspended, Interval, State)
                 VALUES (7, 7, 7, 7, '2026-09-16', 0, 0, '00:00:00', 0), (8, 8, 8, 8, '2026-09-16', 0, 0, '00:00:00', 0);
-                INSERT INTO Tags (Id, UserId, Name) VALUES (7, 7, 'Legacy tag');
-                INSERT INTO CardEntityTag (CardsId, TagsId) VALUES (7, 7);
+                INSERT INTO Tags (Id, UserId, Name) VALUES (7, 7, 'Legacy tag'), (8, 8, 'Other tag');
+                INSERT INTO CardEntityTag (CardsId, TagsId) VALUES (7, 7), (8, 8);
                 INSERT INTO CardLogs (Id, UserId, CardId, Action, NewCardState, TimeStamp)
-                VALUES (7, 7, 7, 0, 0, '2026-09-16');
+                VALUES (7, 7, 7, 0, 0, '2026-09-16'), (8, 8, 8, 0, 0, '2026-09-16');
                 """);
-            await db.Database.MigrateAsync();
+            var seeder = new DbSeeder(db, Helpers.GetMapper(), Helpers.GetSafetyNet(dialogs.Object), DataDirectory);
+            (await seeder.TrySeedAsync()).Should().BeTrue();
         }
 
-        var net = Helpers.GetSafetyNet();
-        var hasher = new NoteHasher(serializer, net, factory.Object, NullLogger<NoteHasher>.Instance);
+        var boot = new Mock<IMainWindowBootstrapper>(MockBehavior.Strict);
+        MainVM? active = null;
+        boot.Setup(service => service.EnsureReadyForSwitch()).Returns(true);
+        boot.Setup(service => service.ActivateMainVM(It.IsAny<MainVM>())).Callback<MainVM>(vm => active = vm);
+
+        // Use the startup services with the migrated test database and a headless main-window handoff.
+        var registrations = App.ConfigureServices(Path.Combine(testDirectory, "Logs"));
+        registrations.AddSingleton<IDbContextFactory<AppDbContext>>(factory.Object);
+        registrations.AddScoped(_ => CreateContext(DatabasePath));
+        registrations.AddSingleton<IDialogService>(dialogs.Object);
+        registrations.AddSingleton<IMainWindowBootstrapper>(boot.Object);
+        await using var services = registrations.BuildServiceProvider();
+        var session = services.GetRequiredService<ILastSessionService>();
+        await session.LoadAppSessionAsync();
+        var hasher = services.GetRequiredService<INoteHasher>();
         hasher.TryRegenerate(candidate).Should().BeTrue();
-        var query = new CardQueryService(factory.Object, null!, null!, net);
+        var query = services.GetRequiredService<ICardQueryService>();
         (await query.TryHasDuplicates(candidate, 7)).Should().BeFalse();
 
-        await hasher.HashExistingNotes(7);
+        try
+        {
+            var login = services.GetRequiredService<ILoginService>();
+            (await login.ChangeUser(7)).Should().BeTrue();
+            var main = active.Should().BeOfType<MainVM>().Subject;
+            main.UserId.Should().Be(7);
+            session.LastUserId.Should().Be(7);
+            var decks = main.CurrentDisplay.Should().BeOfType<DecksVM>().Subject;
+            var deck = decks.DeckTree.Should().ContainSingle().Which;
+            deck.Id.Should().Be(7);
 
-        (await query.TryHasDuplicates(candidate, 7)).Should().BeTrue();
-        (await query.TryHasDuplicates(candidate, 8)).Should().BeFalse();
-        await using var verification = factory.Object.CreateDbContext();
-        var notes = await verification.Set<StandardNote>().ToDictionaryAsync(note => note.Id);
-        notes[7].HashedContent.Should().Equal(candidate.HashedContent!);
-        notes[7].FrontContent.Should().Be(candidate.FrontContent);
-        notes[7].BackContent.Should().Be(candidate.BackContent);
-        notes[8].HashedContent.Should().BeNull();
+            (await query.TryHasDuplicates(candidate, 7)).Should().BeTrue();
+            (await query.TryHasDuplicates(candidate, 8)).Should().BeFalse();
+            await using (var verification = factory.Object.CreateDbContext())
+            {
+                (await verification.Database.GetPendingMigrationsAsync()).Should().BeEmpty();
+                (await verification.AppSessionData.SingleAsync()).LastLoadedUserId.Should().Be(7);
+                var notes = await verification.Set<StandardNote>().ToDictionaryAsync(note => note.Id);
+                notes[7].HashedContent.Should().Equal(candidate.HashedContent!);
+                notes[7].FrontContent.Should().Be(candidate.FrontContent);
+                notes[7].BackContent.Should().Be(candidate.BackContent);
+                notes[8].HashedContent.Should().BeNull();
 
-        var card = await verification.Cards.Include(c => c.User).Include(c => c.Tags)
-            .Include(c => c.CardLogs).SingleAsync(c => c.Id == 7);
-        card.User.Id.Should().Be(7);
-        card.Tags.Select(tag => tag.Id).Should().Equal(7L);
-        card.CardLogs.Select(log => log.Id).Should().Equal(7L);
+                var card = await verification.Cards.Include(c => c.User).Include(c => c.Tags)
+                    .Include(c => c.CardLogs).SingleAsync(c => c.Id == 7);
+                card.User.Id.Should().Be(7);
+                card.Tags.Select(tag => tag.Id).Should().Equal(7L);
+                card.CardLogs.Select(log => log.Id).Should().Equal(7L);
+            }
+
+            dialogs.Setup(service => service.ShowWarning(It.Is<string>(message => message.Contains("Existing deck")),
+                "Delete deck?", DialogButtons.YesNo)).Returns(DialogResult.Yes);
+            decks.SelectedDecks.Add(deck);
+            await decks.RemoveDeckCommand.ExecuteAsync(null);
+            decks.DeckTree.Should().BeEmpty();
+            await using (var verification = factory.Object.CreateDbContext())
+            {
+                (await verification.Decks.Select(d => d.Id).ToArrayAsync()).Should().Equal(8L);
+                (await verification.Cards.Select(c => c.Id).ToArrayAsync()).Should().Equal(8L);
+                (await verification.CardLogs.SingleAsync(log => log.Id == 7)).CardId.Should().BeNull();
+                (await verification.Tags.CountAsync()).Should().Be(2);
+            }
+
+            var builder = services.GetRequiredService<IUserVMBuilder>();
+            var chooser = new UserSelectVM(services.GetRequiredService<IUserRepo>(), builder,
+                login, session, services.GetRequiredService<IUserOptionsService>(), NullLogger<UserSelectVM>.Instance,
+                dialogs.Object, services.GetRequiredService<SafetyNet>(), services.GetRequiredService<FlameExportVMF>(),
+                services.GetRequiredService<FlameImportVMF>(), currentUserId: 7)
+            {
+                Users = [.. await builder.BuildAllCounted()]
+            };
+            var other = chooser.Users.Single(user => user.Id == 8);
+            other.CardCount.Should().Be(1);
+            dialogs.Setup(service => service.ShowWarning(It.Is<string>(message => message.Contains("Other user")),
+                "Delete user?", DialogButtons.YesNo)).Returns(DialogResult.Yes);
+            await chooser.RemoveUserCommand.ExecuteAsync(other);
+            chooser.Users.Should().ContainSingle().Which.Id.Should().Be(7);
+
+            await using var remaining = factory.Object.CreateDbContext();
+            (await remaining.Users.Select(user => user.Id).ToArrayAsync()).Should().Equal(7L);
+            (await remaining.Decks.CountAsync()).Should().Be(0);
+            (await remaining.Cards.CountAsync()).Should().Be(0);
+            (await remaining.Tags.Select(tag => tag.UserId).ToArrayAsync()).Should().Equal(7L);
+            var orphan = await remaining.CardLogs.SingleAsync();
+            orphan.UserId.Should().Be(7);
+            orphan.CardId.Should().BeNull();
+            (await remaining.AppSessionData.SingleAsync()).LastLoadedUserId.Should().Be(7);
+            dialogs.VerifyAll();
+            dialogs.VerifyNoOtherCalls();
+            boot.VerifyAll();
+            boot.VerifyNoOtherCalls();
+        }
+        finally { active?.OnClosed(); }
     });
 
     [Theory]

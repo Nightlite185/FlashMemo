@@ -1,9 +1,11 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
+using CommunityToolkit.Mvvm.Input;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.Services;
@@ -39,9 +41,15 @@ public class UserSelectWindowTests(WpfTestHost host)
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var profile = new UserEntity { Id = 7, Name = "Profile" };
         var user = new UserVM(profile, default);
+        var other = new UserVM(new UserEntity { Id = 8, Name = "Other profile" }, default);
         var vm = new UserSelectVM(null!, builder.Object, null!, null!, null!, NullLogger<UserSelectVM>.Instance,
             dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new FlameExportVMF(exports.Object),
             new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance, dialogs.Object));
+        if (!isImport)
+        {
+            vm.Users.Add(other);
+            vm.Users.Add(user);
+        }
 
         var shown = new List<ToastOptions>();
         var closed = new List<string>();
@@ -50,7 +58,8 @@ public class UserSelectWindowTests(WpfTestHost host)
             var popupContent = (ContentControl)((UserSelectWindow)sender).FindName("PopupContent");
             popupContent.Content.Should().BeNull();
             ((Grid)popupContent.Parent).Visibility.Should().Be(Visibility.Collapsed);
-            vm.Users.Should().ContainSingle().Which.Should().BeSameAs(user);
+            if (isImport) vm.Users.Should().ContainSingle().Which.Should().BeSameAs(user);
+            else vm.Users.Should().Equal(other, user);
             shown.Add(options);
         }, id =>
         {
@@ -60,22 +69,59 @@ public class UserSelectWindowTests(WpfTestHost host)
 
         try
         {
-            ArrangeUserList(window);
+            var list = ArrangeUserList(window);
             window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
             if (isImport)
-                vm.ImportUserCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+            {
+                vm.Users.Should().BeEmpty();
+                var button = FindButton((DependencyObject)window.Content, "Import profile");
+                button.IsEnabled.Should().BeTrue();
+                button.Command.Should().BeSameAs(vm.ImportUserCommand);
+                ((IAsyncRelayCommand)button.Command).ExecuteAsync(button.CommandParameter).GetAwaiter().GetResult();
+            }
             else
             {
-                vm.Users.Add(user);
-                vm.ExportUserCommand.ExecuteAsync(user).GetAwaiter().GetResult();
+                list.SelectedItem = other;
+                var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromItem(user);
+                var button = FindButton(row, "Export user");
+                button.Command.Should().BeSameAs(vm.ExportUserCommand);
+                button.CommandParameter.Should().BeSameAs(user);
+                ((IAsyncRelayCommand)button.Command).ExecuteAsync(button.CommandParameter).GetAwaiter().GetResult();
             }
 
             var popup = vm.CurrentPopup.Should().BeAssignableTo<FlamePackageVMBase>().Subject;
-            const string path = "profile.flamepkg";
-            popup.MyPath = path;
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
             var content = (ContentControl)window.FindName("PopupContent");
             content.Content.Should().BeSameAs(popup);
+            ArrangeUserList(window);
+            var transfer = Descendants(content).OfType<FlamePackageUC>().Single();
+            transfer.IsImport.Should().Be(isImport);
+            var pathBox = (TextBox)transfer.FindName("FilePathTextBox");
+            var confirm = (Button)transfer.FindName("ConfirmButton");
+            var errors = (ItemsControl)transfer.FindName("PathValidationMessages");
+            confirm.Command.Should().BeSameAs(popup.ConfirmCommand);
+
+            pathBox.SetCurrentValue(TextBox.TextProperty, "profile.txt");
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            ArrangeUserList(window);
+            confirm.IsEnabled.Should().BeFalse();
+            Validation.GetHasError(pathBox).Should().BeTrue();
+            Validation.GetErrorTemplate(pathBox).Should().BeSameAs(transfer.Resources["PathValidationErrorTemplate"]);
+            Validation.GetHasError(content).Should().BeFalse();
+            Validation.GetHasError(content.Parent).Should().BeFalse();
+            Validation.GetHasError(window).Should().BeFalse();
+            errors.Visibility.Should().Be(Visibility.Visible);
+            var errorText = Descendants(errors).OfType<TextBlock>()
+                .Single(text => text.Text == "The filename must end in '.flamepkg'");
+            ((SolidColorBrush)errorText.Foreground).Color.Should().Be(Color.FromRgb(255, 128, 128));
+
+            const string path = "profile.flamepkg";
+            pathBox.SetCurrentValue(TextBox.TextProperty, path);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            popup.MyPath.Should().Be(path);
+            confirm.IsEnabled.Should().BeTrue();
+            Validation.GetHasError(pathBox).Should().BeFalse();
+            errors.Visibility.Should().Be(Visibility.Collapsed);
 
             if (success is bool result)
             {
@@ -87,7 +133,7 @@ public class UserSelectWindowTests(WpfTestHost host)
                 }
                 else exports.Setup(service => service.TryExportFlame(user.Id, path)).ReturnsAsync(result);
 
-                popup.ConfirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+                ((IAsyncRelayCommand)confirm.Command).ExecuteAsync(confirm.CommandParameter).GetAwaiter().GetResult();
             }
             else popup.CloseCommand.Execute(null);
 
@@ -257,18 +303,21 @@ public class UserSelectWindowTests(WpfTestHost host)
     }
 
     private static TextBox FindRenameBox(DependencyObject row)
+        => Descendants(row).OfType<TextBox>().FirstOrDefault()
+            ?? throw new InvalidOperationException("The profile row has no rename box.");
+
+    private static Button FindButton(DependencyObject root, string name)
+        => Descendants(root).OfType<Button>().Single(button => AutomationProperties.GetName(button) == name);
+
+    private static IEnumerable<DependencyObject> Descendants(DependencyObject root)
     {
         var pending = new Queue<DependencyObject>();
-        pending.Enqueue(row);
+        pending.Enqueue(root);
         while (pending.TryDequeue(out var element))
         {
-            if (element is TextBox renameBox)
-                return renameBox;
-
+            yield return element;
             for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
                 pending.Enqueue(VisualTreeHelper.GetChild(element, i));
         }
-
-        throw new InvalidOperationException("The profile row has no rename box.");
     }
 }

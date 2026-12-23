@@ -162,6 +162,79 @@ public class FlameImportWorkflowTests
         dialogs.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Confirm_WhenPathChangesAfterFailure_ReadsAndSavesTheNewPackage(bool nameConflict)
+    {
+        var firstProfile = UserEntity.Create("Original profile");
+        var replacement = UserEntity.Create("Replacement profile");
+        const string replacementPath = "replacement.flamepkg";
+        var chooser = CreateChooser();
+        imports.Setup(service => service.TryReadFlameAsync(PackagePath)).ReturnsAsync(firstProfile);
+        if (nameConflict)
+        {
+            chooser.Users.Add(new UserVM(new UserEntity { Id = 1, Name = firstProfile.Name }, default));
+            dialogs.Setup(service => service.ShowInfo(It.Is<string>(message => message.Contains("already taken")),
+                "Info", DialogButtons.OK)).Returns(DialogResult.OK);
+        }
+        else imports.Setup(service => service.TryImportUserAsync(firstProfile)).ReturnsAsync(false);
+
+        var popup = await OpenImport(chooser);
+        await popup.ConfirmCommand.ExecuteAsync(null);
+        chooser.CurrentPopup.Should().BeSameAs(popup);
+        chooser.Users.Should().HaveCount(nameConflict ? 1 : 0);
+        builder.VerifyNoOtherCalls();
+
+        popup.MyPath = replacementPath;
+        imports.Setup(service => service.TryReadFlameAsync(replacementPath)).ReturnsAsync(replacement);
+        imports.Setup(service => service.TryImportUserAsync(replacement)).ReturnsAsync(true);
+        builder.Setup(service => service.BuildCounted(replacement)).ReturnsAsync(new UserVM(replacement, default));
+
+        await popup.ConfirmCommand.ExecuteAsync(null);
+
+        chooser.CurrentPopup.Should().BeNull();
+        chooser.Users.Should().HaveCount(nameConflict ? 2 : 1);
+        chooser.Users.Last().Name.Should().Be(replacement.Name);
+        imports.Verify(service => service.TryReadFlameAsync(PackagePath), Times.Once);
+        imports.Verify(service => service.TryReadFlameAsync(replacementPath), Times.Once);
+        imports.Verify(service => service.TryImportUserAsync(firstProfile), nameConflict ? Times.Never() : Times.Once());
+        imports.Verify(service => service.TryImportUserAsync(replacement), Times.Once);
+        imports.VerifyNoOtherCalls();
+        builder.VerifyAll();
+        builder.VerifyNoOtherCalls();
+        dialogs.VerifyAll();
+        dialogs.VerifyNoOtherCalls();
+    }
+
+    [Fact]
+    public async Task Confirm_WhenCountingFails_AddsTheSavedProfileWithUncountedStats()
+    {
+        var profile = UserEntity.Create("Imported profile");
+        profile.Id = 7;
+        var row = new UserVM(profile, new UserVMStats { Created = profile.Created });
+        imports.Setup(service => service.TryReadFlameAsync(PackagePath)).ReturnsAsync(profile);
+        imports.Setup(service => service.TryImportUserAsync(profile)).ReturnsAsync(true);
+        builder.Setup(service => service.BuildCounted(profile)).ThrowsAsync(new IOException("Count query failed"));
+        builder.Setup(service => service.BuildUncounted(profile)).Returns(row);
+        var chooser = CreateChooser();
+        var popup = await OpenImport(chooser);
+        var messages = new List<string>();
+        popup.ToastRequested += messages.Add;
+
+        await popup.ConfirmCommand.ExecuteAsync(null);
+
+        chooser.CurrentPopup.Should().BeNull();
+        chooser.Users.Should().ContainSingle().Which.Should().BeSameAs(row);
+        messages.Should().ContainSingle().Which.Should().Be("Successfully imported user Imported profile!");
+        imports.Verify(service => service.TryImportUserAsync(profile), Times.Once);
+        imports.VerifyAll();
+        builder.Verify(service => service.BuildCounted(profile), Times.Once);
+        builder.Verify(service => service.BuildUncounted(profile), Times.Once);
+        builder.VerifyNoOtherCalls();
+        dialogs.VerifyNoOtherCalls();
+    }
+
     private UserSelectVM CreateChooser()
         => new(null!, builder.Object, null!, null!, null!, NullLogger<UserSelectVM>.Instance,
             dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), exportVMF: null!,

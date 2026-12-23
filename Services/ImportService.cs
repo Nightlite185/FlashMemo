@@ -552,7 +552,6 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     {
         const string headerStr = IExportService.FlameHeaderStr;
         var headerBytes = new byte[headerStr.Length + 1];
-        byte version = headerBytes[^1];
 
         int read = await stream.ReadAtLeastAsync(
             headerBytes, headerBytes.Length,
@@ -567,6 +566,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             return false;
         }
 
+        byte version = headerBytes[^1];
         if (version != IExportService.FlameVersion)
         {
             dialogs.ShowError($"The file uses FlamePKG version {version}, but installed FlashMemo client supports version {IExportService.FlameVersion}.");

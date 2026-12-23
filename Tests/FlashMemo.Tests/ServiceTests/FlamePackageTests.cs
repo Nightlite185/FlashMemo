@@ -295,10 +295,20 @@ public sealed class FlamePackageTests : IDisposable
         original.Tags.Add(new Tag { Name = "Existing tag" });
         await new UserRepo(destination).CreateNew(original);
         var profile = CreateProfile("Failed import");
-        profile.Tags.Add(new Tag { Name = "New tag" });
+        var newTag = new Tag { Name = "New tag" };
+        profile.Tags.Add(newTag);
         profile.Tags.Add(new Tag { Name = "Duplicate" });
         profile.Tags.Add(new Tag { Name = "Another tag" });
-        profile.CardLogs.Add(new CardLog { Action = CardAction.Review });
+        var preset = CreateCustomPreset();
+        profile.DeckOptionPresets.Add(preset);
+        var card = new CardEntity
+        {
+            User = profile,
+            Note = new XamlNoteSerializer().Deserialize("Question", "Answer"),
+            Tags = [newTag]
+        };
+        profile.Decks.Add(new Deck { Name = "Imported deck", Options = preset, Cards = [card] });
+        profile.CardLogs.Add(new CardLog { Card = card, Action = CardAction.Review });
 
         var sourceRepo = new UserRepo(source);
         await sourceRepo.CreateNew(profile);
@@ -314,7 +324,11 @@ public sealed class FlamePackageTests : IDisposable
         await using var verify = destination.CreateDbContext();
         (await verify.Users.Select(user => user.Name).ToArrayAsync()).Should().Equal(original.Name);
         (await verify.Tags.Select(tag => tag.Name).ToArrayAsync()).Should().Equal("Existing tag");
-        (await verify.CardLogs.ToArrayAsync()).Should().BeEmpty();
+        (await verify.Decks.CountAsync()).Should().Be(0);
+        (await verify.Cards.CountAsync()).Should().Be(0);
+        (await verify.Set<Note>().CountAsync()).Should().Be(0);
+        (await verify.CardLogs.CountAsync()).Should().Be(0);
+        (await verify.DeckOptions.CountAsync()).Should().Be(0);
         dialogs.VerifyAll();
         dialogs.VerifyNoOtherCalls();
     }
@@ -347,9 +361,7 @@ public sealed class FlamePackageTests : IDisposable
         (await importer.TryImportUserAsync(profile)).Should().BeFalse();
 
         await using var verify = destination.CreateDbContext();
-        (await verify.Users.CountAsync()).Should().Be(0);
-        (await verify.Cards.CountAsync()).Should().Be(0);
-        (await verify.Set<Note>().CountAsync()).Should().Be(0);
+        await AssertEmptyCollectionAsync(verify);
         dialogs.VerifyAll();
         dialogs.VerifyNoOtherCalls();
     }
@@ -376,7 +388,7 @@ public sealed class FlamePackageTests : IDisposable
         await WritePackageJsonAsync("{", version);
 
         await AssertHeaderRejected(
-            $"The file uses FlamePKG version {version}, but FlashMemo supports version {IExportService.FlameVersion}.");
+            $"The file uses FlamePKG version {version}, but installed FlashMemo client supports version {IExportService.FlameVersion}.");
     }
 
     [Theory]
@@ -388,19 +400,20 @@ public sealed class FlamePackageTests : IDisposable
     [InlineData("{\"DeckOptionPresets\":[{\"Scheduling\":{\"LearningStages\":{\"I\":\"00:04:00\",\"II\":\"00:08:00\"}}}]}")]
     public async Task Read_LogsInvalidJsonPayloadAndReturnsNullWhenRetryIsCancelled(string json)
     {
-        using var destination = new FakeDbFactory();
+        var destination = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
         await WritePackageJsonAsync(json);
         dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("process the FlamePKG file")),
             "Error", DialogButtons.RetryCancel)).Returns(DialogResult.Cancel);
 
         var logger = new Mock<ILogger<SafetyNet>>();
-        var importer = new ImportService(destination, dialogs.Object, new SafetyNet(logger.Object, dialogs.Object),
+        var importer = new ImportService(destination.Object, dialogs.Object, new SafetyNet(logger.Object, dialogs.Object),
             new XamlNoteSerializer(), Mock.Of<INoteHasher>());
         (await importer.TryReadFlameAsync(PackagePath)).Should().BeNull();
         logger.Invocations.Where(call => call.Method.Name == nameof(ILogger.Log))
             .Select(call => call.Arguments[3]).OfType<Exception>().Should().ContainSingle();
         dialogs.VerifyAll();
         dialogs.VerifyNoOtherCalls();
+        destination.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -444,7 +457,7 @@ public sealed class FlamePackageTests : IDisposable
         (await importer.TryImportUserAsync(imported!)).Should().BeFalse();
 
         await using var verify = destination.CreateDbContext();
-        (await verify.Users.CountAsync()).Should().Be(0);
+        await AssertEmptyCollectionAsync(verify);
         dialogs.VerifyAll();
         dialogs.VerifyNoOtherCalls();
     }
@@ -522,13 +535,7 @@ public sealed class FlamePackageTests : IDisposable
         imported!.Id.Should().Be(profile.Id);
 
         await using var verify = destination.CreateDbContext();
-        (await verify.Users.CountAsync()).Should().Be(0);
-        (await verify.Decks.CountAsync()).Should().Be(0);
-        (await verify.Cards.CountAsync()).Should().Be(0);
-        (await verify.Set<Note>().CountAsync()).Should().Be(0);
-        (await verify.Tags.CountAsync()).Should().Be(0);
-        (await verify.CardLogs.CountAsync()).Should().Be(0);
-        (await verify.DeckOptions.CountAsync()).Should().Be(0);
+        await AssertEmptyCollectionAsync(verify);
         dialogs.VerifyAll();
         dialogs.VerifyNoOtherCalls();
     }
@@ -678,6 +685,17 @@ public sealed class FlamePackageTests : IDisposable
         dialogs.VerifyNoOtherCalls();
         logger.VerifyNoOtherCalls();
         dbFactory.VerifyNoOtherCalls();
+    }
+
+    private static async Task AssertEmptyCollectionAsync(AppDbContext db)
+    {
+        (await db.Users.CountAsync()).Should().Be(0);
+        (await db.Decks.CountAsync()).Should().Be(0);
+        (await db.Cards.CountAsync()).Should().Be(0);
+        (await db.Set<Note>().CountAsync()).Should().Be(0);
+        (await db.Tags.CountAsync()).Should().Be(0);
+        (await db.CardLogs.CountAsync()).Should().Be(0);
+        (await db.DeckOptions.CountAsync()).Should().Be(0);
     }
 
     private async Task<UserEntity> ReadProfileCopy(FakeDbFactory database, UserRepo repo, UserEntity original)

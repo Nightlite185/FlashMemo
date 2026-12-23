@@ -30,6 +30,7 @@ FlashMemo is inspired by Anki's approach to spaced repetition. Its scheduling im
 - Browse, search, sort, and filter cards by deck, tag, state, status, dates, and interval.
 - Perform bulk card operations including moving, rescheduling, postponing, burying, suspending, forgetting, and deleting.
 - Import **CSV** and **TXT** cards into a selected deck, or export selected decks and their subdecks with configurable TXT separators and selectable CSV columns.
+- Back up and restore complete profiles using versioned **FlamePKG** files.
 - Track study activity through a yearly heatmap, review streaks, answer ratios, average answer time, and review-volume statistics.
 - Maintain independent local profiles, preferences, and session state for multiple users.
 - Store all data locally in SQLite and apply EF Core migrations automatically on startup.
@@ -109,6 +110,14 @@ Front content,Back content,Tags,State,Due date,Interval days
 Capital of Poland?,Warsaw,"geography,Europe",Review,12/05/2026,14
 ```
 
+### Transfer an entire profile
+
+Open the **Choose user** window at startup or through the **Switch user** button. To export a profile, use its **Export user** button and choose a destination ending in `.flamepkg`. To restore a package, select **Import** at the bottom of the chooser, choose the file, and optionally enter a different profile name. The imported profile is added as a new local user. If its name already exists, choose a unique name before confirming.
+
+A FlamePKG file includes the profile's deck hierarchy, cards with rich-text formatting, tags, scheduling state, review history, deck presets, and user preferences. The last session and its saved Browse filters are excluded. Export writes a temporary package before replacing an existing backup, and import validates the package before saving the restored profile.
+
+The package format starts with the eight UTF-8 bytes `FLAMEPKG`, followed by one format-version byte and a reference-preserving JSON payload. FlashMemo currently supports format version `1` and reports unsupported versions or invalid headers before reading the collection. The format version identifies the package structure independently of the application release version.
+
 ### Track study progress
 
 Review lifetime activity, answer behavior, study pace, peak hours, and streaks from the statistics dashboard.
@@ -146,7 +155,7 @@ Each deck can use a reusable preset controlling daily limits, learning stages, i
 | Persistence | Entity Framework Core, SQLite, EF Core migrations |
 | MVVM tooling | CommunityToolkit.Mvvm |
 | Object mapping | AutoMapper |
-| Import and export | CsvHelper, conversion between plain text and WPF rich text |
+| Import and export | CsvHelper, System.Text.Json, conversion between plain text and WPF rich text |
 | Testing | xUnit, FluentAssertions, Moq.AutoMock, in-memory SQLite |
 
 ## Project structure
@@ -195,7 +204,7 @@ No account, cloud service, or external database is required.
 dotnet test FlashMemo.sln --configuration Release
 ```
 
-The test suite covers scheduling behavior, EF Core query translation, daily review limits, statistics, database initialization, session isolation, card creation and review workflows, filtering, and TXT/CSV transfers. Transfer tests exercise rich-text conversion, CSV dates across locales, TXT separators, export overwrite confirmation, and import rollback. Tag Manager tests cover duplicate names and sign-in cleanup. Regression tests cover duplicate matching, backfilling existing notes, and closing an untouched editor.
+The test suite covers scheduling behavior, EF Core query translation, daily review limits, statistics, database initialization, session isolation, card creation and review workflows, filtering, and TXT/CSV and FlamePKG transfers. Transfer tests exercise rich-text conversion, CSV dates across locales, TXT separators, profile round trips with shared references, package-version validation, export overwrite confirmation, and import rollback. Tag Manager tests cover duplicate names and sign-in cleanup. Regression tests cover duplicate matching, backfilling existing notes, and closing an untouched editor.
 
 ## Current scope
 

@@ -258,6 +258,10 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
     {
         return WriteCore(destination, async tempPath =>
         {
+            byte[] header = new byte[IExportService.FlameHeaderStr.Length + 1];
+            Encoding.UTF8.GetBytes(IExportService.FlameHeaderStr).CopyTo(header, 0);
+            header[^1] = IExportService.FlameVersion;
+
             await using var stream = new FileStream(
                 path: tempPath,
                 options: FileOptions.Asynchronous,
@@ -265,6 +269,8 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
                 access: FileAccess.ReadWrite,
                 share: FileShare.None,
                 bufferSize: 4096); // default size.
+
+            await stream.WriteAsync(header);
 
             await JsonSerializer.SerializeAsync(
                 stream, toWrite, JsonOptions);

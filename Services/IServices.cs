@@ -181,6 +181,9 @@ public interface IExportService
         ICollection<DeckNode> deckTree, IEnumerable<CsvExportColumn> columns);
 
     Task<bool> TryExportFlame(long userId, string path);
+
+    public const byte FlameVersion = 1;
+    public const string FlameHeaderStr = "FLAMEPKG";
 }
 
 public readonly record struct ImportResult(

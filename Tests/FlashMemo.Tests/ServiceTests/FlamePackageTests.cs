@@ -1,3 +1,4 @@
+using System.Text;
 using System.Text.Json;
 using FlashMemo.Model;
 using FlashMemo.Model.Domain;
@@ -32,7 +33,7 @@ public sealed class FlamePackageTests : IDisposable
 
         (await CreateExporter(sourceRepo).TryExportFlame(profile.Id, PackagePath)).Should().BeTrue();
 
-        using (var json = JsonDocument.Parse(await File.ReadAllTextAsync(PackagePath)))
+        using (var json = await ReadPackageJsonAsync())
         {
             var root = json.RootElement;
             var tag = root.GetProperty(nameof(UserEntity.Tags)).GetProperty("$values")[0];
@@ -354,16 +355,41 @@ public sealed class FlamePackageTests : IDisposable
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData("FLAME")]
+    [InlineData("FLAMEPKG")]
+    [InlineData("NOTFLAME\u0001{}")]
+    [InlineData("{\"Name\":\"Unversioned profile\"}")]
+    public async Task Read_WhenHeaderIsInvalid_ShowsSpecificErrorWithoutLogging(string content)
+    {
+        await File.WriteAllBytesAsync(PackagePath, Encoding.UTF8.GetBytes(content));
+
+        await AssertHeaderRejected("The file has an invalid or incomplete FlamePKG header.");
+    }
+
+    [Theory]
+    [InlineData((byte)0)]
+    [InlineData((byte)2)]
+    [InlineData(byte.MaxValue)]
+    public async Task Read_WhenVersionIsUnsupported_ShowsSpecificErrorWithoutLogging(byte version)
+    {
+        await WritePackageJsonAsync("{", version);
+
+        await AssertHeaderRejected(
+            $"The file uses FlamePKG version {version}, but FlashMemo supports version {IExportService.FlameVersion}.");
+    }
+
+    [Theory]
     [InlineData("{")]
     [InlineData("null")]
     [InlineData("[]")]
     [InlineData("{\"Id\":\"invalid\"}")]
     [InlineData("{\"$ref\":\"missing\"}")]
     [InlineData("{\"DeckOptionPresets\":[{\"Scheduling\":{\"LearningStages\":{\"I\":\"00:04:00\",\"II\":\"00:08:00\"}}}]}")]
-    public async Task Read_LogsInvalidPackageAndReturnsNullWhenRetryIsCancelled(string json)
+    public async Task Read_LogsInvalidJsonPayloadAndReturnsNullWhenRetryIsCancelled(string json)
     {
         using var destination = new FakeDbFactory();
-        await File.WriteAllTextAsync(PackagePath, json);
+        await WritePackageJsonAsync(json);
         dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("process the FlamePKG file")),
             "Error", DialogButtons.RetryCancel)).Returns(DialogResult.Cancel);
 
@@ -408,7 +434,7 @@ public sealed class FlamePackageTests : IDisposable
     public async Task Import_RejectsAnIncompleteJsonObject()
     {
         using var destination = new FakeDbFactory();
-        await File.WriteAllTextAsync(PackagePath, "{}");
+        await WritePackageJsonAsync("{}");
         dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("missing required data")),
             "Error", DialogButtons.OK)).Returns(DialogResult.OK);
 
@@ -525,7 +551,8 @@ public sealed class FlamePackageTests : IDisposable
         }
 
         (await CreateExporter(sourceRepo).TryExportFlame(profile.Id, PackagePath)).Should().BeTrue();
-        (await File.ReadAllTextAsync(PackagePath)).Should().NotContain("\"LastFilters\"");
+        using var json = await ReadPackageJsonAsync();
+        json.RootElement.GetRawText().Should().NotContain("\"LastFilters\"");
         var importer = Helpers.CreateImportService(destination, dialogs.Object);
         var imported = await importer.TryReadFlameAsync(PackagePath);
         imported.Should().NotBeNull();
@@ -557,7 +584,7 @@ public sealed class FlamePackageTests : IDisposable
         (await exporter.TryExportFlame(7, PackagePath)).Should().BeTrue();
 
         new FileInfo(PackagePath).Length.Should().BeLessThan(originalSize);
-        using var json = JsonDocument.Parse(await File.ReadAllTextAsync(PackagePath));
+        using var json = await ReadPackageJsonAsync();
         json.RootElement.GetProperty(nameof(UserEntity.Name)).GetString().Should().Be(replacement.Name);
         directory.GetFiles().Should().ContainSingle(file => file.FullName == PackagePath);
     }
@@ -581,13 +608,13 @@ public sealed class FlamePackageTests : IDisposable
     [Fact]
     public async Task Export_WhenOverwriteIsDeclined_KeepsTheExistingBackup()
     {
-        const string backup = "previous backup";
-        await File.WriteAllTextAsync(PackagePath, backup);
+        await WritePackageJsonAsync("{\"Name\":\"Previous backup\"}");
+        byte[] backup = await File.ReadAllBytesAsync(PackagePath);
         AllowOverwrite(DialogResult.No);
 
         (await CreateExporter(users.Object).TryExportFlame(7, PackagePath)).Should().BeFalse();
 
-        (await File.ReadAllTextAsync(PackagePath)).Should().Be(backup);
+        (await File.ReadAllBytesAsync(PackagePath)).Should().Equal(backup);
         directory.GetFiles().Should().ContainSingle(file => file.FullName == PackagePath);
         users.VerifyNoOtherCalls();
     }
@@ -595,8 +622,8 @@ public sealed class FlamePackageTests : IDisposable
     [Fact]
     public async Task Export_WhenSerializationFails_KeepsTheExistingBackupAndDeletesTheTemporaryFile()
     {
-        const string backup = "previous backup";
-        await File.WriteAllTextAsync(PackagePath, backup);
+        await WritePackageJsonAsync("{\"Name\":\"Previous backup\"}");
+        byte[] backup = await File.ReadAllBytesAsync(PackagePath);
         AllowOverwrite(DialogResult.Yes);
         dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK))
             .Returns(DialogResult.OK);
@@ -612,9 +639,45 @@ public sealed class FlamePackageTests : IDisposable
 
         (await CreateExporter(users.Object).TryExportFlame(7, PackagePath)).Should().BeFalse();
 
-        (await File.ReadAllTextAsync(PackagePath)).Should().Be(backup);
+        (await File.ReadAllBytesAsync(PackagePath)).Should().Equal(backup);
         directory.GetFiles().Should().ContainSingle(file => file.FullName == PackagePath);
         dialogs.Verify(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK), Times.Once);
+    }
+
+    private async Task WritePackageJsonAsync(string json, byte version = IExportService.FlameVersion)
+    {
+        await using var stream = File.Create(PackagePath);
+        await stream.WriteAsync(Encoding.UTF8.GetBytes("FLAMEPKG"));
+        stream.WriteByte(version);
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(json));
+    }
+
+    private async Task<JsonDocument> ReadPackageJsonAsync()
+    {
+        await using var stream = File.OpenRead(PackagePath);
+        var magic = Encoding.UTF8.GetBytes("FLAMEPKG");
+        var header = new byte[magic.Length + 1];
+        await stream.ReadExactlyAsync(header);
+        header[..^1].Should().Equal(magic);
+        header[^1].Should().Be(IExportService.FlameVersion);
+
+        return await JsonDocument.ParseAsync(stream);
+    }
+
+    private async Task AssertHeaderRejected(string message)
+    {
+        var dbFactory = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
+        var logger = new Mock<ILogger<SafetyNet>>();
+        dialogs.Setup(service => service.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+        var importer = new ImportService(dbFactory.Object, dialogs.Object, new SafetyNet(logger.Object, dialogs.Object),
+            new XamlNoteSerializer(), Mock.Of<INoteHasher>());
+
+        (await importer.TryReadFlameAsync(PackagePath)).Should().BeNull();
+
+        dialogs.VerifyAll();
+        dialogs.VerifyNoOtherCalls();
+        logger.VerifyNoOtherCalls();
+        dbFactory.VerifyNoOtherCalls();
     }
 
     private async Task<UserEntity> ReadProfileCopy(FakeDbFactory database, UserRepo repo, UserEntity original)

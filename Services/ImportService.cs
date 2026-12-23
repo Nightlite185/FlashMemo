@@ -422,6 +422,9 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
                 await using var stream = new FileStream(
                     path, FileMode.Open, FileAccess.Read);
 
+                if (!await ValidateHeader(stream))
+                    return null;
+
                 return await JsonSerializer
                     .DeserializeAsync<UserEntity>(stream, jsonOptions)
                     ?? throw new JsonException("Missing profile in the json file.");
@@ -544,6 +547,33 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             retry: false);
 
         return validation.Success;
+    }
+    private async Task<bool> ValidateHeader(FileStream stream)
+    {
+        const string headerStr = IExportService.FlameHeaderStr;
+        var headerBytes = new byte[headerStr.Length + 1];
+        byte version = headerBytes[^1];
+
+        int read = await stream.ReadAtLeastAsync(
+            headerBytes, headerBytes.Length,
+            throwOnEndOfStream: false);
+
+        string actualStr = Encoding.UTF8
+            .GetString(headerBytes[..^1]);
+
+        if (read != headerBytes.Length || !string.Equals(actualStr, headerStr, StringComparison.Ordinal))
+        {
+            dialogs.ShowError("The file has an invalid or incomplete FlamePKG header.");
+            return false;
+        }
+
+        if (version != IExportService.FlameVersion)
+        {
+            dialogs.ShowError($"The file uses FlamePKG version {version}, but installed FlashMemo client supports version {IExportService.FlameVersion}.");
+            return false;
+        }
+
+        return true;
     }
     #endregion
 

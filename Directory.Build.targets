@@ -1,10 +1,11 @@
 <Project>
   <!-- C# Dev Kit expands both framework packs from its project data cache and loads
        the .NETCore WindowsBase stub alongside the WPF reference. An explicit reference
-       outside the targeting pack prevents that duplicate during cache expansion. -->
+       outside the targeting pack prevents that duplicate during cache expansion.
+       Apply this whenever project data is written, including ordinary Dev Kit builds. -->
   <Target Name="PreserveWpfWindowsBaseForProjectData"
-          BeforeTargets="_WriteProjectData;_WriteProjectDataUserFolder;_WriteProjectDataSlice"
-          Condition="'$(DesignTimeBuild)' == 'true' and '$(UseWPF)' == 'true'">
+          BeforeTargets="_ProjectDataPrepareSdkAnalyzerConfigPolicy"
+          Condition="'$(UseWPF)' == 'true'">
     <ItemGroup>
       <_WpfWindowsBaseReference Include="@(ReferencePathWithRefAssemblies)"
                                 Condition="'%(ReferencePathWithRefAssemblies.Filename)' == 'WindowsBase' and '%(ReferencePathWithRefAssemblies.NuGetPackageId)' == 'Microsoft.WindowsDesktop.App.Ref'" />
@@ -22,6 +23,15 @@
     <ItemGroup Condition="'@(_WpfWindowsBaseReference)' != ''">
       <ReferencePathWithRefAssemblies Remove="@(_WpfWindowsBaseReference)" />
       <ReferencePathWithRefAssemblies Include="$(_WpfWindowsBaseCachePath)" />
+    </ItemGroup>
+  </Target>
+
+  <Target Name="RestoreWpfWindowsBaseAfterProjectData"
+          AfterTargets="_WriteProjectData;_WriteProjectDataUserFolder;_WriteProjectDataSlice"
+          Condition="'@(_WpfWindowsBaseReference)' != ''">
+    <ItemGroup>
+      <ReferencePathWithRefAssemblies Remove="$(_WpfWindowsBaseCachePath)" />
+      <ReferencePathWithRefAssemblies Include="@(_WpfWindowsBaseReference)" />
     </ItemGroup>
   </Target>
 </Project>

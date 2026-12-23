@@ -210,8 +210,8 @@
         <!-- Popup Overlay -->
         <Grid
             Background="#80000000"
-            Visibility="{Binding CurrentPopup,
-            Converter={StaticResource NullToVisConverter}}">
+            Visibility="{Binding CurrentPopup.IsVisible, ValidatesOnNotifyDataErrors=False,
+            Converter={StaticResource BoolToVisConverter}, FallbackValue=Collapsed}">
 
             <!-- Popup content -->
             <ContentControl

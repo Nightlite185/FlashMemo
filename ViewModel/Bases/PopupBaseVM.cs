@@ -8,6 +8,9 @@ public abstract partial class PopupVMBase
 {
     private readonly Action cancel = cancel;
 
+    [ObservableProperty]
+    public partial bool IsVisible { get; set; } = true;
+
     [RelayCommand]
     protected void Close(string? output = null)
     {

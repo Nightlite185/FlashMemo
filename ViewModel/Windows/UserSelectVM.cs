@@ -55,6 +55,21 @@ public partial class UserSelectVM(IUserRepo userRepo, IUserVMBuilder userVMBuild
             PopupCancel, IsNameUnique, onSuccess);
     }
 
+    internal async Task QuietImportAsync(string path)
+    {
+        var importVM = importVMF.Create(
+            PopupCancel, IsNameUnique,
+            Users.Add, path);
+
+        importVM.IsVisible = false;
+        CurrentPopup = importVM;
+
+        await importVM.QuietImport();
+
+        if (CurrentPopup == importVM)
+            importVM.IsVisible = true;
+    }
+
     [RelayCommand]
     private async Task RenameUser(UserVM user)
     {

@@ -22,9 +22,6 @@
         </DataTemplate>
 
         <!-- Converters -->
-        <helpers:NullToVisConverter
-            x:Key="NullToVisConverter"/>
-
         <helpers:BoolToVisConverter
             x:Key="BoolToVisConverter"/>
 

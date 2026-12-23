@@ -22,7 +22,7 @@ public partial class DecksUC: UserControl
     internal DecksUC(Action<DependencyObject, ToastOptions> showToast, Func<string, bool> closeToast)
     {
         InitializeComponent();
-        ToastController = new(this, PopupContent, showToast, closeToast);
+        ToastController = new(this, showToast, closeToast);
     }
 
     private void DeckTreeItem_Loaded(object sender, RoutedEventArgs e)

@@ -93,6 +93,14 @@ public class UserSelectWindowTests(WpfTestHost host)
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
             var content = (ContentControl)window.FindName("PopupContent");
             content.Content.Should().BeSameAs(popup);
+            var overlay = (Grid)content.Parent;
+            popup.IsVisible = false;
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            overlay.Visibility.Should().Be(Visibility.Collapsed);
+            content.Content.Should().BeSameAs(popup);
+            popup.IsVisible = true;
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            overlay.Visibility.Should().Be(Visibility.Visible);
             ArrangeUserList(window);
             var transfer = Descendants(content).OfType<FlamePackageUC>().Single();
             transfer.IsImport.Should().Be(isImport);
@@ -170,6 +178,116 @@ public class UserSelectWindowTests(WpfTestHost host)
         finally { window.Close(); }
 
         closed.Should().ContainSingle().Which.Should().Be(shown.Single().Id);
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task QuietImport_OnLoaded_ReportsSuccessAndAllowsManualRetry(bool succeedsImmediately) => host.Run(() =>
+    {
+        Application.Current.Resources["NavTextBrush"] = Brushes.White;
+        const string path = "profile.flamePKG";
+        var imports = new Mock<IImportService>(MockBehavior.Strict);
+        var builder = new Mock<IUserVMBuilder>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var profile = new UserEntity { Id = 7, Name = "Profile" };
+        var user = new UserVM(profile, default);
+        var vm = new UserSelectVM(null!, builder.Object, null!, null!, null!, NullLogger<UserSelectVM>.Instance,
+            dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), null!,
+            new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance, dialogs.Object));
+        var shown = new List<ToastOptions>();
+        var window = new UserSelectWindow((_, options) => shown.Add(options), _ => true)
+            { VM = vm, DataContext = vm };
+        bool? visibleDuringQuietImport = null;
+        PopupVMBase? importPopup = null;
+
+        try
+        {
+            imports.Setup(service => service.TryReadFlameAsync(path)).ReturnsAsync(() =>
+            {
+                if (importPopup is null)
+                {
+                    importPopup = vm.CurrentPopup;
+                    visibleDuringQuietImport = importPopup?.IsVisible;
+                }
+
+                return profile;
+            });
+            imports.SetupSequence(service => service.TryImportUserAsync(profile))
+                .ReturnsAsync(succeedsImmediately).ReturnsAsync(true);
+            builder.Setup(service => service.BuildCounted(profile)).ReturnsAsync(user);
+
+            ArrangeUserList(window);
+            window.ImportOnLoaded(path);
+            window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+
+            window.IsEnabled.Should().BeTrue();
+            visibleDuringQuietImport.Should().BeFalse();
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            var overlay = (Grid)window.FindName("PopupOverlay");
+            if (!succeedsImmediately)
+            {
+                vm.Users.Should().BeEmpty();
+                window.ToastController.PendingToast.Should().BeNull();
+                var popup = vm.CurrentPopup.Should().BeOfType<FlameImportVM>().Subject;
+                popup.Should().BeSameAs(importPopup);
+                popup.IsVisible.Should().BeTrue();
+                overlay.Visibility.Should().Be(Visibility.Visible);
+                popup.MyPath.Should().Be(path);
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+                popup.ConfirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+            }
+
+            vm.Users.Should().ContainSingle().Which.Should().BeSameAs(user);
+            vm.CurrentPopup.Should().BeNull();
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            overlay.Visibility.Should().Be(Visibility.Collapsed);
+
+            var pendingToast = window.ToastController.PendingToast;
+            pendingToast.Should().NotBeNull();
+            pendingToast!.Priority = DispatcherPriority.DataBind;
+            pendingToast.Wait(TimeSpan.FromSeconds(1)).Should().Be(DispatcherOperationStatus.Completed);
+            pendingToast.Task.GetAwaiter().GetResult();
+            shown.Should().ContainSingle().Which.Message.Should().Be("Successfully imported user Profile!");
+            imports.Verify(service => service.TryImportUserAsync(profile),
+                Times.Exactly(succeedsImmediately ? 1 : 2));
+            imports.VerifyAll();
+            builder.VerifyAll();
+            dialogs.VerifyNoOtherCalls();
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task PopupToastController_DetachesWhenHostChangesOrUnloads() => host.Run(() =>
+    {
+        var first = CreateVM(Mock.Of<IUserRepo>(), Mock.Of<IUserOptionsService>(), Mock.Of<IDialogService>());
+        var second = CreateVM(Mock.Of<IUserRepo>(), Mock.Of<IUserOptionsService>(), Mock.Of<IDialogService>());
+        var element = new Grid { DataContext = first };
+        var controller = new FlashMemo.Helpers.PopupToastController(element, (_, _) => { }, _ => true);
+        var firstPopup = new FlameExportVM(null!, () => first.CurrentPopup = null, first.Users[0]);
+        first.CurrentPopup = firstPopup;
+        element.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+
+        try
+        {
+            element.DataContext = second;
+            firstPopup.CloseCommand.Execute("Old host");
+            controller.PendingToast.Should().BeNull();
+
+            var secondPopup = new FlameExportVM(null!, () => second.CurrentPopup = null, second.Users[0]);
+            second.CurrentPopup = secondPopup;
+            secondPopup.CloseCommand.Execute("Current host");
+            controller.PendingToast.Should().NotBeNull();
+
+            var unloadingPopup = new FlameExportVM(null!, () => second.CurrentPopup = null, second.Users[0]);
+            second.CurrentPopup = unloadingPopup;
+            element.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
+            controller.PendingToast.Should().BeNull();
+            unloadingPopup.CloseCommand.Execute("Unloaded host");
+            controller.PendingToast.Should().BeNull();
+        }
+        finally { element.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent)); }
     });
 
     [Fact]

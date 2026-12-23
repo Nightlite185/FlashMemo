@@ -1,6 +1,7 @@
 using FlashMemo.Helpers;
 using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
+using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -18,7 +19,32 @@ namespace FlashMemo.View
         internal UserSelectWindow(Action<DependencyObject, ToastOptions> showToast, Func<string, bool> closeToast)
         {
             InitializeComponent();
-            ToastController = new(this, PopupContent, showToast, closeToast);
+            ToastController = new(this, showToast, closeToast);
+        }
+
+        internal void ImportOnLoaded(string path)
+        {
+            Loaded += Import;
+
+            async void Import(object sender, RoutedEventArgs e)
+            {
+                Loaded -= Import;
+                IsEnabled = false;
+                Closing += PreventClose;
+
+                try { await VM.QuietImportAsync(path); }
+                finally
+                {
+                    Closing -= PreventClose;
+                    IsEnabled = true;
+                }
+            }
+
+            void PreventClose(object? sender, CancelEventArgs e)
+            {
+                if (!App.IsFatalShutdownStarted)
+                    e.Cancel = true;
+            }
         }
 
         private async void User_DoubleClick(object sender, MouseButtonEventArgs e)

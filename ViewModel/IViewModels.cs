@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using FlashMemo.Model;
 using FlashMemo.Model.Persistence;
 using FlashMemo.ViewModel.Bases;
@@ -23,7 +24,7 @@ public interface IFiltrable
     public Task TryApplyFiltersAsync(Filters filters);
 }
 
-public interface IPopupHost
+public interface IPopupHost : INotifyPropertyChanged
 {
     public PopupVMBase? CurrentPopup { get; set; }
 }

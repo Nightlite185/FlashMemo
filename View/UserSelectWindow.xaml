@@ -268,10 +268,10 @@
 
         <Grid x:Name="PopupOverlay" Grid.RowSpan="3" Margin="-20"
               Background="#99000000"
-              Visibility="{Binding CurrentPopup, ValidatesOnNotifyDataErrors=False,
-                                   Converter={StaticResource NullToVisConverter}}">
+              Visibility="{Binding CurrentPopup.IsVisible, ValidatesOnNotifyDataErrors=False,
+                                   Converter={StaticResource BoolToVisConverter}, FallbackValue=Collapsed}">
             <ContentControl x:Name="PopupContent" HorizontalAlignment="Center" VerticalAlignment="Center"
-                            Content="{Binding CurrentPopup, NotifyOnTargetUpdated=True, ValidatesOnNotifyDataErrors=False}"/>
+                            Content="{Binding CurrentPopup, ValidatesOnNotifyDataErrors=False}"/>
         </Grid>
     </Grid>
 </Window>

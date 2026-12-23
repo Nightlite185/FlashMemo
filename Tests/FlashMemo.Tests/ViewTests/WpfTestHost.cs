@@ -43,7 +43,6 @@ public sealed class WpfTestHost : IDisposable
             resources["InverseBoolConverter"] = new InverseBoolConverter();
             resources["BoolToVisConverter"] = new BoolToVisConverter();
             resources["InverseBoolToVisConverter"] = new InverseBoolToVisConverter();
-            resources["NullToVisConverter"] = new NullToVisConverter();
             resources["ActivityWeekToMonthLabelConverter"] = new ActivityWeekToMonthLabelConverter();
             resources["ActivityIntensityToBrushConverter"] = new ActivityIntensityToBrushConverter();
             foreach (Action action in work.GetConsumingEnumerable()) action();

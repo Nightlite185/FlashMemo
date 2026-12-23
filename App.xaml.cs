@@ -148,7 +148,7 @@ public partial class App : Application
         var net = sp.GetRequiredService<SafetyNet>();
 
         return await net.TryUnsafe(
-            InitUserSession,
+            () => InitUserSession(e.Args.FirstOrDefault()),
             actionTried: "load the saved application session and open FlashMemo. The application cannot continue and will close.",
             retry: false);
     }
@@ -161,17 +161,17 @@ public partial class App : Application
         base.OnExit(e);
     }
     
-    private async Task InitUserSession()
+    private async Task InitUserSession(string? importPath)
     {
         var lss = sp.GetRequiredService<ILastSessionService>();
         await lss.LoadAppSessionAsync();
 
-        if (lss.LastUserId is null)
+        if (lss.LastUserId is null || importPath is not null)
         {
             //* the user selector is actually a dialog, not a window
             //* so it is only once the dialog is closed, that the execution comes back here.
             await sp.GetRequiredService<WindowService>()
-                .ShowUserSelect(currentUserId: null);
+                .ShowUserSelect(currentUserId: null, importPath: importPath);
 
             // Cancelling the startup chooser must also exit with explicit shutdown enabled.
             if (!Windows.OfType<MainWindow>().Any(w => w.IsVisible))

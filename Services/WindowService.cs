@@ -81,7 +81,7 @@ public class WindowService(IServiceProvider sp, BrowseVMF browseVMF, CardEditorV
         /// and there is a current user logged in. 
         /// Only allowed to be null at app initialization
     /// </param>
-    internal async Task ShowUserSelect(long? currentUserId)
+    internal async Task ShowUserSelect(long? currentUserId, string? importPath = null)
     {
         if (IsOpen<UserSelectWindow>())
             return;
@@ -89,7 +89,15 @@ public class WindowService(IServiceProvider sp, BrowseVMF browseVMF, CardEditorV
         var vm = await userSelectVMF.TryCreateAsync(currentUserId);
         if (vm is null) return;
 
-        TryWireAndShow(vm, sp.GetRequiredService<UserSelectWindow>);
+        TryWireAndShow(vm, () =>
+        {
+            var window = sp.GetRequiredService<UserSelectWindow>();
+
+            if (!string.IsNullOrWhiteSpace(importPath))
+                window.ImportOnLoaded(importPath);
+
+            return window;
+        });
     }
     private async Task ShowUserOptions(UserOptionsNavRequest e)
     {

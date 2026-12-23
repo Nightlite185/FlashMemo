@@ -15,17 +15,6 @@ using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 namespace FlashMemo.Helpers;
 
 #region WPF Converters
-public class NullToVisConverter: IValueConverter
-{
-    public object Convert(object? value, Type targetType, object parameter, CultureInfo culture)
-        => value == null
-            ? Visibility.Collapsed
-            : Visibility.Visible;
-
-    public object ConvertBack(object value, Type targetType,object parameter, CultureInfo culture)
-        => throw new NotImplementedException();
-}
-
 public class BoolToVisConverter : IValueConverter
 {
     public object Convert(object value, Type t, object p, CultureInfo c)

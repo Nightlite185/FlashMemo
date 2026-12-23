@@ -1,7 +1,7 @@
+using System.ComponentModel;
 using System.Windows;
-using System.Windows.Controls;
-using System.Windows.Data;
 using System.Windows.Threading;
+using FlashMemo.ViewModel;
 using FlashMemo.ViewModel.Bases;
 using Syncfusion.UI.Xaml.SfToastNotification;
 
@@ -10,44 +10,60 @@ namespace FlashMemo.Helpers;
 internal sealed class PopupToastController
 {
     private readonly FrameworkElement host;
-    private readonly ContentControl popupContent;
     private readonly Action<DependencyObject, ToastOptions> showToast;
     private readonly Func<string, bool> closeToast;
+    private IPopupHost? popupHost;
+    private bool isLoaded;
     private PopupVMBase? toastSource;
     private string? activeToastId;
     public DispatcherOperation? PendingToast { get; private set; }
 
-    public PopupToastController(FrameworkElement host, ContentControl popupContent,
+    public PopupToastController(FrameworkElement host,
         Action<DependencyObject, ToastOptions> showToast, Func<string, bool> closeToast)
     {
         this.host = host;
-        this.popupContent = popupContent;
         this.showToast = showToast;
         this.closeToast = closeToast;
 
         host.Loaded += (_, _) =>
         {
-            Binding.AddTargetUpdatedHandler(popupContent, PopupContent_TargetUpdated);
-            SetToastSource(popupContent.Content as PopupVMBase);
+            isLoaded = true;
+            SetPopupHost(host.DataContext as IPopupHost);
         };
 
         host.Unloaded += (_, _) => Detach();
-        host.DataContextChanged += (_, _) => ClearToast();
+        host.DataContextChanged += (_, e) =>
+        {
+            ClearToast();
+            if (isLoaded)
+                SetPopupHost(e.NewValue as IPopupHost);
+        };
         if (host is Window window)
             window.Closed += (_, _) => Detach();
     }
 
     private void Detach()
     {
-        Binding.RemoveTargetUpdatedHandler(popupContent, PopupContent_TargetUpdated);
-        SetToastSource(null);
+        isLoaded = false;
+        SetPopupHost(null);
         ClearToast();
     }
 
-    private void PopupContent_TargetUpdated(object? sender, DataTransferEventArgs e)
+    private void SetPopupHost(IPopupHost? newHost)
     {
-        if (ReferenceEquals(e.TargetObject, popupContent) && e.Property == ContentControl.ContentProperty)
-            SetToastSource(popupContent.Content as PopupVMBase);
+        if (ReferenceEquals(popupHost, newHost))
+            return;
+
+        popupHost?.PropertyChanged -= PopupHost_PropertyChanged;
+        popupHost = newHost;
+        popupHost?.PropertyChanged += PopupHost_PropertyChanged;
+        SetToastSource(popupHost?.CurrentPopup);
+    }
+
+    private void PopupHost_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(IPopupHost.CurrentPopup))
+            SetToastSource(popupHost?.CurrentPopup);
     }
 
     private void SetToastSource(PopupVMBase? popup)

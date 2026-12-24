@@ -22,6 +22,11 @@ public partial class App : Application
     private ServiceProvider sp = null!;
     private Mutex? singleInstanceMutex;
     internal static bool IsFatalShutdownStarted { get; set; }
+    private CancellationTokenSource? packagePipeStop;
+    private readonly TaskCompletionSource firstWindowLoaded = new(
+        TaskCreationOptions.RunContinuationsAsynchronously);
+    private static SafetyNet GetStartupNet() => new(
+        new StartupLogger(), new WpfDialogService());
 
     static App()
     {
@@ -84,6 +89,7 @@ public partial class App : Application
 
     protected override async void OnStartup(StartupEventArgs e)
     {
+        string? importPath = e.Args.FirstOrDefault();
         singleInstanceMutex = new Mutex(
             initiallyOwned: true,
             name: @"Local\FlashMemo.SingleInstance",
@@ -94,20 +100,15 @@ public partial class App : Application
             singleInstanceMutex.Dispose();
             singleInstanceMutex = null;
 
-            DialogService.ShowInfo(
-                message: "FlashMemo is already running. Please use the existing application window.",
-                title: "FlashMemo is already running",
-                buttons: DialogButtons.OK);
-
-            Shutdown();
+            Shutdown(await HandOffToRunningInstanceAsync(importPath));
             return;
         }
 
-        // DI and the normal log directory may themselves fail to initialize.
-        var startupNet = new SafetyNet(new StartupLogger(), new WpfDialogService());
+        ListenForPackages();
 
-        if (!await startupNet.TryUnsafe(
-            () => StartAsync(e),
+        // DI and the normal log directory may themselves fail to initialize.
+        if (!await GetStartupNet().TryUnsafe(
+            () => StartAsync(e, importPath),
             actionTried: "start FlashMemo. The application could not initialize and will close.",
             retry: false))
         {
@@ -115,7 +116,83 @@ public partial class App : Application
         }
     }
 
-    private async Task<bool> StartAsync(StartupEventArgs e)
+    private static async Task<int> HandOffToRunningInstanceAsync(string? importPath)
+    {
+        if (string.IsNullOrWhiteSpace(importPath))
+        {
+            DialogService.ShowInfo(
+                message: "FlashMemo is already running. Please use the existing application window.",
+                title: "FlashMemo is already running",
+                buttons: DialogButtons.OK);
+
+            return 0;
+        }
+
+        bool sent = await GetStartupNet().TryUnsafe(
+            () => PackageOpenPipe.SendAsync(Path.GetFullPath(importPath)),
+            actionTried: "send the package to the running FlashMemo window. Please open the package file again.",
+            retry: false);
+
+        return sent ? 0 : 1;
+    }
+
+    private async void ListenForPackages()
+    {
+        using var stopping = new CancellationTokenSource();
+        var token = stopping.Token;
+        packagePipeStop = stopping;
+
+        try
+        {
+            await PackageOpenPipe.ListenAsync(path =>
+                Dispatcher.BeginInvoke(() => OpenForwardedPackage(path, token)), token);
+        }
+
+        catch (OperationCanceledException)
+        when (stopping.IsCancellationRequested) { }
+        
+        catch (Exception e)
+        {
+            new StartupLogger().LogError(e,
+                "Could not listen for package paths from other FlashMemo launches");
+        }
+
+        finally { packagePipeStop = null; }
+    }
+
+    internal void TrackFirstWindowLoad(Window window)
+    {
+        if (firstWindowLoaded.Task.IsCompleted)
+            return;
+
+        window.Loaded += MarkReady;
+
+        void MarkReady(object sender, RoutedEventArgs e)
+        {
+            window.Loaded -= MarkReady;
+            firstWindowLoaded.TrySetResult();
+        }
+    }
+
+    private async void OpenForwardedPackage(string path, CancellationToken stoppingToken)
+    {
+        // A second launch can connect while the primary instance is still starting.
+        try { await firstWindowLoaded.Task.WaitAsync(stoppingToken); }
+
+        catch (OperationCanceledException) 
+        when (stoppingToken.IsCancellationRequested)
+        { return; }
+
+        if (stoppingToken.IsCancellationRequested
+        || IsFatalShutdownStarted
+        || Dispatcher.HasShutdownStarted)
+            return;
+
+        await sp.GetRequiredService<WindowService>()
+            .OpenForwardedPackageAsync(path);
+    }
+
+    private async Task<bool> StartAsync(StartupEventArgs e, string? importPath)
     {
         base.OnStartup(e);
         await CheckLicenses();
@@ -148,13 +225,14 @@ public partial class App : Application
         var net = sp.GetRequiredService<SafetyNet>();
 
         return await net.TryUnsafe(
-            () => InitUserSession(e.Args.FirstOrDefault()),
+            () => InitUserSession(importPath),
             actionTried: "load the saved application session and open FlashMemo. The application cannot continue and will close.",
             retry: false);
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
+        packagePipeStop?.Cancel();
         sp?.Dispose();
         singleInstanceMutex?.ReleaseMutex();
         singleInstanceMutex?.Dispose();

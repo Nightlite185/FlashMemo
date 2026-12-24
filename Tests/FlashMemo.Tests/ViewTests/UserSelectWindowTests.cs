@@ -181,9 +181,11 @@ public class UserSelectWindowTests(WpfTestHost host)
     });
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public Task QuietImport_OnLoaded_ReportsSuccessAndAllowsManualRetry(bool succeedsImmediately) => host.Run(() =>
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    public Task QuietImport_ReportsSuccessAndAllowsManualRetry(bool succeedsImmediately, bool onLoad) => host.Run(() =>
     {
         Application.Current.Resources["NavTextBrush"] = Brushes.White;
         const string path = "profile.flamePKG";
@@ -218,8 +220,11 @@ public class UserSelectWindowTests(WpfTestHost host)
             builder.Setup(service => service.BuildCounted(profile)).ReturnsAsync(user);
 
             ArrangeUserList(window);
-            window.ImportOnLoaded(path);
+            if (onLoad)
+                window.ImportOnLoaded(path);
             window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            if (!onLoad)
+                window.TryImportPackageAsync(path).GetAwaiter().GetResult().Should().BeTrue();
 
             window.IsEnabled.Should().BeTrue();
             visibleDuringQuietImport.Should().BeFalse();
@@ -251,6 +256,76 @@ public class UserSelectWindowTests(WpfTestHost host)
             shown.Should().ContainSingle().Which.Message.Should().Be("Successfully imported user Profile!");
             imports.Verify(service => service.TryImportUserAsync(profile),
                 Times.Exactly(succeedsImmediately ? 1 : 2));
+            imports.VerifyAll();
+            builder.VerifyAll();
+            dialogs.VerifyNoOtherCalls();
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ForwardedPackage_ReusesIdleImportPopupAndKeepsName(bool succeeds) => host.Run(() =>
+    {
+        Application.Current.Resources["NavTextBrush"] = Brushes.White;
+        const string oldPath = "previous.flamePKG";
+        const string newPath = "forwarded.flamePKG";
+        const string name = "My imported profile";
+        var imports = new Mock<IImportService>(MockBehavior.Strict);
+        var builder = new Mock<IUserVMBuilder>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var profile = new UserEntity { Id = 7, Name = "Name from package" };
+        var vm = new UserSelectVM(null!, builder.Object, null!, null!, null!, NullLogger<UserSelectVM>.Instance,
+            dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), null!,
+            new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance, dialogs.Object));
+        var window = new UserSelectWindow((_, _) => { }, _ => true) { VM = vm, DataContext = vm };
+
+        try
+        {
+            window.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
+            vm.ImportUserCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+            var popup = vm.CurrentPopup.Should().BeOfType<FlameImportVM>().Subject;
+            popup.MyPath = oldPath;
+            popup.ImportedUserName = name;
+
+            imports.Setup(service => service.TryReadFlameAsync(oldPath)).ReturnsAsync(() =>
+            {
+                window.TryImportPackageAsync(newPath).GetAwaiter().GetResult().Should().BeFalse();
+                popup.MyPath.Should().Be(oldPath);
+                return null;
+            });
+            popup.ConfirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+
+            imports.Setup(service => service.TryReadFlameAsync(newPath)).ReturnsAsync(profile);
+            imports.Setup(service => service.TryImportUserAsync(profile)).ReturnsAsync(() =>
+            {
+                vm.CurrentPopup.Should().BeSameAs(popup);
+                profile.Name.Should().Be(name);
+                return succeeds;
+            });
+            if (succeeds)
+                builder.Setup(service => service.BuildCounted(profile)).ReturnsAsync(() => new UserVM(profile, default));
+
+            window.TryImportPackageAsync(newPath).GetAwaiter().GetResult().Should().BeTrue();
+
+            popup.MyPath.Should().Be(newPath);
+            popup.ImportedUserName.Should().Be(name);
+            window.IsEnabled.Should().BeTrue();
+            if (succeeds)
+            {
+                vm.CurrentPopup.Should().BeNull();
+                vm.Users.Should().ContainSingle().Which.Name.Should().Be(name);
+                window.ToastController.PendingToast.Should().NotBeNull();
+            }
+            else
+            {
+                vm.CurrentPopup.Should().BeSameAs(popup);
+                popup.IsVisible.Should().BeTrue();
+                vm.Users.Should().BeEmpty();
+                window.ToastController.PendingToast.Should().BeNull();
+            }
+
             imports.VerifyAll();
             builder.VerifyAll();
             dialogs.VerifyNoOtherCalls();

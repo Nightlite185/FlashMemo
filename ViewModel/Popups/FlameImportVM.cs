@@ -14,9 +14,21 @@ public partial class FlameImportVM(IImportService importServ, Action cancel, IDi
 {
     //* Optional field, prioritize it if not empty, else take the one stored on imported user.
     //* When either of them fails bc of collissions: tell the user to enter a diff name in this field.
-    [ObservableProperty] public partial string ImportedUserName { get; set; } = "";
+    [ObservableProperty]
+    public partial string ImportedUserName { get; set; } = "";
+    internal bool IsImporting { get; private set; }
 
     protected override async Task Confirm()
+    {
+        if (IsImporting) return;
+
+        // A dialog can open before ConfirmCommand reports that it is running.
+        IsImporting = true;
+        try { await ImportAsync(); }
+        finally { IsImporting = false; }
+    }
+
+    private async Task ImportAsync()
     {
         ValidateAllProperties();
         if (HasErrors) return;

@@ -29,7 +29,7 @@ public partial class MainVM(ILastSessionService lss, IDeckRepo dr, IVMEventBus b
     protected override Task NavigateTo(NavigationRequest where)
         => OpenDialogAsync(() => base.NavigateTo(where));
 
-    private async Task OpenDialogAsync(Func<Task> open)
+    internal async Task OpenDialogAsync(Func<Task> open)
     {
         if (IsOpeningDialog)
             return;

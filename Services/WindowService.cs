@@ -1,10 +1,10 @@
 using System.Windows;
 using FlashMemo.Helpers;
-using FlashMemo.Model.Persistence;
 using FlashMemo.View;
 using FlashMemo.ViewModel;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Factories;
+using FlashMemo.ViewModel.Windows;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 
@@ -14,6 +14,8 @@ public class WindowService(IServiceProvider sp, BrowseVMF browseVMF, CardEditorV
                             CreateCardVMF createCardVMF, UserSelectVMF userSelectVMF, UserOptionsMenuVMF userOptionsVMF,
                             DeckOptionsMenuVMF deckOptionsMenuVMF, SafetyNet net, ILogger<WindowService> logger)
 {
+    private bool preparingUserSelect;
+
     private async Task NavRequestHandler(NavigationRequest req)
     {
         switch (req)
@@ -49,8 +51,85 @@ public class WindowService(IServiceProvider sp, BrowseVMF browseVMF, CardEditorV
         }
     }
     private static bool IsOpen<TWindow>() where TWindow: Window
+        => App.Current.Windows.Any(win => win is TWindow);
+
+    internal static IEnumerable<Window> GetOtherWindows()
     {
-        return App.Current.Windows.Any(win => win is TWindow);
+        // Checking assembly to exclude windows created by tools such as Visual Studio's XAML debugger.
+        // and only match flashmemo ones.
+
+        return App.Current.Windows.OfType<Window>()
+            .Where(w => w.GetType().Assembly == typeof(MainWindow).Assembly &&
+                w is not MainWindow and not UserSelectWindow);
+    }
+
+    internal async Task OpenForwardedPackageAsync(string path)
+    {
+        if (WarnIfOtherWindowsAreOpen())
+            return;
+
+        var chooser = App.Current.Windows
+            .OfType<UserSelectWindow>()
+            .SingleOrDefault();
+
+        if (chooser is not null)
+        {
+            BringForward(chooser);
+
+            if (!chooser.IsLoaded || !await chooser.TryImportPackageAsync(path))
+            {
+                DialogService.ShowInfo(
+                    "Finish what you're doing in the profile chooser, then open the package file again.");
+            }
+            
+            return;
+        }
+
+        var main = App.Current.Windows
+            .OfType<MainWindow>()
+            .SingleOrDefault(w => w.IsVisible);
+
+        if (main is null)
+        {
+            DialogService.ShowInfo("Once the FlashMemo window is ready, open the package file again.");
+            return;
+        }
+
+        BringForward(main);
+
+        if (main.VM.IsOpeningDialog || preparingUserSelect)
+        {
+            DialogService.ShowInfo("Finish opening the current FlashMemo window, then open the package file again.");
+            return;
+        }
+
+        await main.VM.OpenDialogAsync(
+            () => ShowUserSelect(main.VM.UserId, path));
+    }
+
+    private static bool WarnIfOtherWindowsAreOpen()
+    {
+        var windows = GetOtherWindows().ToArray();
+        if (windows.Length == 0) return false;
+
+        BringForward(windows.FirstOrDefault(w => w.IsActive) 
+            ?? windows.LastOrDefault(w => w.IsVisible));
+        
+        DialogService.ShowWarning(
+            title: "Close other windows",
+            message: "Save your changes and close the other FlashMemo windows, then open the package file again.");
+        
+        return true;
+    }
+
+    private static void BringForward(Window? window)
+    {
+        if (window is null) return;
+
+        if (window.WindowState is WindowState.Minimized)
+            window.WindowState = WindowState.Normal;
+
+        window.Activate();
     }
 
     #region window showing dispatchers
@@ -83,11 +162,17 @@ public class WindowService(IServiceProvider sp, BrowseVMF browseVMF, CardEditorV
     /// </param>
     internal async Task ShowUserSelect(long? currentUserId, string? importPath = null)
     {
-        if (IsOpen<UserSelectWindow>())
+        if (preparingUserSelect || IsOpen<UserSelectWindow>())
             return;
 
-        var vm = await userSelectVMF.TryCreateAsync(currentUserId);
-        if (vm is null) return;
+        UserSelectVM? vm;
+        preparingUserSelect = true;
+
+        try { vm = await userSelectVMF.TryCreateAsync(currentUserId); }
+        finally { preparingUserSelect = false; }
+
+        if (vm is null || (importPath is not null && WarnIfOtherWindowsAreOpen()))
+            return;
 
         TryWireAndShow(vm, () =>
         {
@@ -183,6 +268,9 @@ public class WindowService(IServiceProvider sp, BrowseVMF browseVMF, CardEditorV
     }
     internal void WireEvents(IViewModel vm, Window win)
     {
+        if (App.Current is App app)
+            app.TrackFirstWindowLoad(win);
+
         win.DataContext = vm;
         attachVM(vm);
 

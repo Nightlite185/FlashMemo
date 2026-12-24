@@ -1,4 +1,5 @@
 using FlashMemo.Helpers;
+using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
 using System.ComponentModel;
@@ -29,18 +30,33 @@ namespace FlashMemo.View
             async void Import(object sender, RoutedEventArgs e)
             {
                 Loaded -= Import;
-                IsEnabled = false;
-                Closing += PreventClose;
+                await TryImportPackageAsync(path);
+            }
+        }
 
-                try { await VM.QuietImportAsync(path); }
-                finally
-                {
-                    Closing -= PreventClose;
-                    IsEnabled = true;
-                }
+        internal async Task<bool> TryImportPackageAsync(string path)
+        {
+            if (!IsEnabled || VM.LoginCommand.IsRunning ||
+                VM.CreateUserCommand.IsRunning || VM.RemoveUserCommand.IsRunning ||
+                VM.RenameUserCommand.IsRunning || VM.Users.Any(user => user.IsRenaming))
+                return false;
+
+            if (VM.CurrentPopup is { } popup && popup is not FlameImportVM { IsImporting: false })
+                return false;
+
+            IsEnabled = false;
+            Closing += PreventClose;
+
+            try { await VM.QuietImportAsync(path); }
+            finally
+            {
+                Closing -= PreventClose;
+                IsEnabled = true;
             }
 
-            void PreventClose(object? sender, CancelEventArgs e)
+            return true;
+
+            static void PreventClose(object? sender, CancelEventArgs e)
             {
                 if (!App.IsFatalShutdownStarted)
                     e.Cancel = true;

@@ -6,6 +6,7 @@ using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Factories;
+using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Wrappers;
 using Microsoft.Extensions.Logging;
 
@@ -57,12 +58,17 @@ public partial class UserSelectVM(IUserRepo userRepo, IUserVMBuilder userVMBuild
 
     internal async Task QuietImportAsync(string path)
     {
-        var importVM = importVMF.Create(
-            PopupCancel, IsNameUnique,
-            Users.Add, path);
+        if (CurrentPopup is not FlameImportVM importVM)
+        {
+            importVM = importVMF.Create(
+                PopupCancel, IsNameUnique,
+                Users.Add, path);
 
-        importVM.IsVisible = false;
-        CurrentPopup = importVM;
+            importVM.IsVisible = false;
+            CurrentPopup = importVM;
+        }
+
+        else importVM.MyPath = path;
 
         await importVM.QuietImport();
 

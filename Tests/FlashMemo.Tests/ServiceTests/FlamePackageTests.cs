@@ -7,6 +7,7 @@ using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.Tests.Fakes.Model;
 using FluentAssertions;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Moq;
@@ -287,6 +288,101 @@ public sealed class FlamePackageTests : IDisposable
     }
 
     [Fact]
+    public async Task RemoveImportedUser_DeletesOwnedDataAndPreservesOriginalProfile()
+    {
+        using var database = new FakeDbFactory();
+        await new TestsDbSeeder(database).SeedDefault();
+        var repo = new UserRepo(database);
+        var original = CreateProfile("Original profile");
+        var preset = CreateCustomPreset();
+        var unusedPreset = CreateCustomPreset();
+        unusedPreset.Name = "Unused preset";
+        unusedPreset.Scheduling.LearningStages = new(5, 10, 20);
+        original.DeckOptionPresets = [preset, unusedPreset];
+        var root = new Deck { Name = "Root", Options = preset };
+        var child = new Deck { Name = "Child", ParentDeck = root, Options = preset };
+        original.Decks = [root, child];
+
+        var tag = new Tag { Name = "Tag" };
+        original.Tags.Add(tag);
+        var serializer = new XamlNoteSerializer();
+        var firstCard = new CardEntity
+        {
+            User = original,
+            Note = serializer.Deserialize("First question", "First answer"),
+            Tags = [tag]
+        };
+        root.Cards.Add(firstCard);
+        child.Cards.Add(new CardEntity
+        {
+            User = original,
+            Note = serializer.Deserialize("Second question", "Second answer")
+        });
+        original.CardLogs.Add(new CardLog { Card = firstCard, Action = CardAction.Review });
+        original.CardLogs.Add(new CardLog { Action = CardAction.Modify });
+        await repo.CreateNew(original);
+
+        var imported = await ReadProfileCopy(database, repo, original);
+        await AssertImportSucceeds(database, imported);
+        var importedRoot = imported.Decks.Single(deck => deck.Name == "Root");
+
+        await using (var setup = database.CreateDbContext())
+        {
+            setup.UserSessionCaches.AddRange(
+                new UserSessionCache { UserId = imported.Id, LastUsedDeckId = importedRoot.Id },
+                new UserSessionCache { UserId = original.Id, LastUsedDeckId = root.Id });
+            (await setup.AppSessionData.SingleAsync()).LastLoadedUserId = imported.Id;
+            await setup.SaveChangesAsync();
+        }
+
+        await repo.Remove(imported.Id);
+
+        await using var verify = database.CreateDbContext();
+        (await verify.Users.Select(user => user.Id).ToArrayAsync()).Should().Equal(original.Id);
+        (await verify.Decks.Select(deck => deck.Id).ToArrayAsync()).Should().BeEquivalentTo(new[] { root.Id, child.Id });
+        var cards = await verify.Cards.Include(card => card.Tags).ToArrayAsync();
+        cards.Should().HaveCount(2).And.OnlyContain(card => card.UserId == original.Id);
+        cards.Single(card => card.Id == firstCard.Id).Tags.Should().ContainSingle(t => t.Id == tag.Id);
+        (await verify.Tags.Select(t => t.Id).ToArrayAsync()).Should().Equal(tag.Id);
+        var logs = await verify.CardLogs.ToArrayAsync();
+        logs.Should().HaveCount(2).And.OnlyContain(log => log.UserId == original.Id);
+        var presetIds = await verify.DeckOptions.Select(options => options.Id).ToArrayAsync();
+        presetIds.Should().BeEquivalentTo(new[] { DeckOptions.DefaultId, preset.Id, unusedPreset.Id });
+        (await verify.Set<Note>().Select(note => note.Id).ToArrayAsync())
+            .Should().BeEquivalentTo(original.Decks.SelectMany(deck => deck.Cards).Select(card => card.NoteId));
+        var cache = await verify.UserSessionCaches.SingleAsync();
+        cache.UserId.Should().Be(original.Id);
+        cache.LastUsedDeckId.Should().Be(root.Id);
+        (await verify.AppSessionData.SingleAsync()).LastLoadedUserId.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task SaveCard_DatabaseRejectsAnExistingCardsNoteId()
+    {
+        using var database = new FakeDbFactory();
+        var seeder = new TestsDbSeeder(database);
+        await seeder.SeedDefault();
+        var user = seeder.SeedUser();
+        var deck = seeder.SeedDeck();
+        await using var db = database.CreateDbContext();
+        var firstCard = new CardEntity
+        {
+            UserId = user.Id,
+            DeckId = deck.Id,
+            Note = StandardNote.CreateHashless("Question", "Answer")
+        };
+        db.Cards.Add(firstCard);
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        db.Cards.Add(new CardEntity { UserId = user.Id, DeckId = deck.Id, NoteId = firstCard.NoteId });
+        var save = () => db.SaveChangesAsync();
+        var failure = await save.Should().ThrowAsync<DbUpdateException>();
+        failure.Which.InnerException.Should().BeOfType<SqliteException>()
+            .Which.Message.Should().Contain("UNIQUE constraint failed: Cards.NoteId");
+    }
+
+    [Fact]
     public async Task Import_WhenSaveFails_RollsBackTheProfileAndItsRelatedRows()
     {
         using var source = new FakeDbFactory();
@@ -467,6 +563,7 @@ public sealed class FlamePackageTests : IDisposable
     [InlineData("Missing deck collection", "missing required data")]
     [InlineData("Missing preset settings", "missing required data")]
     [InlineData("Missing note content", "missing required data")]
+    [InlineData("Shared note", "Each card must have its own note")]
     [InlineData("Duplicate deck ID", "duplicate entity IDs")]
     [InlineData("Different card owner", "invalid profile or deck relationship")]
     [InlineData("Wrong parent ID", "invalid parent or child relationship")]
@@ -495,6 +592,18 @@ public sealed class FlamePackageTests : IDisposable
                 break;
             case "Missing note content":
                 ((StandardNote)card.Note).FrontContent = null!;
+                break;
+            case "Shared note":
+                child.Cards.Add(new CardEntity
+                {
+                    Id = card.Id + 1,
+                    User = profile,
+                    UserId = profile.Id,
+                    Deck = child,
+                    DeckId = child.Id,
+                    Note = card.Note,
+                    NoteId = card.NoteId
+                });
                 break;
             case "Duplicate deck ID":
                 child.Id = root.Id;

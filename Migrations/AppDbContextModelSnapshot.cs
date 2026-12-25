@@ -97,7 +97,8 @@ namespace FlashMemo.Migrations
 
                     b.HasIndex("DeckId");
 
-                    b.HasIndex("NoteId");
+                    b.HasIndex("NoteId")
+                        .IsUnique();
 
                     b.HasIndex("UserId");
 
@@ -319,8 +320,8 @@ namespace FlashMemo.Migrations
                         .IsRequired();
 
                     b.HasOne("FlashMemo.Model.Persistence.Note", "Note")
-                        .WithMany()
-                        .HasForeignKey("NoteId")
+                        .WithOne()
+                        .HasForeignKey("FlashMemo.Model.Persistence.CardEntity", "NoteId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
@@ -360,7 +361,7 @@ namespace FlashMemo.Migrations
                     b.HasOne("FlashMemo.Model.Persistence.DeckOptionsEntity", "Options")
                         .WithMany("Decks")
                         .HasForeignKey("OptionsId")
-                        .OnDelete(DeleteBehavior.Restrict)
+                        .OnDelete(DeleteBehavior.NoAction)
                         .IsRequired();
 
                     b.HasOne("FlashMemo.Model.Persistence.Deck", "ParentDeck")
@@ -385,7 +386,8 @@ namespace FlashMemo.Migrations
                 {
                     b.HasOne("FlashMemo.Model.Persistence.UserEntity", "User")
                         .WithMany("DeckOptionPresets")
-                        .HasForeignKey("UserId");
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.OwnsOne("FlashMemo.Model.Persistence.DeckOptionsEntity+DailyLimitsOpt", "DailyLimits", b1 =>
                         {
@@ -586,7 +588,7 @@ namespace FlashMemo.Migrations
                         .WithOne()
                         .HasForeignKey("FlashMemo.Model.Persistence.UserSessionCache", "UserId", "LastUsedDeckId")
                         .HasPrincipalKey("FlashMemo.Model.Persistence.Deck", "UserId", "Id")
-                        .OnDelete(DeleteBehavior.Restrict);
+                        .OnDelete(DeleteBehavior.NoAction);
 
                     b.OwnsOne("FlashMemo.Model.Filters", "LastFilters", b1 =>
                         {

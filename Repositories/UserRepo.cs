@@ -36,10 +36,19 @@ public class UserRepo(IDbContextFactory<AppDbContext> dbFactory): DbDependentCla
     public async Task Remove(long userId)
     {
         await using var db = GetDb;
+        await using var transaction = await db.Database.BeginTransactionAsync();
+
+        // Cards hold the note foreign key, so deleting a card can't cascade to its note.
+        var noteIds = db.Cards.Where(card => card.UserId == userId).Select(card => card.NoteId);
+        await db.Set<Note>()
+            .Where(note => noteIds.Contains(note.Id))
+            .ExecuteDeleteAsync();
 
         await db.Users
             .Where(u => u.Id == userId)
             .ExecuteDeleteAsync();
+
+        await transaction.CommitAsync();
     }
     public async Task Rename(long userId, string newName)
     {

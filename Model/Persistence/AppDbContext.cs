@@ -75,7 +75,8 @@ namespace FlashMemo.Model.Persistence
                         d.UserId,
                         LastUsedDeckId = d.Id
                     })
-                    .OnDelete(DeleteBehavior.Restrict);
+                    // A user delete cascades to both the deck and the cache.
+                    .OnDelete(DeleteBehavior.NoAction);
 
                 mb.OwnsOne(s => s.LastFilters, mb =>
                 {
@@ -128,10 +129,22 @@ namespace FlashMemo.Model.Persistence
         }
         private static void ConfigureDeletion(ModelBuilder mb)
         {
+            mb.Entity<DeckOptionsEntity>()
+                .HasOne(o => o.User)
+                .WithMany(u => u.DeckOptionPresets)
+                .HasForeignKey(o => o.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
             mb.Entity<CardEntity>()
                 .HasOne(c => c.User)
                 .WithMany()
                 .HasForeignKey(c => c.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            mb.Entity<CardEntity>()
+                .HasOne(c => c.Note)
+                .WithOne()
+                .HasForeignKey<CardEntity>(c => c.NoteId)
                 .OnDelete(DeleteBehavior.Cascade);
 
             mb.Entity<CardEntity>()
@@ -153,8 +166,9 @@ namespace FlashMemo.Model.Persistence
             mb.Entity<Deck>()
                 .HasOne(d => d.Options)
                 .WithMany(o => o.Decks)
-                .HasForeignKey(d => d.OptionsId)    //* restrict on preset delete when there are still decks pointing to it.
-                .OnDelete(DeleteBehavior.Restrict); //* First manually set it to -1 for each deck, then remove preset :)
+                .HasForeignKey(d => d.OptionsId)
+                .OnDelete(DeleteBehavior.NoAction);
+                // A user delete cascades to both the preset and its decks.
         }                                           
         private static void DefineAutoIncludes(ModelBuilder mb)
         {

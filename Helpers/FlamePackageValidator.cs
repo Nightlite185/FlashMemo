@@ -109,7 +109,7 @@ internal static class FlamePackageValidator
                 return "A review log has an invalid profile or card relationship.";
         }
 
-        var notes = new HashSet<Note>(comparer);
+        var noteIds = new HashSet<long>();
         foreach (var card in cards)
         {
             if (card.Note is not StandardNote note || note.FrontContent is null || note.BackContent is null ||
@@ -121,11 +121,9 @@ internal static class FlamePackageValidator
                 card.CardLogs.Any(log => !logs.Contains(log) || !ReferenceEquals(log.Card, card)))
                 return "A card has an invalid note, tag or review log relationship.";
 
-            notes.Add(note);
+            if (note.Id <= 0 || !noteIds.Add(note.Id))
+                return "Each card must have its own note with a valid ID.";
         }
-
-        if (!HasValidIds(notes))
-            return "The profile contains missing or duplicate note IDs.";
 
         return null;
     }

@@ -56,10 +56,7 @@ public class ReviewVMTests: IDisposable
     private void SeedCards(IDeckMeta deck)
     {
         var db = factory.CreateDbContext();
-        var note = new StandardNote()
-            {Id = 7, FrontContent = "", BackContent = ""};
-
-        var newCard = CardEntity.CreateNew(note, deck, []);
+        var newCard = CardEntity.CreateNew(StandardNote.CreateHashless("", ""), deck, []);
         newCard.Id = 1;
         
         var reviewCard = new CardEntity()
@@ -70,7 +67,7 @@ public class ReviewVMTests: IDisposable
             UserId = 7,
             Id = 2,
             Interval = TimeSpan.FromDays(2),
-            NoteId = note.Id,
+            Note = StandardNote.CreateHashless("", ""),
         };
 
         var learningCard = new CardEntity()
@@ -82,7 +79,7 @@ public class ReviewVMTests: IDisposable
             Id = 3,
             LearningStage = LearningStage.I,
             Interval = DeckOptions.SchedulingOpt.DefLearningStages.I,
-            NoteId = note.Id,
+            Note = StandardNote.CreateHashless("", ""),
         };
 
         db.Cards.AddRange(

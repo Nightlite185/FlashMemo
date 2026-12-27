@@ -464,6 +464,24 @@ public class UserSelectWindowTests(WpfTestHost host)
         finally { window.Close(); }
     });
 
+    [Fact]
+    public Task UserList_KeepsTransparentBackgroundWhenDisabled() => host.Run(() =>
+    {
+        Application.Current.Resources["NavTextBrush"] = Brushes.White;
+        var window = new UserSelectWindow((_, _) => { }, _ => true);
+
+        try
+        {
+            var list = ArrangeUserList(window);
+            ((UIElement)window.Content).IsEnabled = false;
+
+            list.IsEnabled.Should().BeFalse();
+            var border = (Border)VisualTreeHelper.GetChild(list, 0);
+            border.Background.Should().BeOfType<SolidColorBrush>().Which.Color.Should().Be(Colors.Transparent);
+        }
+        finally { window.Close(); }
+    });
+
     private static UserSelectVM CreateVM(IUserRepo repo, IUserOptionsService options, IDialogService dialogs)
         => new(repo, null!, null!, Mock.Of<ILastSessionService>(), options,
             NullLogger<UserSelectVM>.Instance, dialogs, Helpers.GetSafetyNet(dialogs),

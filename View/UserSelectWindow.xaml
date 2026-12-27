@@ -11,7 +11,7 @@
         mc:Ignorable="d"
         Title="Choose user"
         Width="700"
-        Height="450"
+        Height="500"
         WindowStartupLocation="CenterScreen"
         ResizeMode="NoResize">
     <Window.Background>

@@ -124,6 +124,11 @@ public class UserSelectWindowTests(WpfTestHost host)
                 .Single(text => text.Text == "The filename must end in '.flamepkg'");
             ((SolidColorBrush)errorText.Foreground).Color.Should().Be(Color.FromRgb(255, 128, 128));
 
+            var chooserContent = (FrameworkElement)window.Content;
+            var popupBounds = transfer.TransformToAncestor(chooserContent).TransformBounds(new Rect(transfer.RenderSize));
+            new Rect(chooserContent.RenderSize).Contains(popupBounds).Should().BeTrue(
+                "the whole popup should fit within the chooser's margins when the path error is visible");
+
             const string path = "profile.flamepkg";
             pathBox.SetCurrentValue(TextBox.TextProperty, path);
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
@@ -497,8 +502,11 @@ public class UserSelectWindowTests(WpfTestHost host)
     private static ListBox ArrangeUserList(UserSelectWindow window)
     {
         var content = (FrameworkElement)window.Content;
-        content.Measure(new Size(700, 450));
-        content.Arrange(new Rect(0, 0, 700, 450));
+        double frameWidth = 2 * SystemParameters.FixedFrameVerticalBorderWidth;
+        double frameHeight = SystemParameters.WindowCaptionHeight + 2 * SystemParameters.FixedFrameHorizontalBorderHeight;
+        var clientSize = new Size(window.Width - frameWidth, window.Height - frameHeight);
+        content.Measure(clientSize);
+        content.Arrange(new Rect(clientSize));
         content.UpdateLayout();
         return (ListBox)window.FindName("UsersList");
     }

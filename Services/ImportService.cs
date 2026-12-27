@@ -414,13 +414,11 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
                 if (!await ValidateHeader(stream))
                     return null;
 
-                var user = await JsonSerializer
-                    .DeserializeAsync<UserEntity>(stream, jsonOptions);
-
                 lastSession.UpdateLastImport(path);
 
-                return user ?? throw new JsonException(
-                    "Missing profile in the json file.");
+                return await JsonSerializer
+                    .DeserializeAsync<UserEntity>(stream, jsonOptions)
+                    ?? throw new JsonException("Missing profile in the json file.");
             },
             actionTried: "process the FlamePKG file and convert it into a user.",
             retry: true

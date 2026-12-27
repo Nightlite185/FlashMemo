@@ -3,7 +3,6 @@ using FlashMemo.Helpers;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Wrappers;
-using Microsoft.VisualBasic.FileIO;
 
 namespace FlashMemo.ViewModel.Factories;
 
@@ -56,9 +55,7 @@ public class ExportVMF(IExportService exporter, ICountingService counter,
 
     private string GetInitialPath()
     {
-        string dir = (Directory.Exists(lastSession.LastExportDir))
-            ? lastSession.LastExportDir
-            : SpecialDirectories.MyDocuments;
+        string dir = TransferPath.GetDefaultDirectory(lastSession.LastExportDir);
 
         return Path.Combine(dir,
             $"{DateTime.Today:dd.MM.yyyy} FM_export.txt");

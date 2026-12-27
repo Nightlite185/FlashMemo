@@ -203,13 +203,19 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
 
     private bool AssertValidPath(string path, string format)
     {
+        if (!Path.IsPathFullyQualified(path.AsSpan()))
+        {
+            dialogs.ShowError(DialogService.FullPathRequiredMessage);
+            return false;
+        }
+
         // First - try to get dir path, and see if its valid.
         // Show dialog and return quickly if invalid.
         try
         {
             var dir = Path.GetDirectoryName(path);
 
-            if (!Directory.Exists(dir))
+            if (!Directory.Exists(dir) || Directory.Exists(path))
             {
                 dialogs.ShowInvalidPath();
                 return false;

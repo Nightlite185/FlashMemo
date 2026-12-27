@@ -32,6 +32,8 @@ public sealed class LastSessionServiceTests : IDisposable
         await service.SaveStateAsync();
 
         await service.TryLoadUserCacheAsync(2);
+        service.UpdateLastImport(@"\cards.txt");
+        service.UpdateLastExport(@"C:profile.flamepkg");
         service.LastImportDir.Should().Be(firstImport);
         service.LastExportDir.Should().Be(export);
         service.UpdateLastImport(Path.Combine(secondImport, "profile.flamepkg"));

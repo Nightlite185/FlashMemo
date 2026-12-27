@@ -73,14 +73,14 @@ internal static class FileDialogFactory
     private static string? SetInitialDirectoryAndGetFileName(FileDialog dialog, string path,
         string? defaultFileName = null)
     {
+        if (!Path.IsPathFullyQualified(path.AsSpan()) || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
+            return defaultFileName;
+
         if (Directory.Exists(path))
         {
             dialog.InitialDirectory = path;
             return defaultFileName;
         }
-
-        if (string.IsNullOrWhiteSpace(path) || path.IndexOfAny(Path.GetInvalidPathChars()) >= 0)
-            return null;
 
         string? directory = Path.GetDirectoryName(path);
         

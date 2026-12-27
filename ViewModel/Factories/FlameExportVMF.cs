@@ -1,8 +1,8 @@
 using System.IO;
+using FlashMemo.Helpers;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Wrappers;
-using Microsoft.VisualBasic.FileIO;
 
 namespace FlashMemo.ViewModel.Factories;
 
@@ -10,9 +10,7 @@ public class FlameExportVMF(IExportService expService, ILastSessionService lastS
 {
     public FlameExportVM Create(Action cancel, UserVM user)
     {
-        string dir = (Directory.Exists(lastSession.LastExportDir))
-            ? lastSession.LastExportDir
-            : SpecialDirectories.MyDocuments;
+        string dir = TransferPath.GetDefaultDirectory(lastSession.LastExportDir);
 
         string fileName = $"'{user.Name}' export.flamepkg";
         

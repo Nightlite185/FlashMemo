@@ -90,6 +90,14 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         string? importPath = e.Args.FirstOrDefault();
+        
+        if (importPath is not null && !Path.IsPathFullyQualified(importPath))
+        {
+            DialogService.ShowError("Open the package in File Explorer or give FlashMemo its full file path.");
+            Shutdown(exitCode: 1);
+            return;
+        }
+
         singleInstanceMutex = new Mutex(
             initiallyOwned: true,
             name: @"Local\FlashMemo.SingleInstance",

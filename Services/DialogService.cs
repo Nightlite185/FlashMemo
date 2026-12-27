@@ -31,6 +31,8 @@ public static class DialogService
 {
     public const string DeleteConfirmationSettingsHint =
         "\n\n(If you don't want to see this pop-up again, turn it off in User Options.)";
+    internal const string FullPathRequiredMessage =
+        @"Enter a full file path, such as C:\Documents\cards.txt, or use Browse to choose a file.";
 
     #region private helpers
     private static MessageBoxButton ConvertButtonType(DialogButtons db)

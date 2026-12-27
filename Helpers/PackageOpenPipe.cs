@@ -60,7 +60,7 @@ internal static partial class PackageOpenPipe
             catch (OperationCanceledException) when (timeout.IsCancellationRequested) { }
             finally { pipe.Disconnect(); }
 
-            if (!stoppingToken.IsCancellationRequested && !string.IsNullOrWhiteSpace(path))
+            if (!stoppingToken.IsCancellationRequested && path is not null && Path.IsPathFullyQualified(path))
                 onPath(path);
         }
     }

@@ -575,6 +575,12 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     
     private bool AssertValidPath(string path, string format)
     {
+        if (!Path.IsPathFullyQualified(path.AsSpan()))
+        {
+            dialogs.ShowError(DialogService.FullPathRequiredMessage);
+            return false;
+        }
+
         if (!File.Exists(path))
         {
             dialogs.ShowInvalidPath();

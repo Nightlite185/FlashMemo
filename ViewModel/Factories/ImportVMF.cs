@@ -1,8 +1,7 @@
-using System.IO;
+using FlashMemo.Helpers;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Popups;
-using Microsoft.VisualBasic.FileIO;
 
 namespace FlashMemo.ViewModel.Factories;
 
@@ -10,9 +9,7 @@ public class ImportVMF(IImportService importer, IVMEventBus bus, ILastSessionSer
 {
     public ImportVM Create(IDeckMeta targetDeck, Action cancel)
     {
-        string dir = (Directory.Exists(lastSession.LastImportDir))
-            ? lastSession.LastImportDir
-            : SpecialDirectories.MyDocuments;
+        string dir = TransferPath.GetDefaultDirectory(lastSession.LastImportDir);
 
         return new ImportVM(
             cancel, importer, targetDeck,

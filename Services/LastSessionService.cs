@@ -105,6 +105,9 @@ public class LastSessionService(IDbContextFactory<AppDbContext> factory, ILogger
     #region private methods
     private void TryUpdateDir(string path, bool isImport)
     {
+        if (!Path.IsPathFullyQualified(path.AsSpan()))
+            return;
+
         try
         {
             string? dir = Path.GetDirectoryName(Path.GetFullPath(path));

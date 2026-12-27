@@ -12,7 +12,9 @@ using FlashMemo.ViewModel.Factories;
 using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.VisualBasic.FileIO;
 using Microsoft.Win32;
 using Moq;
 
@@ -21,6 +23,69 @@ namespace FlashMemo.Tests.ViewTests;
 [Collection("WPF")]
 public class ImportExportUCTests(WpfTestHost host)
 {
+    [Theory]
+    [InlineData(@".\transfer")]
+    [InlineData(@"C:transfer")]
+    [InlineData(@"\transfer")]
+    public Task FileDialogFactory_IgnoresUnqualifiedPaths(string path) => host.Run(() =>
+    {
+        var cards = FileDialogFactory.CreateForCards(false, FileFormat.txt, path + ".txt");
+        var package = FileDialogFactory.CreateForPackage(true, path + ".flamepkg");
+
+        cards.InitialDirectory.Should().BeEmpty();
+        cards.FileName.Should().Be("FlashMemo export.txt");
+        package.InitialDirectory.Should().BeEmpty();
+        package.FileName.Should().BeEmpty();
+        string? directory = Path.GetDirectoryName(path);
+        TransferPath.GetDefaultDirectory(directory).Should().Be(SpecialDirectories.MyDocuments);
+    });
+
+    [Theory]
+    [InlineData(false, "cards.txt")]
+    [InlineData(true, @"C:profile.flamepkg")]
+    public Task UnqualifiedTransferPath_ShowsAnErrorOnlyOnConfirmation(bool isPackage, string typedPath) => host.Run(() =>
+    {
+        AddTransferResources();
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        dialogs.Setup(service => service.ShowError(DialogService.FullPathRequiredMessage, "Error", DialogButtons.OK))
+            .Returns(DialogResult.OK);
+        bool closed = false;
+        UserControl view;
+
+        if (isPackage)
+        {
+            var service = Helpers.CreateExportService(Mock.Of<INoteSerializer>(MockBehavior.Strict), [], dialogs.Object);
+            var profile = new UserVM(new UserEntity { Id = 7, Name = "Profile" }, default);
+            var vm = new FlameExportVM(service, () => closed = true, profile, "");
+            view = new FlamePackageUC { DataContext = vm };
+        }
+        else
+        {
+            var service = Helpers.CreateImportService(Mock.Of<IDbContextFactory<AppDbContext>>(MockBehavior.Strict), dialogs.Object);
+            var vm = new ImportVM(() => closed = true, service, new Deck(), new VMEventBus(), "");
+            view = new ImportExportUC { IsImport = true, DataContext = vm };
+        }
+
+        view.Measure(new Size(540, 1_200));
+        view.Arrange(new Rect(0, 0, 540, 1_200));
+        view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+        var path = (TextBox)view.FindName("FilePathTextBox");
+        var confirm = (Button)view.FindName("ConfirmButton");
+        path.SetCurrentValue(TextBox.TextProperty, typedPath);
+        view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+
+        Validation.GetHasError(path).Should().BeFalse();
+        confirm.IsEnabled.Should().BeTrue();
+        dialogs.VerifyNoOtherCalls();
+
+        ((IAsyncRelayCommand)confirm.Command).ExecuteAsync(null).GetAwaiter().GetResult();
+
+        dialogs.Verify(service => service.ShowError(DialogService.FullPathRequiredMessage, "Error", DialogButtons.OK), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+        path.Text.Should().Be(typedPath);
+        closed.Should().BeFalse();
+    });
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

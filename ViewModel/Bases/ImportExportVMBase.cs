@@ -101,8 +101,8 @@ public abstract partial class ImportExportVMBase(Action cancel, string initialPa
             return new ValidationResult("Enter a valid file path.");
 
         string fileName = Path.GetFileName(value);
-        if (string.IsNullOrWhiteSpace(fileName) || Directory.Exists(value)
-            || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
+
+        if (string.IsNullOrWhiteSpace(fileName) || fileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
             return new ValidationResult("Choose a filename, not a folder, with valid characters.");
 
         string? expectedExtension = Format switch
@@ -112,9 +112,10 @@ public abstract partial class ImportExportVMBase(Action cancel, string initialPa
             _ => null
         };
 
-        if (expectedExtension is not null
-            && !string.Equals(Path.GetExtension(fileName), expectedExtension, StringComparison.OrdinalIgnoreCase))
-            return new ValidationResult($"The filename must end in {expectedExtension}.");
+        if (expectedExtension is not null && !string.Equals(
+            Path.GetExtension(fileName), expectedExtension, 
+            StringComparison.OrdinalIgnoreCase))
+                return new ValidationResult($"The filename must end in {expectedExtension}.");
 
         return ValidationResult.Success;
     }

@@ -17,6 +17,43 @@ public sealed class LastSessionServiceTests : IDisposable
     private readonly FakeDbFactory factory = new();
 
     [Fact]
+    public async Task TransferDirectories_AreSharedAcrossProfilesAndReloadedWithTheAppSession()
+    {
+        await SeedUsersAndDecksAsync();
+        var service = new LastSessionService(factory, NullLogger<LastSessionService>.Instance);
+        const string firstImport = @"C:\FlashMemoTests\FirstImport";
+        const string secondImport = @"C:\FlashMemoTests\SecondImport";
+        const string export = @"C:\FlashMemoTests\Export";
+
+        await service.LoadAppSessionAsync();
+        await service.TryLoadUserCacheAsync(1);
+        service.UpdateLastImport(Path.Combine(firstImport, "cards.txt"));
+        service.UpdateLastExport(Path.Combine(export, "profile.flamepkg"));
+        await service.SaveStateAsync();
+
+        await service.TryLoadUserCacheAsync(2);
+        service.LastImportDir.Should().Be(firstImport);
+        service.LastExportDir.Should().Be(export);
+        service.UpdateLastImport(Path.Combine(secondImport, "profile.flamepkg"));
+        await service.SetLastUserAsync(2);
+
+        await using (var db = factory.CreateDbContext())
+        {
+            var stored = await db.AppSessionData.SingleAsync();
+            stored.LastLoadedUserId.Should().Be(2);
+            stored.LastImportDir.Should().Be(firstImport);
+        }
+
+        await service.SaveStateAsync();
+
+        var reopened = new LastSessionService(factory, NullLogger<LastSessionService>.Instance);
+        await reopened.LoadAppSessionAsync();
+        reopened.LastUserId.Should().Be(2);
+        reopened.LastImportDir.Should().Be(secondImport);
+        reopened.LastExportDir.Should().Be(export);
+    }
+
+    [Fact]
     public async Task UserCaches_AreIsolatedAndRememberTheirOwnLastDeckAndFilters()
     {
         await SeedUsersAndDecksAsync();
@@ -134,9 +171,20 @@ public sealed class LastSessionServiceTests : IDisposable
     }
 
     [Fact]
-    public async Task FailedCacheLoad_LogsAndActivatesRequestedUsersDefaults()
+    public async Task FailedCacheLoad_LogsAndSavesDefaultsForTheRequestedUser()
     {
         await SeedUsersAndDecksAsync();
+        await using (var db = factory.CreateDbContext())
+        {
+            db.UserSessionCaches.Add(new UserSessionCache
+            {
+                UserId = 2,
+                LastUsedDeckId = 21,
+                LastFilters = Filters.GetEmpty(2) with { TagIds = [202L] }
+            });
+            await db.SaveChangesAsync();
+        }
+
         bool fail = false;
         var failure = new IOException("Cache load failed");
         var dbFactory = new Mock<IDbContextFactory<AppDbContext>>();
@@ -159,13 +207,19 @@ public sealed class LastSessionServiceTests : IDisposable
             It.IsAny<It.IsAnyType>(), failure, It.IsAny<Func<It.IsAnyType, Exception?, string>>()), Times.Once);
         logger.VerifyNoOtherCalls();
 
-        // The fallback is a usable cache that can be persisted when the database recovers.
+        await using (var db = factory.CreateDbContext())
+        {
+            var stored = await db.UserSessionCaches.SingleAsync(cache => cache.UserId == 2);
+            stored.LastUsedDeckId.Should().Be(21);
+            stored.LastFilters!.TagIds.Should().Equal(202L);
+        }
+
         fail = false;
-        service.LastDeckId = 21;
         await service.SaveStateAsync();
         await service.TryLoadUserCacheAsync(2);
-        service.LastDeckId.Should().Be(21);
-        service.LastFilters.UserId.Should().Be(2);
+        service.LastDeckId.Should().BeNull();
+        service.LastFilters!.UserId.Should().Be(2);
+        service.LastFilters.TagIds.Should().BeEmpty();
     }
 
     [Fact]

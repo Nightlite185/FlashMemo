@@ -9,6 +9,7 @@ using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Factories;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace FlashMemo.Tests.ServiceTests;
@@ -55,8 +56,10 @@ public class ExportIntegrationTests : IDisposable
 
         bool closed = false;
         var net = Helpers.GetSafetyNet(dialogs.Object);
+        var session = new LastSessionService(factory, NullLogger<LastSessionService>.Instance);
+        await session.LoadAppSessionAsync();
         var exporter = new ExportService(new XamlNoteSerializer(), new CardQueryService(factory, counter, options, net),
-            dialogs.Object, net, new UserRepo(factory));
+            dialogs.Object, net, new UserRepo(factory), session);
         var vm = await new ExportVMF(exporter, counter, dialogs.Object, net)
             .TryCreateAsync(7, [root], () => closed = true);
         vm.Should().NotBeNull();
@@ -68,6 +71,8 @@ public class ExportIntegrationTests : IDisposable
         await vm.ConfirmCommand.ExecuteAsync(null);
 
         closed.Should().BeTrue();
+        session.LastExportDir.Should().Be(directory.FullName);
+        session.LastImportDir.Should().BeNull();
         if (format == FileFormat.txt)
             dialogs.Verify(service => service.ShowWarning(It.IsAny<string>(), ".txt separator conflict", DialogButtons.YesNo), Times.Once);
 
@@ -97,6 +102,7 @@ public class ExportIntegrationTests : IDisposable
             reader.Read().Should().BeFalse();
         }
         await using var verifyDb = factory.CreateDbContext();
+        (await verifyDb.AppSessionData.SingleAsync()).LastExportDir.Should().BeNull();
         var stored = await verifyDb.Cards.AsNoTracking().Include(card => card.Tags)
             .SingleAsync(card => card.Id == childCard.Id);
         var note = stored.Note.Should().BeOfType<StandardNote>().Subject;

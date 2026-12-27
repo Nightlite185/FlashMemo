@@ -89,7 +89,10 @@ public sealed class DbSeederTests : IDisposable
             ConfirmTagDeletion = true,
             CheckDuplicates = true
         });
-        (await verificationDb.AppSessionData.SingleAsync()).LastLoadedUserId.Should().Be(user.Id);
+        var session = await verificationDb.AppSessionData.SingleAsync();
+        session.LastLoadedUserId.Should().Be(user.Id);
+        session.LastImportDir.Should().BeNull();
+        session.LastExportDir.Should().BeNull();
         var tag = await verificationDb.Tags.SingleAsync();
         tag.Name.Should().Be("Existing tag");
         tag.UserId.Should().Be(user.Id);
@@ -107,7 +110,10 @@ public sealed class DbSeederTests : IDisposable
         var candidate = serializer.Deserialize("  Legacy front  ", "Legacy back\n");
 
         await using (var db = factory.Object.CreateDbContext())
+        {
             await db.GetService<IMigrator>().MigrateAsync("20261208180902_AddConfirmTagDeletion");
+            await db.Database.ExecuteSqlRawAsync("INSERT INTO AppSessionData (Id) VALUES (-1);");
+        }
 
         await new TestsDbSeeder(factory.Object).SeedDefault();
         await using (var db = factory.Object.CreateDbContext())

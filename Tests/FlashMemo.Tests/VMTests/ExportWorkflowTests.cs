@@ -71,7 +71,7 @@ public class ExportWorkflowTests : IDisposable
         serializer.Setup(service => service.Serialize(cards)).Returns(new[] { (cards[0], cards[0].Note) });
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object,
-            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>());
+            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>(), Mock.Of<ILastSessionService>());
         var vm = CreateViewModel(exporter, () => closed++);
         string path = vm.MyPath;
         await File.WriteAllTextAsync(path, "previous export");
@@ -119,14 +119,16 @@ public class ExportWorkflowTests : IDisposable
         }
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+        var session = new Mock<ILastSessionService>();
         var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object,
-            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>());
+            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>(), session.Object);
         var vm = CreateViewModel(exporter, () => closed++);
 
         await vm.ConfirmCommand.ExecuteAsync(null);
 
         closed.Should().Be(0);
         directory.GetFileSystemInfos().Should().BeEmpty();
+        session.VerifyNoOtherCalls();
         serializer.Verify(service => service.Serialize(cards), Times.Exactly(queryFails ? 0 : 1));
         dialogs.Verify(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK), Times.Once);
         dialogs.VerifyNoOtherCalls();

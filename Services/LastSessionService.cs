@@ -68,6 +68,7 @@ public class LastSessionService(IDbContextFactory<AppDbContext> factory, ILogger
     public async Task TryLoadUserCacheAsync(long userId)
     {
         UserSessionCache? loadedCache = null;
+        
         try
         {
             await using var db = GetDb;
@@ -75,12 +76,15 @@ public class LastSessionService(IDbContextFactory<AppDbContext> factory, ILogger
                 .AsNoTracking()
                 .SingleOrDefaultAsync(cache => cache.UserId == userId);
         }
+
         catch (Exception e)
         {
             logger.LogError(e,
                 "Failed to load the session cache for user {UserId}; using defaults", userId);
         }
 
+        //* intentional trade-off: when the cache loading fails, replace it with defaults
+        //* to avoid additional complexity and book-keeping.
         this.userCache = loadedCache ?? new UserSessionCache
         {
             UserId = userId,

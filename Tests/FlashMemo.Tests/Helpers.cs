@@ -19,12 +19,12 @@ public static class Helpers
         => new(NullLogger<SafetyNet>.Instance, dialogs ?? Mock.Of<IDialogService>());
 
     public static ImportService CreateImportService(IDbContextFactory<AppDbContext> factory, IDialogService dialogs,
-        INoteSerializer? serializer = null)
+        INoteSerializer? serializer = null, ILastSessionService? lastSession = null)
     {
         serializer ??= new XamlNoteSerializer();
         var net = GetSafetyNet(dialogs);
         var hasher = new NoteHasher(serializer, net, factory, NullLogger<NoteHasher>.Instance);
-        return new ImportService(factory, dialogs, net, serializer, hasher);
+        return new ImportService(factory, dialogs, net, serializer, hasher, lastSession ?? Mock.Of<ILastSessionService>());
     }
 
     public static ExportService CreateExportService(INoteSerializer serializer, IList<CardEntity> cards,
@@ -36,7 +36,8 @@ public static class Helpers
             .ReturnsAsync(cards);
 
         dialogs ??= Mock.Of<IDialogService>();
-        return new ExportService(serializer, query.Object, dialogs, GetSafetyNet(dialogs), Mock.Of<IUserRepo>());
+        return new ExportService(serializer, query.Object, dialogs, GetSafetyNet(dialogs),
+            Mock.Of<IUserRepo>(), Mock.Of<ILastSessionService>());
     }
 
     // FlowDocument conversion needs an STA thread, but no Application or window.

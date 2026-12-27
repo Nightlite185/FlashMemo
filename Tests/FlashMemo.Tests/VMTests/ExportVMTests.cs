@@ -356,7 +356,7 @@ public class ExportVMTests : IDisposable
             .Callback(() => confirmations++)
             .Returns(DialogResult.No);
         var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object,
-            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>());
+            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>(), Mock.Of<ILastSessionService>());
         var vm = new ExportVM(7, exporter, () => closed++, [1], [CreateDeck(1, "Deck")])
         {
             Format = format,
@@ -399,7 +399,7 @@ public class ExportVMTests : IDisposable
             .Callback(() => confirmations++)
             .Returns(DialogResult.Yes);
         var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object,
-            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>());
+            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>(), Mock.Of<ILastSessionService>());
         var vm = new ExportVM(7, exporter, () =>
         {
             closed++;
@@ -502,7 +502,7 @@ public class ExportVMTests : IDisposable
         var serializer = CreateSerializer(cards);
         bool closed = false;
         var exporter = new ExportService(serializer.Object, query.Object, Mock.Of<IDialogService>(),
-            Helpers.GetSafetyNet(), Mock.Of<IUserRepo>());
+            Helpers.GetSafetyNet(), Mock.Of<IUserRepo>(), Mock.Of<ILastSessionService>());
         var vm = new ExportVM(7, exporter, () => closed = true, [], []);
         vm.Format = FileFormat.csv;
         vm.MyPath = Path.Combine(exportDirectory.FullName, "all-cards.csv");
@@ -616,7 +616,7 @@ public class ExportVMTests : IDisposable
         var dialogs = Mock.Of<IDialogService>();
         var net = Helpers.GetSafetyNet(dialogs);
         var exporter = new ExportService(serializer ?? Mock.Of<INoteSerializer>(),
-            cardQuery ?? Mock.Of<ICardQueryService>(), dialogs, net, Mock.Of<IUserRepo>());
+            cardQuery ?? Mock.Of<ICardQueryService>(), dialogs, net, Mock.Of<IUserRepo>(), Mock.Of<ILastSessionService>());
         var vm = await new ExportVMF(exporter, counter.Object, dialogs, net)
             .TryCreateAsync(userId, deckTree ?? [CreateDeck(1, "Deck")], cancel ?? (() => { }));
 

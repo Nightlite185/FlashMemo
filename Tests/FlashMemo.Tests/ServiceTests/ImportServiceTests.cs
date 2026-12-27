@@ -304,13 +304,15 @@ public sealed class ImportServiceTests : IDisposable
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         const string message = "Invalid encoding. Please save the file as UTF-8 and try again.";
         dialogs.Setup(dialog => dialog.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
-        var service = Helpers.CreateImportService(dbFactory.Object, dialogs.Object);
+        var session = new Mock<ILastSessionService>();
+        var service = Helpers.CreateImportService(dbFactory.Object, dialogs.Object, lastSession: session.Object);
 
         var result = format == FileFormat.csv
             ? await service.TryImportCsvAsync(path, new Deck())
             : await service.TryImportTxtAsync(path, " - ", NoteSeparator.SemiColon, new Deck());
 
         result.Should().BeNull();
+        session.Verify(cache => cache.UpdateLastImport(path), Times.Once);
         dialogs.Verify(dialog => dialog.ShowError(message, "Error", DialogButtons.OK), Times.Once);
         dialogs.VerifyNoOtherCalls();
         dbFactory.VerifyNoOtherCalls();
@@ -544,7 +546,8 @@ public sealed class ImportServiceTests : IDisposable
         var dbFactory = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         dialogs.Setup(dialog => dialog.ShowInvalidPath());
-        var service = Helpers.CreateImportService(dbFactory.Object, dialogs.Object);
+        var session = new Mock<ILastSessionService>();
+        var service = Helpers.CreateImportService(dbFactory.Object, dialogs.Object, lastSession: session.Object);
         var deck = new Deck();
 
         var result = format switch
@@ -555,6 +558,7 @@ public sealed class ImportServiceTests : IDisposable
         };
 
         result.Should().BeNull();
+        session.VerifyNoOtherCalls();
         dialogs.Verify(dialog => dialog.ShowInvalidPath(), Times.Once);
         dialogs.VerifyNoOtherCalls();
         dbFactory.VerifyNoOtherCalls();

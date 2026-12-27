@@ -272,7 +272,7 @@ public class ExportServiceTests : IDisposable
         var serializer = new Mock<INoteSerializer>(MockBehavior.Strict);
         dialogs.Setup(service => service.ShowInvalidPath());
         var service = new ExportService(serializer.Object, query.Object, dialogs.Object,
-            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>());
+            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>(), Mock.Of<ILastSessionService>());
 
         int? count = csv
             ? await service.TryExportCsvAsync(path, 7, [], [], [])

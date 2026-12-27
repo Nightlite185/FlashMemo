@@ -19,6 +19,7 @@ public sealed class FlamePackageTests : IDisposable
     private readonly DirectoryInfo directory = Directory.CreateTempSubdirectory("FlashMemo-FlamePackageTests-");
     private readonly Mock<IDialogService> dialogs = new(MockBehavior.Strict);
     private readonly Mock<IUserRepo> users = new(MockBehavior.Strict);
+    private readonly Mock<ILastSessionService> session = new();
     private string PackagePath => Path.Combine(directory.FullName, "profile.flamePKG");
 
     [Fact]
@@ -494,7 +495,7 @@ public sealed class FlamePackageTests : IDisposable
     [InlineData("{\"Id\":\"invalid\"}")]
     [InlineData("{\"$ref\":\"missing\"}")]
     [InlineData("{\"DeckOptionPresets\":[{\"Scheduling\":{\"LearningStages\":{\"I\":\"00:04:00\",\"II\":\"00:08:00\"}}}]}")]
-    public async Task Read_LogsInvalidJsonPayloadAndReturnsNullWhenRetryIsCancelled(string json)
+    public async Task Read_WhenJsonIsInvalid_RemembersFolderAndReturnsNullWhenRetryIsCancelled(string json)
     {
         var destination = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
         await WritePackageJsonAsync(json);
@@ -503,8 +504,9 @@ public sealed class FlamePackageTests : IDisposable
 
         var logger = new Mock<ILogger<SafetyNet>>();
         var importer = new ImportService(destination.Object, dialogs.Object, new SafetyNet(logger.Object, dialogs.Object),
-            new XamlNoteSerializer(), Mock.Of<INoteHasher>());
+            new XamlNoteSerializer(), Mock.Of<INoteHasher>(), session.Object);
         (await importer.TryReadFlameAsync(PackagePath)).Should().BeNull();
+        session.Verify(cache => cache.UpdateLastImport(PackagePath), Times.Once);
         logger.Invocations.Where(call => call.Method.Name == nameof(ILogger.Log))
             .Select(call => call.Arguments[3]).OfType<Exception>().Should().ContainSingle();
         dialogs.VerifyAll();
@@ -523,11 +525,16 @@ public sealed class FlamePackageTests : IDisposable
 
         using var locked = new FileStream(PackagePath, FileMode.Open, FileAccess.Read, FileShare.None);
         dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("process the FlamePKG file")),
-            "Error", DialogButtons.RetryCancel)).Callback(locked.Dispose).Returns(DialogResult.Retry);
+            "Error", DialogButtons.RetryCancel)).Callback(() =>
+            {
+                session.Verify(cache => cache.UpdateLastImport(It.IsAny<string>()), Times.Never);
+                locked.Dispose();
+            }).Returns(DialogResult.Retry);
 
-        var importer = Helpers.CreateImportService(destination, dialogs.Object);
+        var importer = Helpers.CreateImportService(destination, dialogs.Object, lastSession: session.Object);
         var imported = await importer.TryReadFlameAsync(PackagePath);
         imported.Should().NotBeNull();
+        session.Verify(cache => cache.UpdateLastImport(PackagePath), Times.Once);
         (await importer.TryImportUserAsync(imported!)).Should().BeTrue();
 
         var stored = await new UserRepo(destination).GetWithEverything(imported!.Id);
@@ -703,6 +710,7 @@ public sealed class FlamePackageTests : IDisposable
         using var json = await ReadPackageJsonAsync();
         json.RootElement.GetProperty(nameof(UserEntity.Name)).GetString().Should().Be(replacement.Name);
         directory.GetFiles().Should().ContainSingle(file => file.FullName == PackagePath);
+        session.Verify(cache => cache.UpdateLastExport(PackagePath), Times.Exactly(2));
     }
 
     [Fact]
@@ -758,6 +766,7 @@ public sealed class FlamePackageTests : IDisposable
         (await File.ReadAllBytesAsync(PackagePath)).Should().Equal(backup);
         directory.GetFiles().Should().ContainSingle(file => file.FullName == PackagePath);
         dialogs.Verify(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK), Times.Once);
+        session.Verify(cache => cache.UpdateLastExport(It.IsAny<string>()), Times.Never);
     }
 
     private async Task WritePackageJsonAsync(string json, byte version = IExportService.FlameVersion)
@@ -786,7 +795,7 @@ public sealed class FlamePackageTests : IDisposable
         var logger = new Mock<ILogger<SafetyNet>>();
         dialogs.Setup(service => service.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
         var importer = new ImportService(dbFactory.Object, dialogs.Object, new SafetyNet(logger.Object, dialogs.Object),
-            new XamlNoteSerializer(), Mock.Of<INoteHasher>());
+            new XamlNoteSerializer(), Mock.Of<INoteHasher>(), session.Object);
 
         (await importer.TryReadFlameAsync(PackagePath)).Should().BeNull();
 
@@ -794,6 +803,7 @@ public sealed class FlamePackageTests : IDisposable
         dialogs.VerifyNoOtherCalls();
         logger.VerifyNoOtherCalls();
         dbFactory.VerifyNoOtherCalls();
+        session.VerifyNoOtherCalls();
     }
 
     private static async Task AssertEmptyCollectionAsync(AppDbContext db)
@@ -823,7 +833,7 @@ public sealed class FlamePackageTests : IDisposable
         dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK))
             .Returns(DialogResult.OK);
         var importer = new ImportService(database, dialogs.Object, new SafetyNet(logger.Object, dialogs.Object),
-            new XamlNoteSerializer(), Mock.Of<INoteHasher>());
+            new XamlNoteSerializer(), Mock.Of<INoteHasher>(), session.Object);
 
         var saved = await importer.TryImportUserAsync(profile);
 
@@ -968,7 +978,7 @@ public sealed class FlamePackageTests : IDisposable
 
     private ExportService CreateExporter(IUserRepo repo)
         => new(new XamlNoteSerializer(), Mock.Of<ICardQueryService>(), dialogs.Object,
-            Helpers.GetSafetyNet(dialogs.Object), repo);
+            Helpers.GetSafetyNet(dialogs.Object), repo, session.Object);
 
     private void AllowOverwrite(DialogResult answer)
         => dialogs.Setup(service => service.ShowWarning(It.IsAny<string>(), "Overwrite?", DialogButtons.YesNo))

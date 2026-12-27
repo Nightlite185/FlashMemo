@@ -25,7 +25,7 @@ public class ImportExportUCTests(WpfTestHost host)
     {
         AddTransferResources();
 
-        var vm = new ExportVM(7, Mock.Of<IExportService>(), () => { }, [], [])
+        var vm = new ExportVM(7, Mock.Of<IExportService>(), () => { }, [], [], Mock.Of<ILastSessionService>())
         {
             Format = FileFormat.csv
         };
@@ -86,7 +86,7 @@ public class ImportExportUCTests(WpfTestHost host)
         AddTransferResources();
         var deck = new Deck { Name = "French" };
         var importer = new Mock<IImportService>(MockBehavior.Strict);
-        var factory = new ImportVMF(importer.Object, new VMEventBus());
+        var factory = new ImportVMF(importer.Object, new VMEventBus(), Mock.Of<ILastSessionService>());
         var vm = factory.Create(deck, () => { });
         vm.ConfirmCommand.CanExecute(null).Should().BeFalse();
         var view = new ImportExportUC { IsImport = true, DataContext = vm };
@@ -162,10 +162,11 @@ public class ImportExportUCTests(WpfTestHost host)
         var imports = new Mock<IImportService>(MockBehavior.Strict);
         var exports = new Mock<IExportService>(MockBehavior.Strict);
         var profile = new UserVM(new UserEntity { Id = 7, Name = "Profile" }, default);
+        var session = Mock.Of<ILastSessionService>();
         FlamePackageVMBase vm = isImport
             ? new FlameImportVM(imports.Object, () => { }, Mock.Of<IDialogService>(),
-                Mock.Of<IUserVMBuilder>(), NullLogger<FlameImportVM>.Instance, _ => true)
-            : new FlameExportVM(exports.Object, () => { }, profile);
+                Mock.Of<IUserVMBuilder>(), NullLogger<FlameImportVM>.Instance, _ => true, session)
+            : new FlameExportVM(exports.Object, () => { }, profile, session);
 
         var view = new FlamePackageUC { IsImport = isImport, DataContext = vm };
         view.Measure(new Size(460, 600));

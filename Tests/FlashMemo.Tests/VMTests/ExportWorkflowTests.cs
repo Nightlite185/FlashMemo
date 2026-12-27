@@ -165,7 +165,7 @@ public class ExportWorkflowTests : IDisposable
 
     private ExportVM CreateViewModel(IExportService exporter, Action? close = null, ICollection<DeckNode>? deckTree = null)
         => new(7, exporter, close ?? (() => { }), [1],
-            deckTree ?? [new DeckNode(new Deck { Id = 1, Name = "Deck" }, [])])
+            deckTree ?? [new DeckNode(new Deck { Id = 1, Name = "Deck" }, [])], Mock.Of<ILastSessionService>())
         {
             MyPath = Path.Combine(directory.FullName, "export.txt")
         };

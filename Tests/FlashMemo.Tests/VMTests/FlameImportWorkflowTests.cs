@@ -238,7 +238,8 @@ public class FlameImportWorkflowTests
     private UserSelectVM CreateChooser()
         => new(null!, builder.Object, null!, null!, null!, NullLogger<UserSelectVM>.Instance,
             dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), exportVMF: null!,
-            importVMF: new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance, dialogs.Object));
+            importVMF: new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance,
+                dialogs.Object, Mock.Of<ILastSessionService>()));
 
     private static async Task<FlameImportVM> OpenImport(UserSelectVM chooser)
     {

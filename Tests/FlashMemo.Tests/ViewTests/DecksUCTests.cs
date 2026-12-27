@@ -68,7 +68,7 @@ public class DecksUCTests(WpfTestHost host)
             closed.Add(id);
             return true;
         });
-        var (_, vm, _) = CreateView(view: view, importVMF: new ImportVMF(importer.Object, bus),
+        var (_, vm, _) = CreateView(view: view, importVMF: new ImportVMF(importer.Object, bus, Mock.Of<ILastSessionService>()),
             decksBuilder: builder.Object, bus: bus);
         vm.InitAsync().GetAwaiter().GetResult();
         builder.Invocations.Clear();
@@ -112,7 +112,8 @@ public class DecksUCTests(WpfTestHost host)
             else
             {
                 var exporter = new Mock<IExportService>(MockBehavior.Strict);
-                var exportPopup = new ExportVM(1, exporter.Object, () => vm.CurrentPopup = null, [], []);
+                var exportPopup = new ExportVM(1, exporter.Object, () => vm.CurrentPopup = null,
+                    [], [], Mock.Of<ILastSessionService>());
                 exporter.Setup(service => service.TryExportTxtAsync(exportPopup.MyPath, 1, It.IsAny<ICollection<long>>(), " - ", '\n'))
                     .ReturnsAsync(count);
                 vm.CurrentPopup = exportPopup;
@@ -180,9 +181,10 @@ public class DecksUCTests(WpfTestHost host)
             view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
             FocusBoundaryBehavior.GetIsActive(view).Should().BeTrue();
 
+            var session = Mock.Of<ILastSessionService>();
             ImportExportVMBase transfer = isImport
-                ? new ImportVM(() => { }, Mock.Of<IImportService>(), vm.DeckTree[0], new VMEventBus())
-                : new ExportVM(1, Mock.Of<IExportService>(), () => { }, [], []) { MyPath = "" };
+                ? new ImportVM(() => { }, Mock.Of<IImportService>(), vm.DeckTree[0], new VMEventBus(), session)
+                : new ExportVM(1, Mock.Of<IExportService>(), () => { }, [], [], session) { MyPath = "" };
             transfer.HasErrors.Should().BeTrue();
             vm.CurrentPopup = transfer;
             view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);

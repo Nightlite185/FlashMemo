@@ -12,8 +12,9 @@ using FlashMemo.Helpers;
 namespace FlashMemo.ViewModel.Popups;
 
 public partial class ExportVM(long userId, IExportService exporter, Action cancel,
-                            ICollection<long> flatDeckIds, ICollection<DeckNode> deckTree)
-                            : ImportExportVMBase(cancel, Path.Combine(
+                            ICollection<long> flatDeckIds, ICollection<DeckNode> deckTree,
+                            ILastSessionService lastSession)
+                            : ImportExportVMBase(cancel, lastSession, Path.Combine(
                                 SpecialDirectories.MyDocuments,
                                 $"{DateTime.Today:dd.MM.yyyy} FM export.txt"))
 {

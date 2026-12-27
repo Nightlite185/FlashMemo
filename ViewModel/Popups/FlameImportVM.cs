@@ -9,8 +9,9 @@ namespace FlashMemo.ViewModel.Popups;
 
 public partial class FlameImportVM(IImportService importServ, Action cancel, IDialogService dialogs,
                                     IUserVMBuilder userBuilder, ILogger<FlameImportVM> logger, 
-                                    Func<string, bool> isUnique, Action<UserVM>? onSuccess = null,
-                                    string path = "") : FlamePackageVMBase(cancel, path)
+                                    Func<string, bool> isUnique, ILastSessionService lastSession,
+                                    Action<UserVM>? onSuccess = null, string path = "")
+                                    : FlamePackageVMBase(cancel, lastSession, path)
 {
     //* Optional field, prioritize it if not empty, else take the one stored on imported user.
     //* When either of them fails bc of collissions: tell the user to enter a diff name in this field.

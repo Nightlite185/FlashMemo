@@ -42,9 +42,10 @@ public class UserSelectWindowTests(WpfTestHost host)
         var profile = new UserEntity { Id = 7, Name = "Profile" };
         var user = new UserVM(profile, default);
         var other = new UserVM(new UserEntity { Id = 8, Name = "Other profile" }, default);
+        var session = Mock.Of<ILastSessionService>();
         var vm = new UserSelectVM(null!, builder.Object, null!, null!, null!, NullLogger<UserSelectVM>.Instance,
-            dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new FlameExportVMF(exports.Object),
-            new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance, dialogs.Object));
+            dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new FlameExportVMF(exports.Object, session),
+            new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance, dialogs.Object, session));
         if (!isImport)
         {
             vm.Users.Add(other);
@@ -196,7 +197,8 @@ public class UserSelectWindowTests(WpfTestHost host)
         var user = new UserVM(profile, default);
         var vm = new UserSelectVM(null!, builder.Object, null!, null!, null!, NullLogger<UserSelectVM>.Instance,
             dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), null!,
-            new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance, dialogs.Object));
+            new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance,
+                dialogs.Object, Mock.Of<ILastSessionService>()));
         var shown = new List<ToastOptions>();
         var window = new UserSelectWindow((_, options) => shown.Add(options), _ => true)
             { VM = vm, DataContext = vm };
@@ -278,7 +280,8 @@ public class UserSelectWindowTests(WpfTestHost host)
         var profile = new UserEntity { Id = 7, Name = "Name from package" };
         var vm = new UserSelectVM(null!, builder.Object, null!, null!, null!, NullLogger<UserSelectVM>.Instance,
             dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), null!,
-            new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance, dialogs.Object));
+            new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance,
+                dialogs.Object, Mock.Of<ILastSessionService>()));
         var window = new UserSelectWindow((_, _) => { }, _ => true) { VM = vm, DataContext = vm };
 
         try
@@ -340,7 +343,8 @@ public class UserSelectWindowTests(WpfTestHost host)
         var second = CreateVM(Mock.Of<IUserRepo>(), Mock.Of<IUserOptionsService>(), Mock.Of<IDialogService>());
         var element = new Grid { DataContext = first };
         var controller = new FlashMemo.Helpers.PopupToastController(element, (_, _) => { }, _ => true);
-        var firstPopup = new FlameExportVM(null!, () => first.CurrentPopup = null, first.Users[0]);
+        var session = Mock.Of<ILastSessionService>();
+        var firstPopup = new FlameExportVM(null!, () => first.CurrentPopup = null, first.Users[0], session);
         first.CurrentPopup = firstPopup;
         element.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
 
@@ -350,12 +354,12 @@ public class UserSelectWindowTests(WpfTestHost host)
             firstPopup.CloseCommand.Execute("Old host");
             controller.PendingToast.Should().BeNull();
 
-            var secondPopup = new FlameExportVM(null!, () => second.CurrentPopup = null, second.Users[0]);
+            var secondPopup = new FlameExportVM(null!, () => second.CurrentPopup = null, second.Users[0], session);
             second.CurrentPopup = secondPopup;
             secondPopup.CloseCommand.Execute("Current host");
             controller.PendingToast.Should().NotBeNull();
 
-            var unloadingPopup = new FlameExportVM(null!, () => second.CurrentPopup = null, second.Users[0]);
+            var unloadingPopup = new FlameExportVM(null!, () => second.CurrentPopup = null, second.Users[0], session);
             second.CurrentPopup = unloadingPopup;
             element.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
             controller.PendingToast.Should().BeNull();

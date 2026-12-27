@@ -17,7 +17,8 @@ public class ExportVMFTests
         var exporter = new Mock<IExportService>(MockBehavior.Strict);
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         dialogs.Setup(service => service.ShowNoCardsFoundToExport());
-        var factory = new ExportVMF(exporter.Object, counter.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+        var factory = new ExportVMF(exporter.Object, counter.Object, dialogs.Object,
+            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<ILastSessionService>());
 
         var vm = await factory.TryCreateAsync(7, [CreateDeck(1)], () => { });
 
@@ -45,7 +46,8 @@ public class ExportVMFTests
         counter.Setup(service => service.AllCardsInDecks(It.IsAny<IEnumerable<long>>()))
             .Callback<IEnumerable<long>>(ids => countedIds = ids.ToArray())
             .ReturnsAsync(1);
-        var factory = new ExportVMF(Mock.Of<IExportService>(), counter.Object, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
+        var factory = new ExportVMF(Mock.Of<IExportService>(), counter.Object, Mock.Of<IDialogService>(),
+            Helpers.GetSafetyNet(), Mock.Of<ILastSessionService>());
 
         var vm = await factory.TryCreateAsync(7, selection, () => { });
 
@@ -70,7 +72,8 @@ public class ExportVMFTests
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel))
             .Returns(retry ? DialogResult.Retry : DialogResult.Cancel);
-        var factory = new ExportVMF(Mock.Of<IExportService>(), counter.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object));
+        var factory = new ExportVMF(Mock.Of<IExportService>(), counter.Object, dialogs.Object,
+            Helpers.GetSafetyNet(dialogs.Object), Mock.Of<ILastSessionService>());
 
         var vm = await factory.TryCreateAsync(7, [CreateDeck(1)], () => { });
 

@@ -6,8 +6,9 @@ using Microsoft.VisualBasic.FileIO;
 
 namespace FlashMemo.ViewModel.Popups;
 
-public partial class FlameExportVM(IExportService expService, Action cancel, UserVM user)
-                                    : FlamePackageVMBase(cancel, Path.Combine(
+public partial class FlameExportVM(IExportService expService, Action cancel, UserVM user,
+                                    ILastSessionService lastSession)
+                                    : FlamePackageVMBase(cancel, lastSession, Path.Combine(
                                         SpecialDirectories.MyDocuments, $"'{user.Name}' export.flamepkg"))
 {
     protected override async Task Confirm()

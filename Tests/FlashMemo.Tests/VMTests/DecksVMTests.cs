@@ -106,7 +106,8 @@ public class DecksVMTests
     public async Task ShowExportMenu_WithNoSelection_ShowsInformationWithoutCountingCards()
     {
         var counter = new Mock<ICountingService>(MockBehavior.Strict);
-        var factory = new ExportVMF(Mock.Of<IExportService>(), counter.Object, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
+        var factory = new ExportVMF(Mock.Of<IExportService>(), counter.Object, Mock.Of<IDialogService>(),
+            Helpers.GetSafetyNet(), Mock.Of<ILastSessionService>());
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         dialogs.Setup(service => service.ShowInfo(It.IsAny<string>(), "Choose decks first.", DialogButtons.OK))
             .Returns(DialogResult.OK);
@@ -135,7 +136,8 @@ public class DecksVMTests
         counter.Setup(service => service.AllCardsInDecks(It.IsAny<IEnumerable<long>>()))
             .Callback<IEnumerable<long>>(ids => countedIds = ids.ToArray())
             .ReturnsAsync(1);
-        var factory = new ExportVMF(Mock.Of<IExportService>(), counter.Object, Mock.Of<IDialogService>(), Helpers.GetSafetyNet());
+        var factory = new ExportVMF(Mock.Of<IExportService>(), counter.Object, Mock.Of<IDialogService>(),
+            Helpers.GetSafetyNet(), Mock.Of<ILastSessionService>());
         var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
         dialogs.Setup(service => service.ShowInfo(It.IsAny<string>(), "Choose decks first.", DialogButtons.OK))
             .Returns(DialogResult.OK);

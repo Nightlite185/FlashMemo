@@ -6,7 +6,7 @@ using FlashMemo.ViewModel.Wrappers;
 namespace FlashMemo.ViewModel.Factories;
 
 public class ExportVMF(IExportService exporter, ICountingService counter,
-                        IDialogService dialogs, SafetyNet net)
+                        IDialogService dialogs, SafetyNet net, ILastSessionService lastSession)
 {
     public async Task<ExportVM?> TryCreateAsync(long userId, IEnumerable<DeckNode> deckTree, Action cancel)
     {
@@ -28,7 +28,7 @@ public class ExportVMF(IExportService exporter, ICountingService counter,
 
                 var vm = new ExportVM(
                     userId, exporter, cancel,
-                    flatIds, selectedRoots);
+                    flatIds, selectedRoots, lastSession);
 
                 vm.ErrorsChanged += (_, _) => vm.ConfirmCommand.NotifyCanExecuteChanged();
                 

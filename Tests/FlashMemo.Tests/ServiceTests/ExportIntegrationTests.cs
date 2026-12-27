@@ -60,7 +60,7 @@ public class ExportIntegrationTests : IDisposable
         await session.LoadAppSessionAsync();
         var exporter = new ExportService(new XamlNoteSerializer(), new CardQueryService(factory, counter, options, net),
             dialogs.Object, net, new UserRepo(factory), session);
-        var vm = await new ExportVMF(exporter, counter, dialogs.Object, net)
+        var vm = await new ExportVMF(exporter, counter, dialogs.Object, net, session)
             .TryCreateAsync(7, [root], () => closed = true);
         vm.Should().NotBeNull();
         vm!.Format = format;

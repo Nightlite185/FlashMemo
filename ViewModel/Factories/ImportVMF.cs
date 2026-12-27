@@ -4,8 +4,8 @@ using FlashMemo.ViewModel.Popups;
 
 namespace FlashMemo.ViewModel.Factories;
 
-public class ImportVMF(IImportService importer, IVMEventBus bus)
+public class ImportVMF(IImportService importer, IVMEventBus bus, ILastSessionService lastSession)
 {
     public ImportVM Create(IDeckMeta targetDeck, Action cancel)
-        => new(cancel, importer, targetDeck, bus);
+        => new(cancel, importer, targetDeck, bus, lastSession);
 }

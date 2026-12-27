@@ -13,6 +13,7 @@ using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Win32;
 using Moq;
 
 namespace FlashMemo.Tests.ViewTests;
@@ -20,6 +21,33 @@ namespace FlashMemo.Tests.ViewTests;
 [Collection("WPF")]
 public class ImportExportUCTests(WpfTestHost host)
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task FileDialogFactory_SetsTheStartingFolderAndFilename(bool isImport) => host.Run(() =>
+    {
+        string directory = Path.TrimEndingDirectorySeparator(Path.GetTempPath());
+        var cards = FileDialogFactory.CreateForCards(isImport, FileFormat.csv, directory);
+        var package = FileDialogFactory.CreateForPackage(isImport, Path.Combine(directory, "profile.flamepkg"));
+
+        cards.InitialDirectory.Should().Be(directory);
+        cards.FileName.Should().Be(isImport ? "" : "FlashMemo export.csv");
+        package.InitialDirectory.Should().Be(directory);
+        package.FileName.Should().Be("profile.flamepkg");
+
+        if (isImport)
+        {
+            cards.Should().BeOfType<OpenFileDialog>().Which.CheckFileExists.Should().BeTrue();
+            package.Should().BeOfType<OpenFileDialog>().Which.CheckFileExists.Should().BeTrue();
+            cards.FilterIndex.Should().Be(2);
+        }
+        else
+        {
+            cards.Should().BeOfType<SaveFileDialog>().Which.OverwritePrompt.Should().BeFalse();
+            package.Should().BeOfType<SaveFileDialog>().Which.OverwritePrompt.Should().BeFalse();
+        }
+    });
+
     [Fact]
     public Task MissingStateWarning_TracksSelectionSelectAllResetAndFormat() => host.Run(() =>
     {

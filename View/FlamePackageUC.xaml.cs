@@ -1,9 +1,8 @@
-using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
+using FlashMemo.Helpers;
 using FlashMemo.ViewModel.Bases;
-using Microsoft.Win32;
 
 namespace FlashMemo.View;
 
@@ -24,28 +23,8 @@ public partial class FlamePackageUC : UserControl
 
     private void BrowseForPackage(object sender, RoutedEventArgs e)
     {
-        FileDialog dialog = IsImport
-            ? new OpenFileDialog { Title = "Import profile", CheckFileExists = true }
-            : new SaveFileDialog { Title = "Export profile", OverwritePrompt = false };
-
-        dialog.Filter = "FlashMemo packages (*.flamePKG)|*.flamePKG";
-        dialog.DefaultExt = ".flamePKG";
-        dialog.AddExtension = true;
-        dialog.CheckPathExists = true;
-
-        string path = FilePathTextBox.Text;
-        if (Directory.Exists(path))
-            dialog.InitialDirectory = path;
-        else if (!string.IsNullOrWhiteSpace(path) && path.IndexOfAny(Path.GetInvalidPathChars()) < 0)
-        {
-            string? directory = Path.GetDirectoryName(path);
-            if (Directory.Exists(directory))
-                dialog.InitialDirectory = directory;
-
-            string fileName = Path.GetFileName(path);
-            if (fileName.IndexOfAny(Path.GetInvalidFileNameChars()) < 0)
-                dialog.FileName = fileName;
-        }
+        var dialog = FileDialogFactory.CreateForPackage(
+            IsImport, FilePathTextBox.Text);
 
         if (dialog.ShowDialog(Window.GetWindow(this)) != true)
             return;

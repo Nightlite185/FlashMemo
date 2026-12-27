@@ -1,3 +1,4 @@
+using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.Services;
@@ -99,8 +100,10 @@ public sealed class DbSeederTests : IDisposable
         dialogs.VerifyNoOtherCalls();
     }
 
-    [Fact]
-    public Task Upgrade_LegacyProfilesCanLogInAndDeleteDecksAndProfiles() => Helpers.RunOnSta(async () =>
+    [Theory]
+    [InlineData("20261208180902_AddConfirmTagDeletion")]
+    [InlineData("20261212191146_AddDuplicateCardDetection")]
+    public Task Upgrade_LegacyProfilesCanLogInAndDeleteDecksAndProfiles(string migration) => Helpers.RunOnSta(async () =>
     {
         Directory.CreateDirectory(DataDirectory);
         var factory = new Mock<IDbContextFactory<AppDbContext>>();
@@ -111,7 +114,7 @@ public sealed class DbSeederTests : IDisposable
 
         await using (var db = factory.Object.CreateDbContext())
         {
-            await db.GetService<IMigrator>().MigrateAsync("20261208180902_AddConfirmTagDeletion");
+            await db.GetService<IMigrator>().MigrateAsync(migration);
             await db.Database.ExecuteSqlRawAsync("INSERT INTO AppSessionData (Id) VALUES (-1);");
         }
 
@@ -137,7 +140,12 @@ public sealed class DbSeederTests : IDisposable
                 INSERT INTO CardEntityTag (CardsId, TagsId) VALUES (7, 7), (8, 8);
                 INSERT INTO CardLogs (Id, UserId, CardId, Action, NewCardState, TimeStamp)
                 VALUES (7, 7, 7, 0, 0, '2026-09-16'), (8, 8, 8, 0, 0, '2026-09-16');
+                INSERT INTO UserSessionCaches (UserId, LastUsedDeckId) VALUES (8, 8);
                 """);
+            var presets = new DeckOptionsService(factory.Object, Helpers.GetMapper());
+            var custom = await presets.CreateNew(DeckOptions.CreateNew("Other preset", 8));
+            await presets.AssignToDeck(8, custom.Id);
+
             var seeder = new DbSeeder(db, Helpers.GetMapper(), Helpers.GetSafetyNet(dialogs.Object), DataDirectory);
             (await seeder.TrySeedAsync()).Should().BeTrue();
         }
@@ -198,7 +206,12 @@ public sealed class DbSeederTests : IDisposable
             decks.DeckTree.Should().BeEmpty();
             await using (var verification = factory.Object.CreateDbContext())
             {
-                (await verification.Decks.Select(d => d.Id).ToArrayAsync()).Should().Equal(8L);
+                var otherDeck = await verification.Decks.Include(d => d.Options).SingleAsync();
+                otherDeck.Id.Should().Be(8);
+                otherDeck.Options.UserId.Should().Be(8);
+                otherDeck.Options.Name.Should().Be("Other preset");
+                (await verification.UserSessionCaches.SingleAsync(cache => cache.UserId == 8))
+                    .LastUsedDeckId.Should().Be(otherDeck.Id);
                 (await verification.Cards.Select(c => c.Id).ToArrayAsync()).Should().Equal(8L);
                 (await verification.CardLogs.SingleAsync(log => log.Id == 7)).CardId.Should().BeNull();
                 (await verification.Tags.CountAsync()).Should().Be(2);
@@ -223,6 +236,9 @@ public sealed class DbSeederTests : IDisposable
             (await remaining.Users.Select(user => user.Id).ToArrayAsync()).Should().Equal(7L);
             (await remaining.Decks.CountAsync()).Should().Be(0);
             (await remaining.Cards.CountAsync()).Should().Be(0);
+            (await remaining.Set<Note>().AnyAsync(note => note.Id == 8)).Should().BeFalse();
+            (await remaining.DeckOptions.SingleAsync()).Id.Should().Be(DeckOptions.DefaultId);
+            (await remaining.UserSessionCaches.AnyAsync(cache => cache.UserId == 8)).Should().BeFalse();
             (await remaining.Tags.Select(tag => tag.UserId).ToArrayAsync()).Should().Equal(7L);
             var orphan = await remaining.CardLogs.SingleAsync();
             orphan.UserId.Should().Be(7);

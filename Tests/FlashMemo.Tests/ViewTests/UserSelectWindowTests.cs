@@ -341,6 +341,153 @@ public class UserSelectWindowTests(WpfTestHost host)
         finally { window.Close(); }
     });
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ManualTransfer_BlocksForwardedPackageAndPopupCancellationUntilFinished(bool isImport) => host.Run(() =>
+    {
+        Application.Current.Resources["NavTextBrush"] = Brushes.White;
+        const string path = @"C:\Transfers\Profile.flamePKG";
+        var reading = new TaskCompletionSource<UserEntity?>();
+        var writing = new TaskCompletionSource<bool>();
+        var imports = new Mock<IImportService>(MockBehavior.Strict);
+        var exports = new Mock<IExportService>(MockBehavior.Strict);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var session = Mock.Of<ILastSessionService>();
+        var vm = new UserSelectVM(null!, null!, null!, null!, null!, NullLogger<UserSelectVM>.Instance,
+            dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new FlameExportVMF(exports.Object, session),
+            new FlameImportVMF(imports.Object, null!, NullLogger<FlameImportVM>.Instance, dialogs.Object, session));
+        var window = new UserSelectWindow { VM = vm, DataContext = vm };
+
+        try
+        {
+            if (isImport)
+            {
+                imports.Setup(service => service.TryReadFlameAsync(path)).Returns(reading.Task);
+                vm.ImportUserCommand.ExecuteAsync(null).GetAwaiter().GetResult();
+            }
+            else
+            {
+                exports.Setup(service => service.TryExportFlame(7, path)).Returns(writing.Task);
+                vm.ExportUserCommand.ExecuteAsync(new UserVM(new UserEntity { Id = 7, Name = "Profile" }, default))
+                    .GetAwaiter().GetResult();
+            }
+
+            var popup = (FlamePackageVMBase)vm.CurrentPopup!;
+            popup.MyPath = path;
+            ArrangeUserList(window);
+            var view = Descendants((DependencyObject)window.Content).OfType<FlamePackageUC>().Single();
+            var cancel = Descendants(view).OfType<Button>().Single(button => button.Command == popup.CloseCommand);
+            var pending = popup.ConfirmCommand.ExecuteAsync(null);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
+            popup.ConfirmCommand.IsRunning.Should().BeTrue();
+            cancel.IsEnabled.Should().BeFalse();
+            popup.ConfirmCommand.CanExecute(null).Should().BeFalse();
+            window.TryImportPackageAsync(@"C:\Transfers\Other.flamePKG").GetAwaiter().GetResult().Should().BeFalse();
+            vm.CurrentPopup.Should().BeSameAs(popup);
+            popup.MyPath.Should().Be(path);
+
+            if (isImport) reading.SetResult(null);
+            else writing.SetResult(false);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            pending.IsCompletedSuccessfully.Should().BeTrue();
+            vm.CurrentPopup.Should().BeSameAs(popup);
+            cancel.IsEnabled.Should().BeTrue();
+            popup.ConfirmCommand.CanExecute(null).Should().BeTrue();
+            imports.VerifyAll();
+            exports.VerifyAll();
+            dialogs.VerifyNoOtherCalls();
+        }
+        finally
+        {
+            reading.TrySetResult(null);
+            writing.TrySetResult(false);
+            window.Close();
+        }
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task ForwardedPackage_DoesNotDisplaceRenameOrIdleExport(bool renaming) => host.Run(() =>
+    {
+        var vm = CreateVM(Mock.Of<IUserRepo>(), Mock.Of<IUserOptionsService>(), Mock.Of<IDialogService>());
+        var user = vm.Users[0];
+        var window = new UserSelectWindow { VM = vm, DataContext = vm };
+        try
+        {
+            if (renaming)
+            {
+                user.BeginRenameCommand.Execute(null);
+                user.TempName = "Unsaved name";
+            }
+            else
+                vm.CurrentPopup = new FlameExportVM(null!, () => vm.CurrentPopup = null, user, @"C:\Export.flamePKG");
+
+            var previous = vm.CurrentPopup;
+            window.TryImportPackageAsync(@"C:\Other.flamePKG").GetAwaiter().GetResult().Should().BeFalse();
+
+            vm.CurrentPopup.Should().BeSameAs(previous);
+            user.IsRenaming.Should().Be(renaming);
+            if (renaming) user.TempName.Should().Be("Unsaved name");
+            window.IsEnabled.Should().BeTrue();
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task QuietImport_BlocksCloseAndAnotherPackageUntilTheReadFinishes() => host.Run(() =>
+    {
+        const string path = @"C:\Transfers\First profile.flamePKG";
+        const string second = @"C:\Transfers\Second profile.flamePKG";
+        var reading = new TaskCompletionSource<UserEntity?>();
+        var imports = new Mock<IImportService>(MockBehavior.Strict);
+        imports.Setup(service => service.TryReadFlameAsync(path)).Returns(reading.Task);
+        var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+        var vm = new UserSelectVM(null!, null!, null!, null!, null!, NullLogger<UserSelectVM>.Instance,
+            dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), null!,
+            new FlameImportVMF(imports.Object, null!, NullLogger<FlameImportVM>.Instance,
+                dialogs.Object, Mock.Of<ILastSessionService>()));
+        var window = new UserSelectWindow { VM = vm, DataContext = vm };
+        var service = new WindowService(null!, null!, null!, null!, null!, null!, null!,
+            Helpers.GetSafetyNet(), NullLogger<WindowService>.Instance);
+        service.WireEvents(vm, window);
+        bool closed = false;
+        window.Closed += (_, _) => closed = true;
+
+        try
+        {
+            var pending = window.TryImportPackageAsync(path);
+            window.IsEnabled.Should().BeFalse();
+            var popup = vm.CurrentPopup.Should().BeOfType<FlameImportVM>().Subject;
+            popup.IsImporting.Should().BeTrue();
+            window.TryImportPackageAsync(second).GetAwaiter().GetResult().Should().BeFalse();
+            popup.MyPath.Should().Be(path);
+            window.Close();
+            closed.Should().BeFalse();
+
+            reading.SetResult(null);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            pending.IsCompletedSuccessfully.Should().BeTrue();
+            pending.GetAwaiter().GetResult().Should().BeTrue();
+            popup.IsImporting.Should().BeFalse();
+            popup.IsVisible.Should().BeTrue();
+            window.IsEnabled.Should().BeTrue();
+            vm.Users.Should().BeEmpty();
+            window.Close();
+            closed.Should().BeTrue();
+
+            imports.Verify(service => service.TryReadFlameAsync(path), Times.Once);
+            imports.VerifyNoOtherCalls();
+            dialogs.VerifyNoOtherCalls();
+        }
+        finally
+        {
+            reading.TrySetResult(null);
+            if (!closed) window.Close();
+        }
+    });
+
     [Fact]
     public Task PopupToastController_DetachesWhenHostChangesOrUnloads() => host.Run(() =>
     {

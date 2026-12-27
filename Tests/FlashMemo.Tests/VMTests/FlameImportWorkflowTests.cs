@@ -1,11 +1,14 @@
 using FlashMemo.Model.Persistence;
+using FlashMemo.Repositories;
 using FlashMemo.Services;
+using FlashMemo.Tests.Fakes.Model;
 using FlashMemo.ViewModel.Factories;
 using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.VisualBasic.FileIO;
 using Moq;
 
 namespace FlashMemo.Tests.VMTests;
@@ -16,6 +19,95 @@ public class FlameImportWorkflowTests
     private readonly Mock<IImportService> imports = new(MockBehavior.Strict);
     private readonly Mock<IUserVMBuilder> builder = new(MockBehavior.Strict);
     private readonly Mock<IDialogService> dialogs = new(MockBehavior.Strict);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ImportFactories_ShareTheLastDirectoryAndKeepExplicitPackagePaths(bool directoryExists)
+    {
+        var temp = Directory.CreateTempSubdirectory("FlashMemo-ImportVMFTests-");
+        try
+        {
+            string remembered = directoryExists ? temp.FullName : Path.Combine(temp.FullName, "removed");
+            string expected = directoryExists ? remembered : SpecialDirectories.MyDocuments;
+            var session = new Mock<ILastSessionService>(MockBehavior.Strict);
+            session.SetupGet(service => service.LastImportDir).Returns(remembered);
+            var factory = new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance,
+                dialogs.Object, session.Object);
+
+            var cards = new ImportVMF(imports.Object, new VMEventBus(), session.Object).Create(new Deck(), () => { });
+            var manual = factory.Create(() => { }, _ => true);
+            const string explicitPath = @"C:\Shared packages\Profile.flamePKG";
+            var quiet = factory.Create(() => { }, _ => true, path: explicitPath, isVisible: false);
+
+            cards.MyPath.Should().Be(expected);
+            manual.MyPath.Should().Be(expected);
+            manual.ConfirmCommand.CanExecute(null).Should().BeFalse();
+            quiet.MyPath.Should().Be(explicitPath);
+            quiet.IsVisible.Should().BeFalse();
+            quiet.ConfirmCommand.CanExecute(null).Should().BeTrue();
+            session.VerifyGet(service => service.LastImportDir, Times.Exactly(2));
+            session.VerifyNoOtherCalls();
+            imports.VerifyNoOtherCalls();
+        }
+        finally { temp.Delete(); }
+    }
+
+    [Fact]
+    public async Task QuietImport_NameConflict_OnlyCommitsTheRenamedRetry()
+    {
+        using var database = new FakeDbFactory();
+        await new TestsDbSeeder(database).SeedDefault();
+        var repo = new UserRepo(database);
+        var original = await repo.CreateNew(UserEntity.Create("Original"));
+        await new DeckRepo(database).AddNewDeck(Deck.CreateNew("Study", original.Id, null));
+        var session = new LastSessionService(database, NullLogger<LastSessionService>.Instance);
+        await session.LoadAppSessionAsync();
+        await session.SetLastUserAsync(original.Id);
+        var counter = new CountingService(database, Mock.Of<IDeckOptionsService>(), new UserOptionsService(database));
+        var rows = new UserVMBuilder(database, repo, counter);
+        var net = Helpers.GetSafetyNet(dialogs.Object);
+        var exporter = new ExportService(new XamlNoteSerializer(), Mock.Of<ICardQueryService>(),
+            dialogs.Object, net, repo, session);
+        var importer = Helpers.CreateImportService(database, dialogs.Object, lastSession: session);
+        var chooser = new UserSelectVM(repo, rows, null!, session, null!, NullLogger<UserSelectVM>.Instance,
+            dialogs.Object, net, new FlameExportVMF(exporter, session),
+            new FlameImportVMF(importer, rows, NullLogger<FlameImportVM>.Instance, dialogs.Object, session))
+        {
+            Users = [.. await rows.BuildAllCounted()]
+        };
+        var temp = Directory.CreateTempSubdirectory("FlashMemo-QuietImport-");
+        try
+        {
+            string path = Path.Combine(temp.FullName, "My profile.flamePKG");
+            (await exporter.TryExportFlame(original.Id, path)).Should().BeTrue();
+            dialogs.Setup(service => service.ShowInfo(It.Is<string>(message => message.Contains("already taken")),
+                "Info", DialogButtons.OK)).Returns(DialogResult.OK);
+
+            await chooser.QuietImportAsync(path);
+
+            var popup = chooser.CurrentPopup.Should().BeOfType<FlameImportVM>().Subject;
+            popup.IsVisible.Should().BeTrue();
+            popup.MyPath.Should().Be(path);
+            chooser.Users.Should().ContainSingle().Which.Id.Should().Be(original.Id);
+            (await repo.GetAllAsync()).Should().ContainSingle().Which.Id.Should().Be(original.Id);
+            session.LastImportDir.Should().Be(temp.FullName);
+            popup.ImportedUserName = "Restored";
+            await popup.ConfirmCommand.ExecuteAsync(null);
+
+            chooser.CurrentPopup.Should().BeNull();
+            chooser.Users.Should().HaveCount(2);
+            var restored = chooser.Users.Single(u => u.Name == "Restored");
+            restored.Id.Should().BePositive().And.NotBe(original.Id);
+            restored.DeckCount.Should().Be(1);
+            (await repo.GetAllAsync()).Select(user => user.Name).Should().BeEquivalentTo("Original", "Restored");
+            (await repo.GetWithEverything(restored.Id)).Decks.Should().ContainSingle().Which.Name.Should().Be("Study");
+            session.LastUserId.Should().Be(original.Id);
+            dialogs.VerifyAll();
+            dialogs.VerifyNoOtherCalls();
+        }
+        finally { temp.Delete(recursive: true); }
+    }
 
     [Theory]
     [InlineData("", "Original profile")]

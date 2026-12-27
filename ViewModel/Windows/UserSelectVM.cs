@@ -62,15 +62,13 @@ public partial class UserSelectVM(IUserRepo userRepo, IUserVMBuilder userVMBuild
         {
             importVM = importVMF.Create(
                 PopupCancel, IsNameUnique,
-                Users.Add, path);
+                Users.Add, path, isVisible: false);
 
-            importVM.IsVisible = false;
             CurrentPopup = importVM;
+            await importVM.QuietImport();
         }
 
-        else importVM.MyPath = path;
-
-        await importVM.QuietImport();
+        else await importVM.QuietImport(path);
 
         if (CurrentPopup == importVM)
             importVM.IsVisible = true;

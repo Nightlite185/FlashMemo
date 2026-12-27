@@ -113,7 +113,7 @@ public class DecksUCTests(WpfTestHost host)
             {
                 var exporter = new Mock<IExportService>(MockBehavior.Strict);
                 var exportPopup = new ExportVM(1, exporter.Object, () => vm.CurrentPopup = null,
-                    [], [], Mock.Of<ILastSessionService>());
+                    [], [], Path.Combine(Path.GetTempPath(), "export.txt"));
                 exporter.Setup(service => service.TryExportTxtAsync(exportPopup.MyPath, 1, It.IsAny<ICollection<long>>(), " - ", '\n'))
                     .ReturnsAsync(count);
                 vm.CurrentPopup = exportPopup;
@@ -181,11 +181,10 @@ public class DecksUCTests(WpfTestHost host)
             view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
             FocusBoundaryBehavior.GetIsActive(view).Should().BeTrue();
 
-            var session = Mock.Of<ILastSessionService>();
             ImportExportVMBase transfer = isImport
-                ? new ImportVM(() => { }, Mock.Of<IImportService>(), vm.DeckTree[0], new VMEventBus(), session)
-                : new ExportVM(1, Mock.Of<IExportService>(), () => { }, [], [], session) { MyPath = "" };
-            transfer.HasErrors.Should().BeTrue();
+                ? new ImportVM(() => { }, Mock.Of<IImportService>(), vm.DeckTree[0], new VMEventBus(), "")
+                : new ExportVM(1, Mock.Of<IExportService>(), () => { }, [], [], "");
+            transfer.Validate().Should().BeFalse();
             vm.CurrentPopup = transfer;
             view.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
             var popup = (ContentControl)view.FindName("PopupContent");

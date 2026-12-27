@@ -9,9 +9,9 @@ namespace FlashMemo.ViewModel.Popups;
 
 public partial class FlameImportVM(IImportService importServ, Action cancel, IDialogService dialogs,
                                     IUserVMBuilder userBuilder, ILogger<FlameImportVM> logger, 
-                                    Func<string, bool> isUnique, ILastSessionService lastSession,
+                                    Func<string, bool> isUnique,
                                     Action<UserVM>? onSuccess = null, string path = "")
-                                    : FlamePackageVMBase(cancel, lastSession, path)
+                                    : FlamePackageVMBase(cancel, path)
 {
     //* Optional field, prioritize it if not empty, else take the one stored on imported user.
     //* When either of them fails bc of collissions: tell the user to enter a diff name in this field.
@@ -27,6 +27,14 @@ public partial class FlameImportVM(IImportService importServ, Action cancel, IDi
         IsImporting = true;
         try { await ImportAsync(); }
         finally { IsImporting = false; }
+    }
+
+    public Task QuietImport(string? diffPath = null)
+    {
+        if (diffPath is not null)
+            MyPath = diffPath;
+
+        return Confirm();
     }
 
     private async Task ImportAsync()
@@ -61,8 +69,6 @@ public partial class FlameImportVM(IImportService importServ, Action cancel, IDi
         onSuccess?.Invoke(vm);
         Close($"Successfully imported user {user.Name}!");
     }
-    public Task QuietImport() => Confirm();
-
     private bool ValidateApplyName(UserEntity user)
     {
         string usingName;

@@ -12,7 +12,7 @@ public sealed class ImportVM : ImportExportVMBase
     public string TargetDeckName => targetDeck.Name;
 
     public ImportVM(Action cancel, IImportService importService, IDeckMeta targetDeck,
-                IVMEventBus bus, ILastSessionService lastSession) : base(cancel, lastSession)
+                IVMEventBus bus, string initialDir) : base(cancel, initialDir)
     {
         this.importer = importService;
         this.targetDeck = targetDeck;

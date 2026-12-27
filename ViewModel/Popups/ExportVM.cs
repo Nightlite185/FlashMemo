@@ -6,17 +6,13 @@ using FlashMemo.Model.Domain;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Wrappers;
-using Microsoft.VisualBasic.FileIO;
 using FlashMemo.Helpers;
 
 namespace FlashMemo.ViewModel.Popups;
 
-public partial class ExportVM(long userId, IExportService exporter, Action cancel,
-                            ICollection<long> flatDeckIds, ICollection<DeckNode> deckTree,
-                            ILastSessionService lastSession)
-                            : ImportExportVMBase(cancel, lastSession, Path.Combine(
-                                SpecialDirectories.MyDocuments,
-                                $"{DateTime.Today:dd.MM.yyyy} FM export.txt"))
+public partial class ExportVM(long userId, IExportService exporter, Action cancel, ICollection<long> flatDeckIds,
+                                ICollection<DeckNode> deckTree, string initialPath)
+                                : ImportExportVMBase(cancel, initialPath)
 {
     #region public properties
     [CustomValidation(typeof(ExportVM), nameof(ValidateCsvColumnsProperty))]
@@ -95,9 +91,7 @@ public partial class ExportVM(long userId, IExportService exporter, Action cance
 
         Close($"Successfully exported {count} {noun}.");
     }
-    #endregion
 
-    #region Commands
     [RelayCommand]
     private void ResetCsvColumns()
     {

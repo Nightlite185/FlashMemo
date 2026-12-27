@@ -357,10 +357,9 @@ public class ExportVMTests : IDisposable
             .Returns(DialogResult.No);
         var exporter = new ExportService(serializer.Object, query.Object, dialogs.Object,
             Helpers.GetSafetyNet(dialogs.Object), Mock.Of<IUserRepo>(), Mock.Of<ILastSessionService>());
-        var vm = new ExportVM(7, exporter, () => closed++, [1], [CreateDeck(1, "Deck")], Mock.Of<ILastSessionService>())
+        var vm = new ExportVM(7, exporter, () => closed++, [1], [CreateDeck(1, "Deck")], path)
         {
-            Format = format,
-            MyPath = path
+            Format = format
         };
 
         await vm.ConfirmCommand.ExecuteAsync(null);
@@ -404,10 +403,9 @@ public class ExportVMTests : IDisposable
         {
             closed++;
             contentWhenClosed = File.Exists(path) ? File.ReadAllText(path) : null;
-        }, [1], [deck], Mock.Of<ILastSessionService>())
+        }, [1], [deck], path)
         {
-            Format = format,
-            MyPath = path
+            Format = format
         };
 
         await vm.ConfirmCommand.ExecuteAsync(null);
@@ -503,9 +501,11 @@ public class ExportVMTests : IDisposable
         bool closed = false;
         var exporter = new ExportService(serializer.Object, query.Object, Mock.Of<IDialogService>(),
             Helpers.GetSafetyNet(), Mock.Of<IUserRepo>(), Mock.Of<ILastSessionService>());
-        var vm = new ExportVM(7, exporter, () => closed = true, [], [], Mock.Of<ILastSessionService>());
-        vm.Format = FileFormat.csv;
-        vm.MyPath = Path.Combine(exportDirectory.FullName, "all-cards.csv");
+        var vm = new ExportVM(7, exporter, () => closed = true, [], [],
+            Path.Combine(exportDirectory.FullName, "all-cards.csv"))
+        {
+            Format = FileFormat.csv
+        };
 
         await vm.ConfirmCommand.ExecuteAsync(null);
 

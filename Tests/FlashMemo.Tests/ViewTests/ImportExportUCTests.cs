@@ -25,7 +25,8 @@ public class ImportExportUCTests(WpfTestHost host)
     {
         AddTransferResources();
 
-        var vm = new ExportVM(7, Mock.Of<IExportService>(), () => { }, [], [], Mock.Of<ILastSessionService>())
+        var vm = new ExportVM(7, Mock.Of<IExportService>(), () => { }, [], [],
+            Path.Combine(Path.GetTempPath(), "export.txt"))
         {
             Format = FileFormat.csv
         };
@@ -86,7 +87,10 @@ public class ImportExportUCTests(WpfTestHost host)
         AddTransferResources();
         var deck = new Deck { Name = "French" };
         var importer = new Mock<IImportService>(MockBehavior.Strict);
-        var factory = new ImportVMF(importer.Object, new VMEventBus(), Mock.Of<ILastSessionService>());
+        string rememberedDirectory = Path.GetTempPath();
+        var session = new Mock<ILastSessionService>();
+        session.SetupGet(service => service.LastImportDir).Returns(rememberedDirectory);
+        var factory = new ImportVMF(importer.Object, new VMEventBus(), session.Object);
         var vm = factory.Create(deck, () => { });
         vm.ConfirmCommand.CanExecute(null).Should().BeFalse();
         var view = new ImportExportUC { IsImport = true, DataContext = vm };
@@ -111,7 +115,9 @@ public class ImportExportUCTests(WpfTestHost host)
         confirm.Content.Should().Be("Import");
         confirm.Command.Should().BeSameAs(vm.ConfirmCommand);
         confirm.IsEnabled.Should().BeFalse();
-        Validation.GetErrors(path).Should().ContainSingle().Which.ErrorContent.ToString().Should().Be("Choose a file.");
+        path.Text.Should().Be(rememberedDirectory);
+        Validation.GetErrors(path).Should().ContainSingle().Which.ErrorContent.ToString()
+            .Should().Be("Choose a filename, not a folder, with valid characters.");
         Validation.GetHasError(header).Should().BeFalse();
         Validation.GetHasError(csvOptions).Should().BeFalse();
         confirmCommand.ExecuteAsync(null).GetAwaiter().GetResult();
@@ -162,11 +168,10 @@ public class ImportExportUCTests(WpfTestHost host)
         var imports = new Mock<IImportService>(MockBehavior.Strict);
         var exports = new Mock<IExportService>(MockBehavior.Strict);
         var profile = new UserVM(new UserEntity { Id = 7, Name = "Profile" }, default);
-        var session = Mock.Of<ILastSessionService>();
         FlamePackageVMBase vm = isImport
             ? new FlameImportVM(imports.Object, () => { }, Mock.Of<IDialogService>(),
-                Mock.Of<IUserVMBuilder>(), NullLogger<FlameImportVM>.Instance, _ => true, session)
-            : new FlameExportVM(exports.Object, () => { }, profile, session);
+                Mock.Of<IUserVMBuilder>(), NullLogger<FlameImportVM>.Instance, _ => true)
+            : new FlameExportVM(exports.Object, () => { }, profile, Path.Combine(Path.GetTempPath(), "profile.flamepkg"));
 
         var view = new FlamePackageUC { IsImport = isImport, DataContext = vm };
         view.Measure(new Size(460, 600));

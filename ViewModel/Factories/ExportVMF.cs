@@ -1,7 +1,9 @@
+using System.IO;
 using FlashMemo.Helpers;
 using FlashMemo.Services;
 using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Wrappers;
+using Microsoft.VisualBasic.FileIO;
 
 namespace FlashMemo.ViewModel.Factories;
 
@@ -26,9 +28,8 @@ public class ExportVMF(IExportService exporter, ICountingService counter,
                     return null;
                 }
 
-                var vm = new ExportVM(
-                    userId, exporter, cancel,
-                    flatIds, selectedRoots, lastSession);
+                var vm = new ExportVM(userId, exporter, cancel, flatIds,
+                    selectedRoots, GetInitialPath());
 
                 vm.ErrorsChanged += (_, _) => vm.ConfirmCommand.NotifyCanExecuteChanged();
                 
@@ -47,6 +48,19 @@ public class ExportVMF(IExportService exporter, ICountingService counter,
             actionTried: "open the export menu",
             retry: true);
 
-        return res.Success ? res.Value : null;
+        if (!res.Success || res.Value is not { } vm)
+            return null;
+
+        return vm;
+    }
+
+    private string GetInitialPath()
+    {
+        string dir = (Directory.Exists(lastSession.LastExportDir))
+            ? lastSession.LastExportDir
+            : SpecialDirectories.MyDocuments;
+
+        return Path.Combine(dir,
+            $"{DateTime.Today:dd.MM.yyyy} FM_export.txt");
     }
 }

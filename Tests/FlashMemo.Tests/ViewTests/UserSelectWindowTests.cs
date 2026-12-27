@@ -343,8 +343,8 @@ public class UserSelectWindowTests(WpfTestHost host)
         var second = CreateVM(Mock.Of<IUserRepo>(), Mock.Of<IUserOptionsService>(), Mock.Of<IDialogService>());
         var element = new Grid { DataContext = first };
         var controller = new FlashMemo.Helpers.PopupToastController(element, (_, _) => { }, _ => true);
-        var session = Mock.Of<ILastSessionService>();
-        var firstPopup = new FlameExportVM(null!, () => first.CurrentPopup = null, first.Users[0], session);
+        string path = Path.Combine(Path.GetTempPath(), "profile.flamepkg");
+        var firstPopup = new FlameExportVM(null!, () => first.CurrentPopup = null, first.Users[0], path);
         first.CurrentPopup = firstPopup;
         element.RaiseEvent(new RoutedEventArgs(FrameworkElement.LoadedEvent));
 
@@ -354,12 +354,12 @@ public class UserSelectWindowTests(WpfTestHost host)
             firstPopup.CloseCommand.Execute("Old host");
             controller.PendingToast.Should().BeNull();
 
-            var secondPopup = new FlameExportVM(null!, () => second.CurrentPopup = null, second.Users[0], session);
+            var secondPopup = new FlameExportVM(null!, () => second.CurrentPopup = null, second.Users[0], path);
             second.CurrentPopup = secondPopup;
             secondPopup.CloseCommand.Execute("Current host");
             controller.PendingToast.Should().NotBeNull();
 
-            var unloadingPopup = new FlameExportVM(null!, () => second.CurrentPopup = null, second.Users[0], session);
+            var unloadingPopup = new FlameExportVM(null!, () => second.CurrentPopup = null, second.Users[0], path);
             second.CurrentPopup = unloadingPopup;
             element.RaiseEvent(new RoutedEventArgs(FrameworkElement.UnloadedEvent));
             controller.PendingToast.Should().BeNull();

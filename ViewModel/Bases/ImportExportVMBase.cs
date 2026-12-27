@@ -2,19 +2,16 @@ using System.ComponentModel.DataAnnotations;
 using System.IO;
 using CommunityToolkit.Mvvm.ComponentModel;
 using FlashMemo.Helpers;
-using FlashMemo.Services;
 
 namespace FlashMemo.ViewModel.Bases;
 
 public enum FileFormat { txt, csv }
 public enum NoteSeparator { Tab, Enter, Space, SemiColon }
 
-public abstract partial class ImportExportVMBase(Action cancel, ILastSessionService lastSession,
-    string path = "") : PopupVMBase(cancel)
+public abstract partial class ImportExportVMBase(Action cancel, string initialPath = "")
+    : PopupVMBase(cancel)
 {
     #region properties
-    protected ILastSessionService LastSession { get; } = lastSession;
-
     [ObservableProperty] [NotifyDataErrorInfo]
     [EnumDataType(typeof(FileFormat), ErrorMessage = "Choose a supported file format.")]
     public partial FileFormat Format { get; set; } = FileFormat.txt;
@@ -22,7 +19,7 @@ public abstract partial class ImportExportVMBase(Action cancel, ILastSessionServ
     [ObservableProperty] [NotifyDataErrorInfo]
     [Required(ErrorMessage = "Choose a file.")]
     [CustomValidation(typeof(ImportExportVMBase), nameof(ValidatePathProperty))]
-    public partial string MyPath { get; set; } = path;
+    public partial string MyPath { get; set; } = initialPath;
 
     [ObservableProperty] [NotifyDataErrorInfo]
     [CustomValidation(typeof(ImportExportVMBase), nameof(ValidateFieldSeparatorProperty))]

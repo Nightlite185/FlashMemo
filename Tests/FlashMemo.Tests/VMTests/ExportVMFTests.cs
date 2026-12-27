@@ -3,12 +3,46 @@ using FlashMemo.Services;
 using FlashMemo.ViewModel.Factories;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
+using Microsoft.VisualBasic.FileIO;
 using Moq;
 
 namespace FlashMemo.Tests.VMTests;
 
 public class ExportVMFTests
 {
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExportFactories_RestoreAvailableDirectoryOrUseDocuments(bool rememberedDirectoryExists)
+    {
+        var directory = Directory.CreateTempSubdirectory("FlashMemo-ExportVMFTests-");
+        try
+        {
+            string remembered = rememberedDirectoryExists ? directory.FullName : Path.Combine(directory.FullName, "removed");
+            string expected = rememberedDirectoryExists ? remembered : SpecialDirectories.MyDocuments;
+            var session = new Mock<ILastSessionService>(MockBehavior.Strict);
+            session.SetupGet(service => service.LastExportDir).Returns(remembered);
+            var counter = new Mock<ICountingService>(MockBehavior.Strict);
+            counter.Setup(service => service.AllCardsInDecks(It.IsAny<IEnumerable<long>>())).ReturnsAsync(1);
+            var exporter = Mock.Of<IExportService>();
+            var dialogs = new Mock<IDialogService>(MockBehavior.Strict);
+
+            var cards = await new ExportVMF(exporter, counter.Object, dialogs.Object, Helpers.GetSafetyNet(dialogs.Object),
+                session.Object).TryCreateAsync(7, [CreateDeck(1)], () => { });
+            var profile = new UserVM(new UserEntity { Id = 7, Name = "Profile" }, default);
+            var package = new FlameExportVMF(exporter, session.Object).Create(() => { }, profile);
+
+            cards.Should().NotBeNull();
+            Path.GetDirectoryName(cards!.MyPath).Should().Be(expected);
+            Path.GetDirectoryName(package.MyPath).Should().Be(expected);
+            dialogs.VerifyNoOtherCalls();
+        }
+        finally
+        {
+            directory.Delete();
+        }
+    }
+
     [Fact]
     public async Task TryCreateAsync_NoCardsShowsInformationWithoutCreatingPopup()
     {

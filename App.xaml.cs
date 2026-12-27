@@ -250,10 +250,6 @@ public partial class App : Application
             //* so it is only once the dialog is closed, that the execution comes back here.
             await sp.GetRequiredService<WindowService>()
                 .ShowUserSelect(currentUserId: null, importPath: importPath);
-
-            // Cancelling the startup chooser must also exit with explicit shutdown enabled.
-            if (!Windows.OfType<MainWindow>().Any(w => w.IsVisible))
-                Shutdown();
         }
 
         else
@@ -261,10 +257,18 @@ public partial class App : Application
             bool loggedIn = await sp.GetRequiredService<ILoginService>()
                 .ChangeUser((long)lss.LastUserId);
 
-            // Login may have opened the chooser and activated another profile before returning.
-            if (!loggedIn && !IsFatalShutdownStarted && !Windows.OfType<MainWindow>().Any(w => w.IsVisible))
-                Shutdown();
+            if (loggedIn) return;
         }
+
+        // The chooser may have logged in a user before returning.
+        if (IsFatalShutdownStarted || Windows.OfType<MainWindow>().Any(w => w.IsVisible))
+            return;
+
+        await sp.GetRequiredService<IMainWindowBootstrapper>()
+            .SaveSessionOnExitAsync();
+
+        if (!IsFatalShutdownStarted)
+            Shutdown();
     }
     private static async Task CheckLicenses()
     {

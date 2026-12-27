@@ -39,11 +39,14 @@ public class MainWindowBootstrapper(IServiceProvider sp, ILastSessionService lss
             
             // Let the Closing event finish before saving and requesting application shutdown.
             await Task.Yield();
+            
             if (App.IsFatalShutdownStarted)
                 return;
 
             await SaveSessionOnExitAsync();
-            App.Current.Shutdown();
+
+            if (!App.IsFatalShutdownStarted)
+                App.Current.Shutdown();
         };
 
         win.Show();
@@ -74,7 +77,7 @@ public class MainWindowBootstrapper(IServiceProvider sp, ILastSessionService lss
         else SetupMainWindow(vm);
     }
 
-    internal async Task SaveSessionOnExitAsync()
+    public async Task SaveSessionOnExitAsync()
     {
         if (App.IsFatalShutdownStarted)
             return;

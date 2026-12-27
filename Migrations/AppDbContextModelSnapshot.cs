@@ -38,6 +38,12 @@ namespace FlashMemo.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("INTEGER");
 
+                    b.Property<string>("LastExportDir")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("LastImportDir")
+                        .HasColumnType("TEXT");
+
                     b.Property<long?>("LastLoadedUserId")
                         .HasColumnType("INTEGER");
 

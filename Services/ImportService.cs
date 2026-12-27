@@ -17,7 +17,8 @@ namespace FlashMemo.Services;
 
 /// <summary>Provides methods for importing cards. Those methods handle their own exceptions and shouldn't be wrapped in another layer of net from the VM.</summary>
 public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogService dialogs, SafetyNet net,
-                            INoteSerializer serializer, INoteHasher noteHasher) : DbDependentClass(dbFactory), IImportService
+                            INoteSerializer serializer, INoteHasher noteHasher, ILastSessionService lastSession)
+                            : DbDependentClass(dbFactory), IImportService
 {
     private static readonly TimeSpan MaxImportedInterval = TimeSpan.FromDays(3_650);
     private static readonly JsonSerializerOptions jsonOptions = new()
@@ -26,7 +27,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         RespectRequiredConstructorParameters = true
     };
 
-    #region .TXT import methods
+    #region .TXT import
     public async Task<ImportResult?> TryImportTxtAsync(string path, string fieldSep, NoteSeparator noteSep, IDeckMeta deck)
     {
         if (!AssertValidPath(path, ".txt"))
@@ -66,7 +67,6 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             prepared.Value.Length, records.Length)
         : null;
     }
-
     private string? PrepareTxtContent(string content, NoteSeparator noteSep)
     {
         char delimiter = noteSep.ToChar();
@@ -86,7 +86,6 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
         return text;
     }
-
     private List<(string front, string back)>? ParseTxtRecords(IEnumerable<string> records, string fieldSep)
     {
         var notes = new List<(string front, string back)>();
@@ -112,12 +111,11 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
         return notes;
     }
-
     private void InvalidContentDialog() => dialogs.ShowError(
         "content at given path has invalid format. Make sure it matches the separators given.");
     #endregion
 
-    #region .CSV import methods
+    #region .CSV import
     /// <summary>
     /// Offers retry or cancel for CSV read failures. Invalid encoding and invalid states, stages, intervals, or tags get an OK dialog.
     /// Canceling or rejecting the file returns <see langword="null"/> before any database writes.
@@ -168,7 +166,6 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
         return new ImportResult(processed.NewCards.Count, totalRows);
     }
-
     private async Task<CsvReadResult?> ReadCsvRows(string path)
     {
         var content = await ReadImportText(path);
@@ -221,7 +218,6 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
         return new(rows, totalRows, null);
     }
-
     private async Task<bool> TryAddTags(AppDbContext db, IEnumerable<Tag> tags)
     {
         // Stage new tags in the shared context; TryAddCards commits the whole import.
@@ -230,7 +226,6 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             actionTried: "prepare new tags found on the imported cards.",
             retry: false);
     }
-
     internal async Task<ProcessedCsvResult?> TryProcessDTOs(AppDbContext db, IReadOnlyCollection<CsvImportDTO> csvDtos, IDeckMeta targetDeck)
     {
         var lookup = await net.TryUnsafe(
@@ -259,7 +254,6 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
         return conversion.Success ? conversion.Value : null;
     }
-
     private ProcessedCsvResult ConvertCsvRows(IReadOnlyCollection<CsvImportDTO> csvDtos, IDeckMeta targetDeck,
         Dictionary<string, Tag> tagsByName, DeckOptionsEntity.SchedulingOpt scheduling)
     {
@@ -286,7 +280,6 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
         return new(cards, newTagsFound);
     }
-
     private static IReadOnlySet<Tag> ProcessTags(string[] dtoTags, Dictionary<string, Tag> tagsByName,
                                                  long userId, HashSet<Tag> newTagsFound)
     {
@@ -331,7 +324,6 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
         return new string(chars);
     }
-
     private static void DtoToCard(CsvImportDTO dto, CardEntity card, DeckOptionsEntity.SchedulingOpt opt)
     {
         var now = DateTime.Now;
@@ -376,18 +368,16 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
                 "Invalid card state.", nameof(dto));
         }
     }
-
     private readonly record struct CsvReadResult(
         IReadOnlyCollection<CsvImportDTO> Rows,
         int TotalRows,
         string? InvalidColumn);
-
     internal readonly record struct ProcessedCsvResult(
         IReadOnlyList<CardEntity> NewCards,
         IReadOnlySet<Tag> NewTagsFound);
     #endregion
 
-    #region .FlamePKG import methods
+    #region .FlamePKG import
     public async Task<bool> TryImportUserAsync(UserEntity user)
     {
         return await net.TryUnsafe(async () =>
@@ -410,7 +400,6 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         actionTried: "prepare the imported user profile",
         retry: false);
     }
-
     public async Task<UserEntity?> TryReadFlameAsync(string path)
     {
         if (!AssertValidPath(path, ".flamepkg"))
@@ -425,17 +414,22 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
                 if (!await ValidateHeader(stream))
                     return null;
 
-                return await JsonSerializer
-                    .DeserializeAsync<UserEntity>(stream, jsonOptions)
-                    ?? throw new JsonException("Missing profile in the json file.");
+                var user = await JsonSerializer
+                    .DeserializeAsync<UserEntity>(stream, jsonOptions);
+
+                lastSession.UpdateLastImport(path);
+
+                return user ?? throw new JsonException(
+                    "Missing profile in the json file.");
             },
             actionTried: "process the FlamePKG file and convert it into a user.",
             retry: true
         );
 
+
+
         return deserial.Success ? deserial.Value : null;
     }
-
     private static async Task<bool> CleanupFlame(UserEntity user, AppDbContext db)
     {
         user.Id = 0;
@@ -580,7 +574,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     #region Shared private helpers
     private void NoCardsFoundDialog() => dialogs.ShowInfo(
         "File at given path doesn't have any cards to import.");
-
+    
     private bool AssertValidPath(string path, string format)
     {
         if (!File.Exists(path))
@@ -599,10 +593,10 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
         return true;
     }
-
+    
     private static bool HasNoteContent(string? front, string? back)
         => !string.IsNullOrWhiteSpace(front) && !string.IsNullOrWhiteSpace(back);
-
+   
     private StandardNote CreateImportedNote(string front, string back)
     {
         var plainNote = StandardNote.CreateHashless(front, back);
@@ -612,10 +606,14 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         note.HashedContent = plainNote.HashedContent;
         return note;
     }
-
+    
     private async Task<string?> ReadImportText(string path)
     {
         byte[] bytes = await File.ReadAllBytesAsync(path);
+        
+        // if the path was valid and we managed to read it, update it rn.
+        // contents and validation dont matter.
+        lastSession.UpdateLastImport(path);
 
         if (!Utf8.IsValid(bytes))
         {
@@ -626,11 +624,11 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         var bom = Encoding.UTF8.Preamble;
         int start = bytes.AsSpan().StartsWith(bom) 
             ? bom.Length : 0;
-            
+
         return Encoding.UTF8.GetString(
             bytes.AsSpan(start));
     }
-
+    
     private async Task<bool> TryAddCards(AppDbContext db, IEnumerable<CardEntity> cards, bool retrySave)
     {
         var staged = await net.TryUnsafe(

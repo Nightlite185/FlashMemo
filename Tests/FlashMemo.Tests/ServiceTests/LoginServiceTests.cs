@@ -56,7 +56,7 @@ public class LoginServiceTests
         flow.ActivatedVM.Should().NotBeNull();
         flow.ActivatedVM!.UserId.Should().Be(2);
         flow.Session.Verify(service => service.SaveStateAsync(), Times.Once);
-        flow.Session.Verify(service => service.LoadUserCacheAsync(2), Times.Once);
+        flow.Session.Verify(service => service.TryLoadUserCacheAsync(2), Times.Once);
         flow.Cards.Verify(service => service.UnburyIfNextDay(), Times.Once);
         flow.Session.Verify(service => service.SetLastUserAsync(2), Times.Once);
         flow.Boot.Verify(boot => boot.Shutdown(), Times.Never);
@@ -113,7 +113,7 @@ public class LoginServiceTests
 
         switching.IsCompleted.Should().BeFalse();
         flow.ActiveCache.Should().BeSameAs(flow.OriginalCache);
-        flow.Session.Verify(service => service.LoadUserCacheAsync(It.IsAny<long>()), Times.Never);
+        flow.Session.Verify(service => service.TryLoadUserCacheAsync(It.IsAny<long>()), Times.Never);
         completion.SetResult();
         (await switching).Should().BeTrue();
     }
@@ -211,7 +211,7 @@ public class LoginServiceTests
                 ActiveCache.Should().BeSameAs(OriginalCache);
                 Phases.Add("save");
             }).Returns(Task.CompletedTask);
-            Session.Setup(service => service.LoadUserCacheAsync(2)).Callback(() =>
+            Session.Setup(service => service.TryLoadUserCacheAsync(2)).Callback(() =>
             {
                 ActiveCache = LoadedCache;
                 Phases.Add("load cache");

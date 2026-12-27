@@ -23,7 +23,7 @@ public sealed class LastSessionServiceTests : IDisposable
         var service = new LastSessionService(factory, NullLogger<LastSessionService>.Instance);
 
         await service.LoadAppSessionAsync();
-        await service.LoadUserCacheAsync(userId: 1);
+        await service.TryLoadUserCacheAsync(userId: 1);
 
         service.LastDeckId = 11;
         service.LastFilters = Filters.GetEmpty(1) with
@@ -33,7 +33,7 @@ public sealed class LastSessionServiceTests : IDisposable
         await service.SaveStateAsync();
         await service.SetLastUserAsync(1);
 
-        await service.LoadUserCacheAsync(userId: 2);
+        await service.TryLoadUserCacheAsync(userId: 2);
 
         service.LastDeckId.Should().BeNull();
         service.LastFilters!.UserId.Should().Be(2);
@@ -47,7 +47,7 @@ public sealed class LastSessionServiceTests : IDisposable
         await service.SaveStateAsync();
         await service.SetLastUserAsync(2);
 
-        await service.LoadUserCacheAsync(userId: 1);
+        await service.TryLoadUserCacheAsync(userId: 1);
 
         service.LastDeckId.Should().Be(11);
         service.LastFilters!.UserId.Should().Be(1);
@@ -61,13 +61,13 @@ public sealed class LastSessionServiceTests : IDisposable
         await SeedUsersAndDecksAsync();
         var service = new LastSessionService(factory, NullLogger<LastSessionService>.Instance);
         await service.LoadAppSessionAsync();
-        await service.LoadUserCacheAsync(1);
+        await service.TryLoadUserCacheAsync(1);
         await service.SetLastUserAsync(1);
         service.LastDeckId = 11;
         service.LastFilters = Filters.GetEmpty(1) with { TagIds = [101L] };
         await service.SaveStateAsync();
 
-        await service.LoadUserCacheAsync(2);
+        await service.TryLoadUserCacheAsync(2);
 
         service.LastDeckId.Should().BeNull();
         service.LastFilters!.UserId.Should().Be(2);
@@ -95,11 +95,11 @@ public sealed class LastSessionServiceTests : IDisposable
         await SeedUsersAndDecksAsync();
         var service = new LastSessionService(factory, NullLogger<LastSessionService>.Instance);
         await service.LoadAppSessionAsync();
-        await service.LoadUserCacheAsync(1);
+        await service.TryLoadUserCacheAsync(1);
         service.LastDeckId = 11;
         await service.SaveStateAsync();
 
-        await service.LoadUserCacheAsync(1);
+        await service.TryLoadUserCacheAsync(1);
         service.LastDeckId.Should().Be(11);
         service.LastDeckId = null;
         service.LastFilters = service.LastFilters! with { TagIds = [999L] };
@@ -145,12 +145,12 @@ public sealed class LastSessionServiceTests : IDisposable
         var logger = new Mock<ILogger<LastSessionService>>();
         var service = new LastSessionService(dbFactory.Object, logger.Object);
         await service.LoadAppSessionAsync();
-        await service.LoadUserCacheAsync(1);
+        await service.TryLoadUserCacheAsync(1);
         service.LastDeckId = 11;
         service.LastFilters = Filters.GetEmpty(1) with { TagIds = [101L] };
         fail = true;
 
-        await service.LoadUserCacheAsync(2);
+        await service.TryLoadUserCacheAsync(2);
 
         service.LastDeckId.Should().BeNull();
         service.LastFilters!.UserId.Should().Be(2);
@@ -163,7 +163,7 @@ public sealed class LastSessionServiceTests : IDisposable
         fail = false;
         service.LastDeckId = 21;
         await service.SaveStateAsync();
-        await service.LoadUserCacheAsync(2);
+        await service.TryLoadUserCacheAsync(2);
         service.LastDeckId.Should().Be(21);
         service.LastFilters.UserId.Should().Be(2);
     }

@@ -27,7 +27,7 @@ public class LoginService(MainVMF mainVMF, IMainWindowBootstrapper boot, IServic
         ||  !await TryHashExistingNotes(userId))
             return false;
 
-        await lastSession.LoadUserCacheAsync(userId);
+        await lastSession.TryLoadUserCacheAsync(userId);
 
         await net.TryUnsafe(
             cardService.UnburyIfNextDay,

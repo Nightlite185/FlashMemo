@@ -82,12 +82,16 @@ public interface IUserVMBuilder
 
 public interface ILastSessionService
 {
+    public string? LastExportDir { get; }
+    public string? LastImportDir { get; }
     long? LastUserId { get; }
     long? LastDeckId { get; set; }
     Filters? LastFilters { get; set; }
 
+    void UpdateLastImport(string path);
+    void UpdateLastExport(string path);
     Task LoadAppSessionAsync();
-    Task LoadUserCacheAsync(long userId);
+    Task TryLoadUserCacheAsync(long userId);
     Task SetLastUserAsync(long userId);
     Task ClearLastUserAsync();
     Task SaveStateAsync();
@@ -154,6 +158,7 @@ public interface IMainWindowBootstrapper
 {
     bool EnsureReadyForSwitch();
     void ActivateMainVM(MainVM vm);
+    Task SaveSessionOnExitAsync();
     void Shutdown();
 }
 

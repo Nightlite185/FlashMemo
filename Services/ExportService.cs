@@ -15,8 +15,8 @@ using FlashMemo.ViewModel.Wrappers;
 namespace FlashMemo.Services;
 
 /// <inheritdoc cref="IExportService"/>
-public class ExportService(INoteSerializer serializer, ICardQueryService cardQService,
-                           IDialogService dialogs, SafetyNet net, IUserRepo userRepo) : IExportService
+public class ExportService(INoteSerializer serializer, ICardQueryService cardQService, IDialogService dialogs,
+                            SafetyNet net, IUserRepo userRepo, ILastSessionService lastSession) : IExportService
 {
     private static readonly JsonSerializerOptions JsonOptions = new()
         { ReferenceHandler = ReferenceHandler.Preserve};
@@ -33,11 +33,16 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
 
         if (!userLoad.Success) return false;
 
-        return await net.TryUnsafe(
+        bool written = await net.TryUnsafe(
             () => WriteJsonAsync(userLoad.Value, path),
             actionTried: "write the loaded user data to given path.",
             retry: false
         );
+
+        if (!written) return false;
+        
+        lastSession.UpdateLastExport(path);
+        return true;
     }
 
     #region .TXT export methods
@@ -190,7 +195,10 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
             actionTried: $"export cards to {format} format",
             retry: true);
 
-        return saved ? export.count : null;
+        if (!saved) return null;
+
+        lastSession.UpdateLastExport(path);
+        return export.count;
     }
 
     private bool AssertValidPath(string path, string format)

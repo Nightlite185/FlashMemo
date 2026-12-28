@@ -7,7 +7,7 @@ namespace FlashMemo.ViewModel.Popups;
 public partial class FlameExportVM(IExportService expService, Action cancel, UserVM user, string initialPath)
                                     : FlamePackageVMBase(cancel, initialPath)
 {
-    protected override async Task Confirm()
+    protected override async Task TransferAsync()
     {
         ValidateAllProperties();
         if (HasErrors) return;

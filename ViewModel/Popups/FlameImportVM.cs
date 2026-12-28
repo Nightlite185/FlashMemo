@@ -17,17 +17,6 @@ public partial class FlameImportVM(IImportService importServ, Action cancel, IDi
     //* When either of them fails bc of collissions: tell the user to enter a diff name in this field.
     [ObservableProperty]
     public partial string ImportedUserName { get; set; } = "";
-    internal bool IsImporting { get; private set; }
-
-    protected override async Task Confirm()
-    {
-        if (IsImporting) return;
-
-        // A dialog can open before ConfirmCommand reports that it is running.
-        IsImporting = true;
-        try { await ImportAsync(); }
-        finally { IsImporting = false; }
-    }
 
     public Task QuietImport(string? diffPath = null)
     {
@@ -37,7 +26,7 @@ public partial class FlameImportVM(IImportService importServ, Action cancel, IDi
         return Confirm();
     }
 
-    private async Task ImportAsync()
+    protected override async Task TransferAsync()
     {
         ValidateAllProperties();
         if (HasErrors) return;

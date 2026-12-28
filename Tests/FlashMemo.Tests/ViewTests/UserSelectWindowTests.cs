@@ -342,9 +342,11 @@ public class UserSelectWindowTests(WpfTestHost host)
     });
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public Task ManualTransfer_BlocksForwardedPackageAndPopupCancellationUntilFinished(bool isImport) => host.Run(() =>
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public Task ManualTransfer_BlocksNormalCloseAndAllowsFatalShutdown(bool isImport, bool fatalShutdown) => host.Run(() =>
     {
         Application.Current.Resources["NavTextBrush"] = Brushes.White;
         const string path = @"C:\Transfers\Profile.flamePKG";
@@ -358,17 +360,21 @@ public class UserSelectWindowTests(WpfTestHost host)
             dialogs.Object, Helpers.GetSafetyNet(dialogs.Object), new FlameExportVMF(exports.Object, session),
             new FlameImportVMF(imports.Object, null!, NullLogger<FlameImportVM>.Instance, dialogs.Object, session));
         var window = new UserSelectWindow { VM = vm, DataContext = vm };
+        bool closed = false;
+        window.Closed += (_, _) => closed = true;
 
         try
         {
             if (isImport)
             {
-                imports.Setup(service => service.TryReadFlameAsync(path)).Returns(reading.Task);
+                imports.Setup(service => service.TryReadFlameAsync(path))
+                    .Callback(window.Close).Returns(reading.Task);
                 vm.ImportUserCommand.ExecuteAsync(null).GetAwaiter().GetResult();
             }
             else
             {
-                exports.Setup(service => service.TryExportFlame(7, path)).Returns(writing.Task);
+                exports.Setup(service => service.TryExportFlame(7, path))
+                    .Callback(window.Close).Returns(writing.Task);
                 vm.ExportUserCommand.ExecuteAsync(new UserVM(new UserEntity { Id = 7, Name = "Profile" }, default))
                     .GetAwaiter().GetResult();
             }
@@ -379,6 +385,7 @@ public class UserSelectWindowTests(WpfTestHost host)
             var view = Descendants((DependencyObject)window.Content).OfType<FlamePackageUC>().Single();
             var cancel = Descendants(view).OfType<Button>().Single(button => button.Command == popup.CloseCommand);
             var pending = popup.ConfirmCommand.ExecuteAsync(null);
+            closed.Should().BeFalse("the transfer is already active when it calls the service");
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.DataBind);
             popup.ConfirmCommand.IsRunning.Should().BeTrue();
             cancel.IsEnabled.Should().BeFalse();
@@ -387,6 +394,10 @@ public class UserSelectWindowTests(WpfTestHost host)
             vm.CurrentPopup.Should().BeSameAs(popup);
             popup.MyPath.Should().Be(path);
 
+            App.IsFatalShutdownStarted = fatalShutdown;
+            window.Close();
+            closed.Should().Be(fatalShutdown);
+
             if (isImport) reading.SetResult(null);
             else writing.SetResult(false);
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
@@ -394,15 +405,22 @@ public class UserSelectWindowTests(WpfTestHost host)
             vm.CurrentPopup.Should().BeSameAs(popup);
             cancel.IsEnabled.Should().BeTrue();
             popup.ConfirmCommand.CanExecute(null).Should().BeTrue();
+            if (!fatalShutdown)
+            {
+                window.Close();
+                closed.Should().BeTrue();
+            }
             imports.VerifyAll();
             exports.VerifyAll();
             dialogs.VerifyNoOtherCalls();
         }
         finally
         {
+            App.IsFatalShutdownStarted = false;
             reading.TrySetResult(null);
             writing.TrySetResult(false);
-            window.Close();
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+            if (!closed) window.Close();
         }
     });
 
@@ -435,8 +453,10 @@ public class UserSelectWindowTests(WpfTestHost host)
         finally { window.Close(); }
     });
 
-    [Fact]
-    public Task QuietImport_BlocksCloseAndAnotherPackageUntilTheReadFinishes() => host.Run(() =>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public Task QuietImport_BlocksNormalCloseAndAllowsFatalShutdown(bool fatalShutdown) => host.Run(() =>
     {
         const string path = @"C:\Transfers\First profile.flamePKG";
         const string second = @"C:\Transfers\Second profile.flamePKG";
@@ -460,22 +480,26 @@ public class UserSelectWindowTests(WpfTestHost host)
             var pending = window.TryImportPackageAsync(path);
             window.IsEnabled.Should().BeFalse();
             var popup = vm.CurrentPopup.Should().BeOfType<FlameImportVM>().Subject;
-            popup.IsImporting.Should().BeTrue();
+            popup.IsTransferring.Should().BeTrue();
             window.TryImportPackageAsync(second).GetAwaiter().GetResult().Should().BeFalse();
             popup.MyPath.Should().Be(path);
+            App.IsFatalShutdownStarted = fatalShutdown;
             window.Close();
-            closed.Should().BeFalse();
+            closed.Should().Be(fatalShutdown);
 
             reading.SetResult(null);
             window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             pending.IsCompletedSuccessfully.Should().BeTrue();
             pending.GetAwaiter().GetResult().Should().BeTrue();
-            popup.IsImporting.Should().BeFalse();
+            popup.IsTransferring.Should().BeFalse();
             popup.IsVisible.Should().BeTrue();
             window.IsEnabled.Should().BeTrue();
             vm.Users.Should().BeEmpty();
-            window.Close();
-            closed.Should().BeTrue();
+            if (!fatalShutdown)
+            {
+                window.Close();
+                closed.Should().BeTrue();
+            }
 
             imports.Verify(service => service.TryReadFlameAsync(path), Times.Once);
             imports.VerifyNoOtherCalls();
@@ -483,7 +507,9 @@ public class UserSelectWindowTests(WpfTestHost host)
         }
         finally
         {
+            App.IsFatalShutdownStarted = false;
             reading.TrySetResult(null);
+            window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
             if (!closed) window.Close();
         }
     });

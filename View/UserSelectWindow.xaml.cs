@@ -1,4 +1,5 @@
 using FlashMemo.Helpers;
+using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
@@ -20,6 +21,7 @@ namespace FlashMemo.View
         internal UserSelectWindow(Action<DependencyObject, ToastOptions> showToast, Func<string, bool> closeToast)
         {
             InitializeComponent();
+            Closing += OnWindowClosing;
             ToastController = new(this, showToast, closeToast);
         }
 
@@ -41,26 +43,23 @@ namespace FlashMemo.View
                 VM.RenameUserCommand.IsRunning || VM.Users.Any(user => user.IsRenaming))
                 return false;
 
-            if (VM.CurrentPopup is { } popup && popup is not FlameImportVM { IsImporting: false })
+            if (VM.CurrentPopup is { } popup && popup is not FlameImportVM { IsTransferring: false })
                 return false;
 
             IsEnabled = false;
-            Closing += PreventClose;
-
             try { await VM.QuietImportAsync(path); }
-            finally
-            {
-                Closing -= PreventClose;
-                IsEnabled = true;
-            }
+            finally { IsEnabled = true; }
 
             return true;
+        }
 
-            static void PreventClose(object? sender, CancelEventArgs e)
-            {
-                if (!App.IsFatalShutdownStarted)
-                    e.Cancel = true;
-            }
+        private void OnWindowClosing(object? sender, CancelEventArgs e)
+        {
+            if (App.IsFatalShutdownStarted)
+                return;
+
+            if (!IsEnabled || VM?.CurrentPopup is FlamePackageVMBase { IsTransferring: true })
+                e.Cancel = true;
         }
 
         private async void User_DoubleClick(object sender, MouseButtonEventArgs e)

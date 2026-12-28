@@ -12,13 +12,14 @@ using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.ViewModel.Bases;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.Services;
 
 /// <summary>Provides methods for importing cards. Those methods handle their own exceptions and shouldn't be wrapped in another layer of net from the VM.</summary>
 public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogService dialogs, SafetyNet net,
-                            INoteSerializer serializer, INoteHasher noteHasher, ILastSessionService lastSession)
-                            : DbDependentClass(dbFactory), IImportService
+                            INoteSerializer serializer, INoteHasher noteHasher, ILastSessionService lastSession,
+                            ILogger<ImportService> logger): DbDependentClass(dbFactory), IImportService
 {
     private static readonly TimeSpan MaxImportedInterval = TimeSpan.FromDays(3_650);
     private static readonly JsonSerializerOptions jsonOptions = new()
@@ -508,7 +509,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     private bool ValidateFlame(UserEntity user)
     {
         string? error = FlamePackageValidator
-            .GetValidationError(user);
+            .GetValidationError(user, logger);
         
         if (error is not null)
         {

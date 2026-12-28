@@ -1,5 +1,6 @@
 using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
+using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.Helpers;
 
@@ -8,7 +9,7 @@ internal static class FlamePackageValidator
     private static readonly ReferenceEqualityComparer comparer
         = ReferenceEqualityComparer.Instance;
 
-    public static string? GetValidationError(UserEntity user)
+    public static string? GetValidationError(UserEntity user, ILogger logger)
     {
         if (user.Id <= 0 || string.IsNullOrWhiteSpace(user.Name) || user.Options is null ||
             user.Decks is null || user.Tags is null || user.CardLogs is null || user.DeckOptionPresets is null)
@@ -126,6 +127,12 @@ internal static class FlamePackageValidator
 
             if (note.Id <= 0 || !noteIds.Add(note.Id))
                 return "Each card must have its own note with a valid ID.";
+
+            if (Card.ValidateScheduling(card) is string error)
+            {
+                logger.LogInvalidCardScheduling(card, error);
+                return $"Card {card.Id} in deck \"{card.Deck.Name}\": {error}";
+            }
         }
 
         return null;

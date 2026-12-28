@@ -28,34 +28,43 @@ public class Card: ICard
     #endregion
 
     #region Methods
-    public void Review(ScheduleInfo s)
+    /// <returns><see langword="true"/> if the schedule was applied in memory; 
+    /// <see langword="false"/> if the card is due on a future day.</returns>
+    public bool Review(ScheduleInfo s)
     {
-        Validate();
+        if (Due is not null && !IsDueNow && !IsDueToday)
+            return false;
 
-        LastReviewed = DateTime.Now;
-        Due = DateTime.Now.Add(s.Interval);
+        var now = DateTime.Now;
+        Due = now.Add(s.Interval);
+        LastReviewed = now;
 
         Interval = s.Interval;
         State = s.State;
         LearningStage = s.LearningStage;
+        return true;
     }
-    private void Validate()
+
+    /// <summary>Checks that the card's scheduling fields are consistent.</summary>
+    /// <returns>An error message if the scheduling data is invalid, or <see langword="null"/> if it is valid.</returns>
+    public static string? ValidateScheduling(ICard card)
     {
-        if (Due is null && State != CardState.New)
-            throw new InvalidOperationException(
-            $"card's Due property is null, when state wasn't New, but {State}");
+        if (!Enum.IsDefined(card.State))
+            return $"The card has an invalid scheduling state ({card.State}).";
 
-        if (State == CardState.Learning && LearningStage is null)
-            throw new InvalidOperationException(
-            "Card cannot be in learning state when stage is null");
+        if (card.LearningStage is { } stage && !Enum.IsDefined(stage))
+            return $"The card has an invalid learning stage ({stage}).";
 
-        if (State != CardState.Learning && LearningStage is not null)
-            throw new InvalidOperationException(
-            $"Card cannot have LearningStage value and be in a state other than Learning. State: {State}, stage: {LearningStage}");
+        if (card.Due is null && card.State != CardState.New)
+            return "The card is missing a due date.";
 
-        if (Due is not null && (!IsDueNow && !IsDueToday))
-            throw new InvalidOperationException(
-            "Cannot review a card that is neither due, nor a new card.");
+        if (card.State is CardState.Learning && card.LearningStage is null)
+            return "The card is missing a learning stage.";
+
+        if (card.State is not CardState.Learning && card.LearningStage is not null)
+            return "The card has a learning stage while being outside the Learning state.";
+
+        return null;
     }
     #endregion
 }

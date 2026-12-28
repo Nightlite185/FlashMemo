@@ -1,15 +1,18 @@
 using AutoMapper;
+using FlashMemo.Helpers;
 using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace FlashMemo.Services;
-public class CardService(IDbContextFactory<AppDbContext> factory, IMapper mapper): DbDependentClass(factory), ICardService
+public class CardService(IDbContextFactory<AppDbContext> factory, IMapper mapper, ILogger<CardService> logger)
+    : DbDependentClass(factory), ICardService
 {
     private readonly IMapper mapper = mapper;
     
-    public async Task<CardEntity> ReviewCardAsync(long cardId, ScheduleInfo scheduleInfo, Answers answer, TimeSpan answerTime)
+    public async Task<ReviewCardResult> ReviewCardAsync(long cardId, ScheduleInfo scheduleInfo, Answers answer, TimeSpan answerTime)
     {
         await using var db = GetDb;
 
@@ -18,9 +21,15 @@ public class CardService(IDbContextFactory<AppDbContext> factory, IMapper mapper
             .Include(c => c.Tags)
             .SingleAsync(c => c.Id == cardId);
 
-        var domainCard = mapper.Map<Card>(cardEntity);
+        if (Card.ValidateScheduling(cardEntity) is { } error)
+        {
+            logger.LogInvalidCardScheduling(cardEntity, error);
+            return new(null, error);
+        }
 
-        domainCard.Review(scheduleInfo);
+        var domainCard = mapper.Map<Card>(cardEntity);
+        if (!domainCard.Review(scheduleInfo))
+            return new(null, $"The card is due on {cardEntity.Due:dd.MM}.");
         
         mapper.Map(domainCard, cardEntity);
         
@@ -30,7 +39,7 @@ public class CardService(IDbContextFactory<AppDbContext> factory, IMapper mapper
         await db.CardLogs.AddAsync(log);
         await db.SaveChangesAsync();
 
-        return cardEntity;
+        return new(cardEntity);
     }
 
     ///<summary>Updates scalars, note, FKs, and syncs tags.<summary>

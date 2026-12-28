@@ -4,6 +4,9 @@ using FlashMemo.Services;
 using FlashMemo.Tests.Fakes.Model;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 
 namespace FlashMemo.Tests.ServiceTests;
 
@@ -21,19 +24,21 @@ public sealed class CardServiceTests : IDisposable
     public async Task ReviewCardAsync_PersistsScheduleAndCompleteReviewLog()
     {
         await SeedCardAsync();
-        var service = new CardService(factory, Helpers.GetMapper());
+        var service = new CardService(factory, Helpers.GetMapper(), NullLogger<CardService>.Instance);
         var schedule = new ScheduleInfo(
             TimeSpan.FromDays(4),
             CardState.Review,
             LearningStage: null);
         var before = DateTime.Now;
 
-        await service.ReviewCardAsync(
+        var result = await service.ReviewCardAsync(
             CardId,
             schedule,
             Answers.Good,
             TimeSpan.FromMilliseconds(2_900));
 
+        result.SavedCard.Should().NotBeNull();
+        result.SkipReason.Should().BeNull();
         var after = DateTime.Now;
         await using var db = factory.CreateDbContext();
         var card = await db.Cards.SingleAsync(c => c.Id == CardId);
@@ -53,6 +58,46 @@ public sealed class CardServiceTests : IDisposable
         log.AnswerTimeSeconds.Should().Be(2);
         log.NewCardState.Should().Be(CardState.Review);
         log.TimeStamp.Should().BeOnOrAfter(before).And.BeOnOrBefore(after);
+    }
+
+    [Theory]
+    [InlineData(false, "is due on")]
+    [InlineData(true, "missing a learning stage")]
+    public async Task ReviewCardAsync_SkipsIneligibleCardWithoutSaving(bool invalidScheduling, string expectedReason)
+    {
+        await SeedCardAsync();
+        var due = DateTime.Today.AddDays(2);
+        await using (var db = factory.CreateDbContext())
+        {
+            var card = await db.Cards.SingleAsync();
+            card.Due = due;
+            if (invalidScheduling)
+                card.State = CardState.Learning;
+            await db.SaveChangesAsync();
+        }
+
+        var logger = new Mock<ILogger<CardService>>();
+        var service = new CardService(factory, Helpers.GetMapper(), logger.Object);
+        var schedule = new ScheduleInfo(TimeSpan.FromDays(4), CardState.Review, null);
+
+        var result = await service.ReviewCardAsync(CardId, schedule, Answers.Good, TimeSpan.FromSeconds(2));
+
+        result.SavedCard.Should().BeNull();
+        result.SkipReason.Should().Contain(expectedReason);
+        await using var verify = factory.CreateDbContext();
+        var saved = await verify.Cards.SingleAsync();
+        saved.Due.Should().Be(due);
+        saved.Interval.Should().Be(TimeSpan.FromDays(3));
+        (await verify.CardLogs.AnyAsync()).Should().BeFalse();
+
+        if (invalidScheduling)
+        {
+            var logged = logger.Invocations.Should().ContainSingle().Which;
+            logged.Arguments[0].Should().Be(LogLevel.Error);
+            logged.Arguments[2].ToString().Should().Contain(expectedReason).And.Contain($"Id = {CardId}");
+        }
+        else
+            logger.VerifyNoOtherCalls();
     }
 
     [Fact]
@@ -75,7 +120,7 @@ public sealed class CardServiceTests : IDisposable
         ((StandardNote)edited.Note).BackContent = "edited back";
         edited.Tags = [new Tag { Id = SecondTagId }];
 
-        var service = new CardService(factory, Helpers.GetMapper());
+        var service = new CardService(factory, Helpers.GetMapper(), NullLogger<CardService>.Instance);
         await service.SaveEditedCard(edited, CardAction.Modify);
 
         await using var verificationDb = factory.CreateDbContext();

@@ -315,7 +315,7 @@ public class CardCtxMenuEntityWorkflowTests
             db.Cards.Add(original);
             await db.SaveChangesAsync();
         }
-        var service = new CardService(factory, Helpers.GetMapper());
+        var service = new CardService(factory, Helpers.GetMapper(), NullLogger<CardService>.Instance);
         var preferences = new UserOptionsService(factory);
         var counter = new Mock<ICountingService>();
         counter.Setup(value => value.CalculateTakings(7, It.IsAny<CardsByStateQ>(), It.IsAny<DeckOptionsEntity>()))
@@ -325,8 +325,8 @@ public class CardCtxMenuEntityWorkflowTests
         {
             "study" => (await query.GetForStudy(3, 7)).Item1.Single(),
             "refresh" => (await new CardRepo(factory).GetByIds([1])).Single(),
-            "review" => await service.ReviewCardAsync(1, new ScheduleInfo(TimeSpan.FromDays(4), CardState.Review, null),
-                Answers.Good, TimeSpan.FromSeconds(3)),
+            "review" => (await service.ReviewCardAsync(1, new ScheduleInfo(TimeSpan.FromDays(4), CardState.Review, null),
+                Answers.Good, TimeSpan.FromSeconds(3))).SavedCard!,
             _ => throw new ArgumentOutOfRangeException(nameof(sourceKind))
         };
         source.Tags.Should().ContainSingle();

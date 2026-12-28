@@ -202,8 +202,8 @@ public sealed class ImportServiceTests : IDisposable
 
         var reviewCard = Helpers.GetMapper().Map<Card>(card);
         var schedule = new ScheduleInfo(TimeSpan.FromDays(1), CardState.Review, null);
-        Action review = () => reviewCard.Review(schedule);
-        review.Should().NotThrow();
+        Card.ValidateScheduling(reviewCard).Should().BeNull();
+        reviewCard.Review(schedule).Should().BeTrue();
     });
 
     [Fact]
@@ -227,7 +227,7 @@ public sealed class ImportServiceTests : IDisposable
         card.BuriedDate!.Value.Should().BeOnOrAfter(started).And.BeOnOrBefore(DateTime.Now);
 
         await using var db = factory.CreateDbContext();
-        var cardService = new CardService(factory, Helpers.GetMapper());
+        var cardService = new CardService(factory, Helpers.GetMapper(), NullLogger<CardService>.Instance);
 
         // Exercise both dates without waiting for a day change.
         var today = DateTime.Today;

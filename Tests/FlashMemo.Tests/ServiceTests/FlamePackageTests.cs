@@ -14,6 +14,7 @@ using FluentAssertions;
 using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace FlashMemo.Tests.ServiceTests;
@@ -242,6 +243,7 @@ public sealed class FlamePackageTests : IDisposable
             Note = new XamlNoteSerializer().Deserialize("First question", "First answer"),
             Tags = [sharedTag],
             State = CardState.Review,
+            Due = DateTime.Today.AddDays(7),
             Interval = TimeSpan.FromDays(7)
         };
         var second = new CardEntity
@@ -277,6 +279,8 @@ public sealed class FlamePackageTests : IDisposable
 
         stored.Name.Should().Be(imported.Name);
         source.Name.Should().Be(original.Name);
+        stored.Decks.SelectMany(deck => deck.Cards).Single(card => card.State == CardState.Review)
+            .Due.Should().Be(first.Due);
         AssertCollectionRelationships(stored, usesDefaultPreset);
         AssertCollectionRelationships(source, usesDefaultPreset);
 
@@ -709,7 +713,7 @@ public sealed class FlamePackageTests : IDisposable
 
         var logger = new Mock<ILogger<SafetyNet>>();
         var importer = new ImportService(destination.Object, dialogs.Object, new SafetyNet(logger.Object, dialogs.Object),
-            new XamlNoteSerializer(), Mock.Of<INoteHasher>(), session.Object);
+            new XamlNoteSerializer(), Mock.Of<INoteHasher>(), session.Object, NullLogger<ImportService>.Instance);
         (await importer.TryReadFlameAsync(PackagePath)).Should().BeNull();
         session.Verify(cache => cache.UpdateLastImport(PackagePath), Times.Once);
         logger.Invocations.Where(call => call.Method.Name == nameof(ILogger.Log))
@@ -772,6 +776,7 @@ public sealed class FlamePackageTests : IDisposable
 
     [Theory]
     [InlineData("Missing options", "missing required data")]
+    [InlineData("Missing learning stage", "missing a learning stage")]
     [InlineData("Missing deck collection", "missing required data")]
     [InlineData("Missing preset settings", "missing required data")]
     [InlineData("Missing note content", "missing required data")]
@@ -802,6 +807,10 @@ public sealed class FlamePackageTests : IDisposable
         {
             case "Missing options":
                 profile.Options = null!;
+                break;
+            case "Missing learning stage":
+                card.State = CardState.Learning;
+                card.Due = DateTime.Today;
                 break;
             case "Missing deck collection":
                 profile.Decks = null!;
@@ -1080,7 +1089,7 @@ public sealed class FlamePackageTests : IDisposable
         var logger = new Mock<ILogger<SafetyNet>>();
         dialogs.Setup(service => service.ShowError(message, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
         var importer = new ImportService(dbFactory.Object, dialogs.Object, new SafetyNet(logger.Object, dialogs.Object),
-            new XamlNoteSerializer(), Mock.Of<INoteHasher>(), session.Object);
+            new XamlNoteSerializer(), Mock.Of<INoteHasher>(), session.Object, NullLogger<ImportService>.Instance);
 
         (await importer.TryReadFlameAsync(PackagePath)).Should().BeNull();
 
@@ -1118,7 +1127,7 @@ public sealed class FlamePackageTests : IDisposable
         dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK))
             .Returns(DialogResult.OK);
         var importer = new ImportService(database, dialogs.Object, new SafetyNet(logger.Object, dialogs.Object),
-            new XamlNoteSerializer(), Mock.Of<INoteHasher>(), session.Object);
+            new XamlNoteSerializer(), Mock.Of<INoteHasher>(), session.Object, NullLogger<ImportService>.Instance);
 
         var saved = await importer.TryImportUserAsync(profile);
 

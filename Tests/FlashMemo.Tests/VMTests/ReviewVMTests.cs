@@ -7,6 +7,7 @@ using FlashMemo.ViewModel.Factories;
 using FlashMemo.ViewModel.Windows;
 using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
+using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.EntityFrameworkCore;
 using Moq.AutoMock;
 
@@ -41,7 +42,7 @@ public class ReviewVMTests: IDisposable
             .Use<IDeckOptionsService>(deckOptS)
             .Use<IUserOptionsService>(userOptS)
             .Use<ICardRepo>(new CardRepo(factory))
-            .Use<ICardService>(new CardService(factory, mapper))
+            .Use<ICardService>(new CardService(factory, mapper, NullLogger<CardService>.Instance))
             .Use<ICardQueryService>(new CardQueryService(factory, counter, userOptS, net))
             .Use(mapper)
             .Use(net);

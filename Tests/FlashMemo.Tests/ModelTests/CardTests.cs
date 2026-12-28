@@ -15,7 +15,7 @@ public class CardTests
             LearningStage.II);
         var before = DateTime.Now;
 
-        card.Review(schedule);
+        card.Review(schedule).Should().BeTrue();
 
         var after = DateTime.Now;
         card.State.Should().Be(CardState.Learning);
@@ -27,45 +27,23 @@ public class CardTests
     }
 
     [Fact]
-    public void Review_RejectsNonNewCardWithoutDueDate()
+    public void ValidateScheduling_RejectsNonNewCardWithoutDueDate()
     {
-        var card = TestCard.With(
-            CardState.Review,
-            due: null,
-            learningStage: null);
+        var card = TestCard.With(CardState.Review, due: null, learningStage: null);
 
-        var act = () => card.Review(ReviewSchedule());
-
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*Due property is null*");
+        Card.ValidateScheduling(card).Should().Contain("missing a due date");
     }
 
-    [Fact]
-    public void Review_RejectsLearningCardWithoutLearningStage()
+    [Theory]
+    [InlineData(CardState.Learning, null, "missing a learning stage")]
+    [InlineData(CardState.Review, LearningStage.I, "outside the Learning state")]
+    [InlineData(CardState.Learning, (LearningStage)99, "invalid learning stage")]
+    [InlineData((CardState)99, null, "invalid scheduling state")]
+    public void ValidateScheduling_RejectsInvalidStateOrStage(CardState state, LearningStage? stage, string error)
     {
-        var card = TestCard.With(
-            CardState.Learning,
-            DateTime.Now.AddMinutes(-1),
-            learningStage: null);
+        var card = TestCard.With(state, DateTime.Today, stage);
 
-        var act = () => card.Review(ReviewSchedule());
-
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*learning state when stage is null*");
-    }
-
-    [Fact]
-    public void Review_RejectsNonLearningCardWithLearningStage()
-    {
-        var card = TestCard.With(
-            CardState.Review,
-            DateTime.Now.AddMinutes(-1),
-            LearningStage.I);
-
-        var act = () => card.Review(ReviewSchedule());
-
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*state other than Learning*");
+        Card.ValidateScheduling(card).Should().Contain(error);
     }
 
     [Fact]
@@ -76,10 +54,10 @@ public class CardTests
             DateTime.Today.AddDays(1),
             learningStage: null);
 
-        var act = () => card.Review(ReviewSchedule());
-
-        act.Should().Throw<InvalidOperationException>()
-            .WithMessage("*neither due, nor a new card*");
+        Card.ValidateScheduling(card).Should().BeNull();
+        card.Review(ReviewSchedule()).Should().BeFalse();
+        card.LastReviewed.Should().BeNull();
+        card.Due.Should().Be(DateTime.Today.AddDays(1));
     }
 
     private static ScheduleInfo ReviewSchedule() => new(

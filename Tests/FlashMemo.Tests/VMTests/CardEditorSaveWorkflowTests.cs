@@ -305,7 +305,7 @@ public class CardEditorSaveWorkflowTests
         var query = new CardQueryService(factory, null!, null!, net);
         (await query.TryHasDuplicates(originalText, original.UserId)).Should().BeTrue();
         (await query.TryHasDuplicates(changed, original.UserId)).Should().BeFalse();
-        var editor = new CardEditorVM(new CardService(factory, mapper), cardRepo, Mock.Of<IVMEventBus>(),
+        var editor = new CardEditorVM(new CardService(factory, mapper, NullLogger<CardService>.Instance), cardRepo, Mock.Of<IVMEventBus>(),
             hasher, null!, vm, new UserOptionsService(factory), NullLogger<CardEditorVM>.Instance,
             dialogs.Object, net, query);
 

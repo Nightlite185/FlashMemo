@@ -47,7 +47,7 @@ public class ReviewSaveWorkflowTests
         watch.Elapsed.Should().Be(originalAnswerTime);
 
         service.Setup(repo => repo.ReviewCardAsync(1, It.IsAny<ScheduleInfo>(), Answers.Good, originalAnswerTime))
-            .ReturnsAsync(CreateCard(1));
+            .ReturnsAsync(new ReviewCardResult(CreateCard(1)));
         await vm.GoodAnswerCommand.ExecuteAsync(null);
 
         service.Verify(repo => repo.ReviewCardAsync(1, It.IsAny<ScheduleInfo>(), Answers.Good, originalAnswerTime), Times.Exactly(2));
@@ -63,7 +63,7 @@ public class ReviewSaveWorkflowTests
         vm.RevealAnswerCommand.Execute(null);
         var answerTime = watch.Elapsed;
         answerTime.Should().BeGreaterThan(TimeSpan.Zero);
-        var completion = new TaskCompletionSource<CardEntity>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completion = new TaskCompletionSource<ReviewCardResult>(TaskCreationOptions.RunContinuationsAsynchronously);
         service.Setup(repo => repo.ReviewCardAsync(1, It.IsAny<ScheduleInfo>(), Answers.Good, answerTime))
             .Returns(completion.Task);
         TimeSpan? elapsedWhenNextCardAppeared = null;
@@ -83,7 +83,7 @@ public class ReviewSaveWorkflowTests
         await vm.HardAnswerCommand.ExecuteAsync(null);
         service.Verify(repo => repo.ReviewCardAsync(It.IsAny<long>(), It.IsAny<ScheduleInfo>(),
             It.IsAny<Answers>(), It.IsAny<TimeSpan>()), Times.Once);
-        completion.SetResult(CreateCard(1));
+        completion.SetResult(new ReviewCardResult(CreateCard(1)));
         await saving;
 
         vm.CurrentCard!.Id.Should().Be(2);
@@ -162,6 +162,57 @@ public class ReviewSaveWorkflowTests
     }
 
     [Fact]
+    public async Task InvalidSchedulingBeforeForecast_SkipsCardAndReducesProgressTotal()
+    {
+        var (vm, service, dialogs) = await CreateWorkflow(stopsOnReveal: true);
+        var current = vm.CurrentCard!;
+        var malformed = CreateCard(current.Id);
+        malformed.State = CardState.Learning;
+        current.Refresh(malformed);
+
+        vm.RevealAnswerCommand.Execute(null);
+
+        current.IsInvalid.Should().BeTrue();
+        vm.InitialCount.Should().Be(1);
+        vm.ReviewedCount.Should().Be(0);
+        vm.CardsCount.Reviews.Should().Be(1);
+        vm.ReviewHistory.Should().BeEmpty();
+        vm.CurrentCard!.Id.Should().Be(2);
+        vm.AnswerRevealed.Should().BeFalse();
+        vm.SchedulePerms.Should().BeNull();
+        vm.GetPrivateField<Stopwatch>("stopWatch").IsRunning.Should().BeTrue();
+        service.VerifyNoOtherCalls();
+        dialogs.Verify(dialog => dialog.ShowWarning(
+            "Skipped card 1. The card is missing a learning stage.", "Card skipped", DialogButtons.OK), Times.Once);
+    }
+
+    [Theory]
+    [InlineData("The card is missing a learning stage.")]
+    [InlineData("The card is due on 12/30/2026.")]
+    public async Task ReviewSkippedOnSubmission_ShowsReasonAndReducesProgressTotal(string reason)
+    {
+        var (vm, service, dialogs) = await CreateWorkflow(stopsOnReveal: true);
+        var current = vm.CurrentCard!;
+        vm.RevealAnswerCommand.Execute(null);
+        service.Setup(repo => repo.ReviewCardAsync(1, It.IsAny<ScheduleInfo>(), Answers.Good, It.IsAny<TimeSpan>()))
+            .ReturnsAsync(new ReviewCardResult(null, reason));
+
+        await vm.GoodAnswerCommand.ExecuteAsync(null);
+
+        current.IsInvalid.Should().BeTrue();
+        vm.InitialCount.Should().Be(1);
+        vm.ReviewedCount.Should().Be(0);
+        vm.CardsCount.Reviews.Should().Be(1);
+        vm.ReviewHistory.Should().BeEmpty();
+        vm.CurrentCard!.Id.Should().Be(2);
+        vm.AnswerRevealed.Should().BeFalse();
+        vm.SchedulePerms.Should().BeNull();
+        vm.GetPrivateField<Stopwatch>("stopWatch").IsRunning.Should().BeTrue();
+        dialogs.Verify(dialog => dialog.ShowWarning(
+            $"Skipped card 1. {reason}", "Card skipped", DialogButtons.OK), Times.Once);
+    }
+
+    [Fact]
     public async Task MissingForecast_DisablesSubmissionWithoutRegeneratingOrSaving()
     {
         var (vm, service, dialogs) = await CreateWorkflow(stopsOnReveal: true);
@@ -207,7 +258,7 @@ public class ReviewSaveWorkflowTests
         var saved = CreateCard(1);
         saved.State = savedState;
         service.Setup(repo => repo.ReviewCardAsync(1, It.IsAny<ScheduleInfo>(), Answers.Good, It.IsAny<TimeSpan>()))
-            .ReturnsAsync(saved);
+            .ReturnsAsync(new ReviewCardResult(saved));
 
         await vm.GoodAnswerCommand.ExecuteAsync(null);
         await vm.GoodAnswerCommand.ExecuteAsync(null);

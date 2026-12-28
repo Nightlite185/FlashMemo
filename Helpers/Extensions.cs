@@ -1,18 +1,42 @@
 using System.ComponentModel;
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
-using System.Text.Json;
 using System.Windows;
+using FlashMemo.Model;
 using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Wrappers;
+using Microsoft.Extensions.Logging;
 using Expression = System.Linq.Expressions.Expression;
 
 namespace FlashMemo.Helpers;
 
 public static class Extensions
 {
+    internal static void LogInvalidCardScheduling(this ILogger logger, ICard card, string error)
+    {
+        // Manually passing new anonymous type bc we dont want noise like note content, tags etc in the log.
+        // Even tho its ICard, serilog doesnt care and just takes the actual type (CardEntity)
+        // So instead we just pass relevant scheduling card data.
+        logger.LogError("Invalid card scheduling for {@Card}: {Error}", new
+        {
+            card.Id,
+            card.DeckId,
+            card.IsBuried,
+            card.IsSuspended,
+            card.Created,
+            card.LastModified,
+            card.Due,
+            card.IsDueToday,
+            card.IsDueNow,
+            card.LastReviewed,
+            card.Interval,
+            card.State,
+            card.LearningStage
+        }, error);
+    }
+
     public static Expression<Func<T, bool>> Combine<T>(
         this Expression<Func<T, bool>> left,
         Expression<Func<T, bool>> right)
@@ -71,13 +95,6 @@ public static class Extensions
         throw new NotSupportedException("Only standard note supported for now.");
     }
     
-    public static T CloneWithJson<T>(this T obj)
-    {
-        var json = JsonSerializer.Serialize(obj);
-
-        return JsonSerializer.Deserialize<T>(json)!;
-    }
-
     public static DeckNode[] GetSelectedRoots(this IEnumerable<DeckNode> decks)
     {
         var selectedDecks = decks.ToHashSet();

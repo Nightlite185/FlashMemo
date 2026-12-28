@@ -1,5 +1,6 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using FlashMemo.Helpers;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Services;
 using FlashMemo.Model.Domain;
@@ -128,6 +129,26 @@ public partial class ReviewVM(ICardService cardService, ICardQueryService cardQu
         IsSessionFinished = CurrentCard is null;
         ResumeTimer();
     }
+    private void ExcludeFromProgress(CardVM card)
+    {
+        if (card.IsInvalid) return;
+
+        card.IsInvalid = true;
+        InitialCount--;
+    }
+
+    private void SkipCard(CardVM card, string reason)
+    {
+        ExcludeFromProgress(card);
+        CardsCount.UpdateCount();
+
+        dialogs.ShowWarning(
+            $"Skipped card {card.Id}. {reason}", "Card skipped");
+        
+        if (CurrentCard == card)
+            ShowNextCard();
+    }
+
     private void ReportMissingCard(string action)
     {
         logger.LogError("Cannot {Action}: no current card is loaded", action);
@@ -182,7 +203,7 @@ public partial class ReviewVM(ICardService cardService, ICardQueryService cardQu
         stopWatch.Stop();
         var answerTime = stopWatch.Elapsed;
         IsSavingReview = true;
-        UnsafeActionResult<CardEntity> result;
+        UnsafeActionResult<ReviewCardResult> result;
 
         try
         {
@@ -192,19 +213,33 @@ public partial class ReviewVM(ICardService cardService, ICardQueryService cardQu
                     answer, answerTime),
                 actionTried: "save the card review",
                 retry: false);
+
+            if (!result.Success) return;
+
+            if (result.Value.SkipReason is { } reason)
+            {
+                SkipCard(current, reason);
+                return;
+            }
         }
-
-        finally { IsSavingReview = false; }
-
-        if (!result.Success) return;
+        
+        finally
+        {
+            IsSavingReview = false;
+            ResumeTimer();
+        }
 
         ResetCurrentCardState();
 
         try
         {
-            UpdateOnReview(result.Value, current);
+            var reviewed = result.Value.SavedCard
+                ?? throw new InvalidOperationException("The saved review did not return a card.");
+                
+            UpdateOnReview(reviewed, current);
             ShowNextCard();
         }
+        
         catch (Exception exception)
         {
             //* The write already succeeded. End this session rather than offering another save.
@@ -242,11 +277,7 @@ public partial class ReviewVM(ICardService cardService, ICardQueryService cardQu
                 card.Refresh(freshEntity);
 
             // Disappeared from DB entirely — treat as deleted
-            else
-            {
-                card.IsInvalid = true;
-                InitialCount--;
-            }
+            else ExcludeFromProgress(card);
         }
 
         // 4. Update count vm
@@ -370,6 +401,13 @@ public partial class ReviewVM(ICardService cardService, ICardQueryService cardQu
 
         try
         {
+            if (Card.ValidateScheduling(current.SavedEntity) is { } error)
+            {
+                logger.LogInvalidCardScheduling(current.SavedEntity, error);
+                SkipCard(current, error);
+                return;
+            }
+
             var result = net.TryUnsafeSync(
                 () => Scheduler.GetForecast(current, deckOptions.Scheduling, userOptions),
                 actionTried: "calculate the review intervals. No answer was saved. Check the deck's scheduling settings before trying again",
@@ -385,7 +423,7 @@ public partial class ReviewVM(ICardService cardService, ICardQueryService cardQu
         {
             IsPreparingForecast = false;
 
-            if (wasRunning)
+            if (wasRunning || CurrentCard != current)
                 ResumeTimer();
         }
     }

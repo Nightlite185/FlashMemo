@@ -54,8 +54,8 @@ public interface ICardQueryService
 
 public interface ICardService
 {
-    ///<returns>the updated card after review</returns>
-    Task<CardEntity> ReviewCardAsync(long cardId, ScheduleInfo scheduleInfo, Answers answer, TimeSpan answerTime);
+    /// <returns>The saved card or the reason why the review was skipped.</returns>
+    Task<ReviewCardResult> ReviewCardAsync(long cardId, ScheduleInfo scheduleInfo, Answers answer, TimeSpan answerTime);
     
     ///<summary>Updates scalars and syncs tags collection. DOES NOT WORK FOR NAV PROPERTIES LIKE Deck</summary>
     Task SaveEditedCard(CardEntity updated, CardAction action, AppDbContext? db = null);
@@ -64,6 +64,9 @@ public interface ICardService
     ///<summary>Unburies all cards that were buried at least 1 day ago.</summary>
     Task UnburyIfNextDay();
 }
+
+public readonly record struct ReviewCardResult(
+    CardEntity? SavedCard, string? SkipReason = null);
 
 public interface IDisplayControl
 {

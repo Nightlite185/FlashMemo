@@ -1,3 +1,6 @@
+using System.Windows.Markup;
+using System.Xml;
+using System.Xml.Schema;
 using FlashMemo.Model.Domain;
 using FlashMemo.Model.Persistence;
 using Microsoft.Extensions.Logging;
@@ -9,7 +12,7 @@ internal static class FlamePackageValidator
     private static readonly ReferenceEqualityComparer comparer
         = ReferenceEqualityComparer.Instance;
 
-    public static string? GetValidationError(UserEntity user, ILogger logger)
+    public static string? GetValidationError(UserEntity user, ILogger? logger = null)
     {
         if (user.Id <= 0 || string.IsNullOrWhiteSpace(user.Name) || user.Options is null ||
             user.Decks is null || user.Tags is null || user.CardLogs is null || user.DeckOptionPresets is null)
@@ -130,12 +133,43 @@ internal static class FlamePackageValidator
 
             if (Card.ValidateScheduling(card) is string error)
             {
-                logger.LogInvalidCardScheduling(card, error);
+                logger?.LogInvalidCardScheduling(card, error);
                 return $"Card {card.Id} in deck \"{card.Deck.Name}\": {error}";
             }
         }
 
+        return GetNoteValidationError(cards, logger);
+    }
+
+    private static string? GetNoteValidationError(IEnumerable<CardEntity> cards, ILogger? logger)
+    {
+        foreach (var card in cards)
+        {
+            var note = (StandardNote)card.Note;
+            string deckName = card.Deck.Name;
+            string? error = ValidateSide(note.FrontContent, "front", note.Id, deckName)
+                ?? ValidateSide(note.BackContent, "back", note.Id, deckName);
+
+            if (error is not null)
+                return error;
+        }
+
         return null;
+
+        string? ValidateSide(string? content, string side, long noteId, string deckName)
+        {
+            try
+            {
+                XamlValidator.Validate(content);
+                return null;
+            }
+            catch (Exception e) when (e is XmlException or XmlSchemaException or XamlParseException)
+            {
+                logger?.LogWarning(e, "Invalid rich-text content on the {Side} of note {NoteId} in deck {DeckName}",
+                    side, noteId, deckName);
+                return $"The {side} of note {noteId} in deck \"{deckName}\" contains rich-text content that FlashMemo can't restore.";
+            }
+        }
     }
 
     private static bool HasValidIds(IEnumerable<IEntity> entities)

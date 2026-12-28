@@ -510,36 +510,11 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     {
         string? error = FlamePackageValidator
             .GetValidationError(user, logger);
-        
-        if (error is not null)
-        {
-            dialogs.ShowError(error);
-            return false;
-        }
 
-        return TryValidateNotes(user);
-    }
-    private bool TryValidateNotes(UserEntity user)
-    {
-        var notes = user.Decks
-            .SelectMany(d => d.Cards)
-            .Select(c => c.Note)
-            .OfType<StandardNote>()
-            .Distinct();
+        if (error is null) return true;
 
-        var validation = net.TryUnsafeSync(() =>
-            {
-                foreach (var n in notes)
-                {
-                    XamlValidator.Validate(n.FrontContent);
-                    XamlValidator.Validate(n.BackContent);
-                }
-                return true;
-            },
-            actionTried: "validate the imported notes' rich-text content",
-            retry: false);
-
-        return validation.Success;
+        dialogs.ShowError(error);
+        return false;
     }
     private async Task<bool> ValidateHeader(FileStream stream)
     {

@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using FlashMemo.Helpers;
@@ -409,6 +410,55 @@ public sealed class FlamePackageTests : IDisposable
         await using var verify = destination.CreateDbContext();
         (await verify.Set<StandardNote>().SingleAsync()).FrontContent.Should().Be(front);
         dialogs.Verify(service => service.ShowWarning(It.IsAny<string>(), "Overwrite?", DialogButtons.YesNo), Times.Once);
+        dialogs.VerifyNoOtherCalls();
+    });
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Export_WhenNoteCannotBeRestored_PreservesTheLastUsableBackup(bool invalidFront) => Helpers.RunOnSta(async () =>
+    {
+        var profile = await CreateStoredGraph();
+        var deck = profile.Decks.Single(deck => deck.Name == "Root");
+        var note = (StandardNote)deck.Cards.Single().Note;
+        string originalFront = note.FrontContent;
+        string originalBack = note.BackContent;
+        users.Setup(repo => repo.GetWithEverything(profile.Id)).ReturnsAsync(profile);
+        var exporter = CreateExporter(users.Object);
+        (await exporter.TryExportFlame(profile.Id, PackagePath)).Should().BeTrue();
+        byte[] backup = await File.ReadAllBytesAsync(PackagePath);
+
+        var editor = new RichTextBox();
+        editor.Document.Blocks.Clear();
+        editor.Document.Blocks.Add(new Paragraph(new Hyperlink(new Run("Reference"))));
+        string unsupportedContent = XamlSerializer.ToXaml(editor.Document);
+        XamlSerializer.GetPlainText(unsupportedContent).Should().Be("Reference");
+        if (invalidFront)
+            note.FrontContent = unsupportedContent;
+        else
+            note.BackContent = unsupportedContent;
+
+        string side = invalidFront ? "front" : "back";
+        AllowOverwrite(DialogResult.Yes);
+        dialogs.Setup(service => service.ShowError(It.Is<string>(message =>
+            message.Contains($"{side} of note {note.Id} in deck \"{deck.Name}\"") &&
+            message.Contains("can't restore")), "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+
+        (await exporter.TryExportFlame(profile.Id, PackagePath)).Should().BeFalse();
+        (await File.ReadAllBytesAsync(PackagePath)).Should().Equal(backup);
+        directory.GetFiles().Select(file => file.FullName).Should().Equal(PackagePath);
+        session.Verify(cache => cache.UpdateLastExport(PackagePath), Times.Once);
+
+        using var destination = new FakeDbFactory();
+        var importer = Helpers.CreateImportService(destination, dialogs.Object);
+        var restored = await importer.TryReadFlameAsync(PackagePath);
+        restored.Should().NotBeNull();
+        (await importer.TryImportUserAsync(restored!)).Should().BeTrue();
+        await using var verify = destination.CreateDbContext();
+        var restoredNote = await verify.Set<StandardNote>().SingleAsync();
+        restoredNote.FrontContent.Should().Be(originalFront);
+        restoredNote.BackContent.Should().Be(originalBack);
+        dialogs.VerifyAll();
         dialogs.VerifyNoOtherCalls();
     });
 
@@ -884,8 +934,11 @@ public sealed class FlamePackageTests : IDisposable
                 throw new ArgumentException("Unknown test case.", nameof(problem));
         }
 
-        users.Setup(repo => repo.GetWithEverything(profile.Id)).ReturnsAsync(profile);
-        (await CreateExporter(users.Object).TryExportFlame(profile.Id, PackagePath)).Should().BeTrue();
+        // Construct the malformed package directly to exercise import validation.
+        await WritePackageJsonAsync(JsonSerializer.Serialize(profile, new JsonSerializerOptions
+        {
+            ReferenceHandler = ReferenceHandler.Preserve
+        }));
         dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains(expectedError)),
             "Error", DialogButtons.OK)).Returns(DialogResult.OK);
 
@@ -940,7 +993,9 @@ public sealed class FlamePackageTests : IDisposable
     public async Task Export_WhenReplacementIsShorter_WritesOneCompletePackage()
     {
         var original = CreateProfile(new string('x', 1024));
+        original.Id = 7;
         var replacement = CreateProfile("Short name");
+        replacement.Id = 7;
         users.SetupSequence(repo => repo.GetWithEverything(7))
             .ReturnsAsync(original)
             .ReturnsAsync(replacement);
@@ -1012,25 +1067,63 @@ public sealed class FlamePackageTests : IDisposable
         dialogs.VerifyNoOtherCalls();
     }
 
+    [Theory]
+    [InlineData("Missing card ID", "missing or duplicate card IDs")]
+    [InlineData("Mismatched note ID", "invalid note, tag or review log relationship")]
+    [InlineData("Missing learning stage", "missing a learning stage")]
+    public async Task Export_WhenProfileStateIsInvalid_KeepsTheExistingBackup(string problem, string expectedError)
+    {
+        var profile = await CreateStoredGraph();
+        users.Setup(repo => repo.GetWithEverything(profile.Id)).ReturnsAsync(profile);
+        var exporter = CreateExporter(users.Object);
+        (await exporter.TryExportFlame(profile.Id, PackagePath)).Should().BeTrue();
+        byte[] backup = await File.ReadAllBytesAsync(PackagePath);
+
+        var card = profile.Decks.Single(deck => deck.Name == "Root").Cards.Single();
+        switch (problem)
+        {
+            case "Missing card ID":
+                card.Id = 0;
+                break;
+            case "Mismatched note ID":
+                card.NoteId++;
+                break;
+            case "Missing learning stage":
+                card.State = CardState.Learning;
+                card.Due = DateTime.Today;
+                break;
+            default:
+                throw new ArgumentException("Unknown test case.", nameof(problem));
+        }
+
+        AllowOverwrite(DialogResult.Yes);
+        dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains(expectedError)),
+            "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+
+        (await exporter.TryExportFlame(profile.Id, PackagePath)).Should().BeFalse();
+        (await File.ReadAllBytesAsync(PackagePath)).Should().Equal(backup);
+        directory.GetFiles().Select(file => file.FullName).Should().Equal(PackagePath);
+        session.Verify(cache => cache.UpdateLastExport(PackagePath), Times.Once);
+        dialogs.VerifyAll();
+        dialogs.VerifyNoOtherCalls();
+    }
+
     [Fact]
     public async Task Export_WhenSerializationFails_KeepsTheExistingBackupAndDeletesTheTemporaryFile()
     {
         await WritePackageJsonAsync("{\"Name\":\"Previous backup\"}");
         byte[] backup = await File.ReadAllBytesAsync(PackagePath);
         AllowOverwrite(DialogResult.Yes);
-        dialogs.Setup(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.OK))
-            .Returns(DialogResult.OK);
+        dialogs.Setup(service => service.ShowError(It.Is<string>(message => message.Contains("write the loaded user data")),
+            "Error", DialogButtons.OK)).Returns(DialogResult.OK);
 
         // Fill the JSON buffer before the non-finite multiplier makes serialization fail.
-        var profile = CreateProfile(new string('x', 64 * 1024));
-        profile.DeckOptionPresets.Add(new DeckOptionsEntity
-        {
-            Name = "Invalid preset",
-            Scheduling = new DeckOptionsEntity.SchedulingOpt { GoodMultiplier = double.NaN }
-        });
-        users.Setup(repo => repo.GetWithEverything(7)).ReturnsAsync(profile);
+        var profile = await CreateStoredGraph();
+        profile.Name = new string('x', 64 * 1024);
+        profile.DeckOptionPresets.Single().Scheduling.GoodMultiplier = double.NaN;
+        users.Setup(repo => repo.GetWithEverything(profile.Id)).ReturnsAsync(profile);
 
-        (await CreateExporter(users.Object).TryExportFlame(7, PackagePath)).Should().BeFalse();
+        (await CreateExporter(users.Object).TryExportFlame(profile.Id, PackagePath)).Should().BeFalse();
 
         (await File.ReadAllBytesAsync(PackagePath)).Should().Equal(backup);
         directory.GetFiles().Should().ContainSingle(file => file.FullName == PackagePath);

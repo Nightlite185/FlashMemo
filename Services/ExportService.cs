@@ -33,6 +33,9 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
 
         if (!userLoad.Success) return false;
 
+        if (!ValidateFlame(userLoad.Value))
+            return false;
+
         bool written = await net.TryUnsafe(
             () => WriteJsonAsync(userLoad.Value, path),
             actionTried: "write the loaded user data to given path.",
@@ -42,6 +45,24 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
         if (!written) return false;
         
         lastSession.UpdateLastExport(path);
+        return true;
+    }
+
+    private bool ValidateFlame(UserEntity user)
+    {
+        var validation = net.TryUnsafeSync(
+            () => FlamePackageValidator.GetValidationError(user),
+            actionTried: "check that the profile can be restored",
+            retry: false);
+
+        if (!validation.Success) return false;
+
+        if (validation.Value is string profileError)
+        {
+            dialogs.ShowError(profileError);
+            return false;
+        }
+
         return true;
     }
 

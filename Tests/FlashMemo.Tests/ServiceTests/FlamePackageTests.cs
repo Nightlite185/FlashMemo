@@ -297,10 +297,11 @@ public sealed class FlamePackageTests : IDisposable
         dialogs.VerifyNoOtherCalls();
     }
 
-    [Fact]
-    public async Task ExportThenImport_PreservesOverlappingTagAssignments()
+    [Theory]
+    [InlineData(12)]
+    [InlineData(128)]
+    public async Task ExportThenImport_PreservesOverlappingTagAssignments(int cardCount)
     {
-        const int cardCount = 8;
         using var database = new FakeDbFactory();
         await new TestsDbSeeder(database).SeedDefault();
         var repo = new UserRepo(database);
@@ -327,12 +328,17 @@ public sealed class FlamePackageTests : IDisposable
         var restored = await repo.GetWithEverything(imported.Id);
         var cards = restored.Decks.Single().Cards;
         cards.Should().HaveCount(cardCount);
-        restored.Tags.Should().HaveCount(tags.Length);
+        var restoredTags = restored.Tags.ToDictionary(tag => tag.Name);
+        restoredTags.Should().HaveCount(tags.Length);
         for (int i = 0; i < cardCount; i++)
         {
             string front = serializer.Deserialize($"Question {i}", "Answer").FrontContent;
             var card = cards.Single(c => ((StandardNote)c.Note).FrontContent == front);
-            card.Tags.Select(t => t.Name).Should().BeEquivalentTo(tags[i].Name, tags[i + 1].Name);
+            var firstTag = restoredTags[tags[i].Name];
+            var secondTag = restoredTags[tags[i + 1].Name];
+            card.Tags.Should().HaveCount(2);
+            card.Tags.Should().Contain(tag => ReferenceEquals(tag, firstTag));
+            card.Tags.Should().Contain(tag => ReferenceEquals(tag, secondTag));
         }
         dialogs.VerifyNoOtherCalls();
     }
@@ -556,7 +562,8 @@ public sealed class FlamePackageTests : IDisposable
         remaining.Id.Should().Be(card.Id);
         remaining.Note.Id.Should().Be(card.NoteId);
         restored.CardLogs.Should().ContainSingle().Which.Card.Should().BeSameAs(remaining);
-        restored.Tags.Should().ContainSingle().Which.Cards.Should().ContainSingle().Which.Should().BeSameAs(remaining);
+        var tag = restored.Tags.Should().ContainSingle().Which;
+        remaining.Tags.Should().ContainSingle().Which.Should().BeSameAs(tag);
         dialogs.VerifyNoOtherCalls();
     }
 
@@ -590,7 +597,8 @@ public sealed class FlamePackageTests : IDisposable
         var card = stored.Decks.SelectMany(d => d.Cards).Should().ContainSingle().Which;
         card.Note.Id.Should().Be((await verify.Set<Note>().SingleAsync()).Id);
         stored.CardLogs.Should().ContainSingle().Which.Card.Should().BeSameAs(card);
-        stored.Tags.Should().ContainSingle().Which.Cards.Should().ContainSingle().Which.Should().BeSameAs(card);
+        var tag = stored.Tags.Should().ContainSingle().Which;
+        card.Tags.Should().ContainSingle().Which.Should().BeSameAs(tag);
         dialogs.Verify(service => service.ShowError(It.IsAny<string>(), "Error", DialogButtons.RetryCancel), Times.Once);
         dialogs.VerifyNoOtherCalls();
     }
@@ -835,11 +843,11 @@ public sealed class FlamePackageTests : IDisposable
     [InlineData("Different card owner", "invalid profile or deck relationship")]
     [InlineData("Wrong parent ID", "invalid parent or child relationship")]
     [InlineData("Missing preset", "preset outside the profile")]
-    [InlineData("Card outside decks", "invalid profile or card relationship")]
+    [InlineData("Different tag owner", "A tag belongs to a different profile")]
     [InlineData("Missing log card", "invalid profile or card relationship")]
     [InlineData("Duplicate card ID", "duplicate card IDs")]
     [InlineData("Mismatched note ID", "invalid note, tag or review log relationship")]
-    [InlineData("Missing tag back-reference", "invalid note, tag or review log relationship")]
+    [InlineData("Tag outside profile", "invalid note, tag or review log relationship")]
     [InlineData("Missing log back-reference", "invalid profile or card relationship")]
     [InlineData("Missing child back-reference", "invalid parent or child relationship")]
     [InlineData("Missing preset back-reference", "invalid preset assignment")]
@@ -899,8 +907,8 @@ public sealed class FlamePackageTests : IDisposable
             case "Missing preset":
                 profile.DeckOptionPresets.Clear();
                 break;
-            case "Card outside decks":
-                profile.Tags.Single().Cards.Add(new CardEntity { Id = card.Id });
+            case "Different tag owner":
+                profile.Tags.Single().UserId++;
                 break;
             case "Missing log card":
                 profile.CardLogs.Single().Card = null;
@@ -908,8 +916,8 @@ public sealed class FlamePackageTests : IDisposable
             case "Mismatched note ID":
                 card.NoteId++;
                 break;
-            case "Missing tag back-reference":
-                profile.Tags.Single().Cards.Clear();
+            case "Tag outside profile":
+                profile.Tags.Clear();
                 break;
             case "Missing log back-reference":
                 card.CardLogs.Clear();
@@ -1337,11 +1345,9 @@ public sealed class FlamePackageTests : IDisposable
         user.Tags.Should().HaveCount(2).And.OnlyContain(tag =>
             tag.UserId == user.Id && ReferenceEquals(tag.User, user));
         var shared = user.Tags.Single(tag => tag.Name == "Shared tag");
-        var unused = user.Tags.Single(tag => tag.Name == "Unused tag");
+        user.Tags.Should().Contain(tag => tag.Name == "Unused tag");
         first.Tags.Should().ContainSingle().Which.Should().BeSameAs(shared);
         second.Tags.Should().ContainSingle().Which.Should().BeSameAs(shared);
-        shared.Cards.Select(card => card.Id).Should().BeEquivalentTo(new[] { first.Id, second.Id });
-        unused.Cards.Should().BeEmpty();
 
         user.CardLogs.Should().HaveCount(2).And.OnlyContain(log =>
             log.UserId == user.Id && ReferenceEquals(log.User, user));

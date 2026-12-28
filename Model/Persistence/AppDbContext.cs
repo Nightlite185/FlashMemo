@@ -124,6 +124,26 @@ namespace FlashMemo.Model.Persistence
                     .IsUnique();
             });
 
+            // The empty WithMany() makes this many-to-many with CardEntity.Tags as
+            // the only navigation. Packages follow the relationship from card to tag.
+            mb.Entity<CardEntity>()
+                .HasMany(card => card.Tags)
+                .WithMany()
+                // EF represents each row in the existing join table as a dictionary of columns.
+                .UsingEntity<Dictionary<string, object>>(
+                    "CardEntityTag",
+                    // An assignment links one tag and one card. Each can have many assignments.
+                    // TagsId references Tags.Id. Deleting a tag removes its assignment rows.
+                    tag => tag.HasOne<Tag>().WithMany()
+                        .HasForeignKey("TagsId")
+                        .OnDelete(DeleteBehavior.Cascade),
+                    // CardsId references Cards.Id. Deleting a card removes its assignment rows.
+                    card => card.HasOne<CardEntity>().WithMany()
+                        .HasForeignKey("CardsId")
+                        .OnDelete(DeleteBehavior.Cascade),
+                    // The ID pair is the primary key, so each tag can be assigned to a card once.
+                    join => join.HasKey("CardsId", "TagsId"));
+
             mb.Entity<CardLog>()
                 .ToTable("CardLogs");
         }

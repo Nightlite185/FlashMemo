@@ -19,8 +19,7 @@ public sealed class MappingProfile: Profile
         CreateMap<StandardNote, StandardNote>()
             .ForMember(note => note.HashedContent, opt => opt.AllowNull());
         CreateMap<Tag, Tag>()
-            .ForMember(tag => tag.User, opt => opt.Ignore())
-            .ForMember(tag => tag.Cards, opt => opt.Ignore());
+            .ForMember(tag => tag.User, opt => opt.Ignore());
         CreateMap<CardEntity, CardEntity>()
             // Keep deck metadata without mapping Deck's IEnumerable<CardEntity> graph.
             // Edit operations replace this reference; they do not modify the deck itself.

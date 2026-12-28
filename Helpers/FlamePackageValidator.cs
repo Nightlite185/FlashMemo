@@ -100,12 +100,11 @@ internal static class FlamePackageValidator
 
         foreach (var tag in tags)
         {
-            if (string.IsNullOrWhiteSpace(tag.Name) || tag.Cards is null)
+            if (string.IsNullOrWhiteSpace(tag.Name))
                 return "A tag is missing required data.";
 
-            if (tag.UserId != user.Id || !ReferenceEquals(tag.User, user) ||
-                tag.Cards.Any(card => !cards.Contains(card) || card.Tags?.Contains(tag) != true))
-                return "A tag has an invalid profile or card relationship.";
+            if (tag.UserId != user.Id || !ReferenceEquals(tag.User, user))
+                return "A tag belongs to a different profile.";
         }
 
         foreach (var log in logs)
@@ -124,7 +123,7 @@ internal static class FlamePackageValidator
                 return "A card is missing required data.";
 
             if (card.NoteId != note.Id ||
-                card.Tags.Any(tag => !tags.Contains(tag) || !tag.Cards.Contains(card)) ||
+                card.Tags.Any(tag => !tags.Contains(tag)) ||
                 card.CardLogs.Any(log => !logs.Contains(log) || !ReferenceEquals(log.Card, card)))
                 return "A card has an invalid note, tag or review log relationship.";
 

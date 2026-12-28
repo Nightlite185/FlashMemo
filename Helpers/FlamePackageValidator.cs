@@ -14,6 +14,9 @@ internal static class FlamePackageValidator
             user.Decks is null || user.Tags is null || user.CardLogs is null || user.DeckOptionPresets is null)
             return "The profile is missing required data.";
 
+        if (user.Options.DayStartOffset > UserOptions.MaxDayStartOffset)
+            return $"The profile's day start must be between 0 and {UserOptions.MaxDayStartOffset} hours after midnight.";
+
         if (!HasValidIds(user.Decks) || !HasValidIds(user.Tags) ||
             !HasValidIds(user.CardLogs) || !HasValidIds(user.DeckOptionPresets))
             return "The profile contains missing or duplicate entity IDs.";

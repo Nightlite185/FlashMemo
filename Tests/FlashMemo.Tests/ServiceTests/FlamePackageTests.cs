@@ -1029,6 +1029,31 @@ public sealed class FlamePackageTests : IDisposable
         session.Verify(cache => cache.UpdateLastExport(It.IsAny<string>()), Times.Never);
     }
 
+    [Fact]
+    public async Task Import_RejectsDayStartAfterNoonAndKeepsExistingProfileAvailable()
+    {
+        using var database = new FakeDbFactory();
+        var repo = new UserRepo(database);
+        var existing = await repo.CreateNew(CreateProfile("Existing profile"));
+        var imported = await CreateStoredGraph();
+        imported.Options = imported.Options with { DayStartOffset = UserOptions.MaxDayStartOffset + 1 };
+
+        const string error = "The profile's day start must be between 0 and 12 hours after midnight.";
+        dialogs.Setup(service => service.ShowError(error, "Error", DialogButtons.OK)).Returns(DialogResult.OK);
+        var importer = Helpers.CreateImportService(database, dialogs.Object);
+
+        (await importer.TryImportUserAsync(imported)).Should().BeFalse();
+
+        var options = new UserOptionsService(database);
+        var counter = new CountingService(database, Mock.Of<IDeckOptionsService>(), options);
+        var builder = new UserVMBuilder(database, repo, counter);
+        (await builder.BuildAllCounted()).Should().ContainSingle(user => user.Id == existing.Id)
+            .Which.Name.Should().Be(existing.Name);
+        (await repo.GetAllAsync()).Should().ContainSingle().Which.Options.Should().Be(existing.Options);
+        dialogs.VerifyAll();
+        dialogs.VerifyNoOtherCalls();
+    }
+
     private async Task WritePackageJsonAsync(string json, byte version = IExportService.FlameVersion)
     {
         await using var stream = File.Create(PackagePath);

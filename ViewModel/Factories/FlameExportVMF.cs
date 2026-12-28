@@ -10,12 +10,22 @@ public class FlameExportVMF(IExportService expService, ILastSessionService lastS
 {
     public FlameExportVM Create(Action cancel, UserVM user)
     {
-        string dir = TransferPath.GetDefaultDirectory(lastSession.LastExportDir);
+        string dir = TransferPath.GetDefaultDirectory(
+            lastSession.LastExportDir);
+            
+        const char fullwidthSlash = '\uFF0F';
 
-        string fileName = $"'{user.Name}' export.flamepkg";
-        
+        string filenamePart = user.Name
+            .Replace('\\', fullwidthSlash)
+            .Replace('/', fullwidthSlash);
+
+        foreach (char invalidChar in Path.GetInvalidFileNameChars())
+            filenamePart = filenamePart.Replace(invalidChar, '_');
+
+        string fileName = $"'{filenamePart}' export.flamepkg";
         string initialPath = Path.Combine(dir, fileName);
-
-        return new(expService, cancel, user, initialPath);
+        
+        return new(expService, cancel,
+            user, initialPath);
     }
-}
+} 

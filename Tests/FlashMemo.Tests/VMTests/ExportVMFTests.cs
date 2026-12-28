@@ -43,6 +43,22 @@ public class ExportVMFTests
         }
     }
 
+    [Theory]
+    [InlineData("AC/DC", "AC\uFF0FDC")]
+    [InlineData(@"AC\DC", "AC\uFF0FDC")]
+    [InlineData("A:B?", "A_B_")]
+    public void PackageExport_SuggestsAFileInsideRememberedDirectory(string profileName, string filenamePart)
+    {
+        string directory = Path.TrimEndingDirectorySeparator(Path.GetTempPath());
+        var session = Mock.Of<ILastSessionService>(service => service.LastExportDir == directory);
+        var profile = new UserVM(new UserEntity { Id = 7, Name = profileName }, default);
+        var package = new FlameExportVMF(Mock.Of<IExportService>(), session).Create(() => { }, profile);
+
+        Path.GetDirectoryName(package.MyPath).Should().Be(directory);
+        Path.GetFileName(package.MyPath).Should().Be($"'{filenamePart}' export.flamepkg");
+        profile.Name.Should().Be(profileName);
+    }
+
     [Fact]
     public async Task TryCreateAsync_NoCardsShowsInformationWithoutCreatingPopup()
     {

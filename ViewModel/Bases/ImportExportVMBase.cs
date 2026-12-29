@@ -113,7 +113,7 @@ public abstract partial class ImportExportVMBase(Action cancel, string initialPa
         };
 
         if (expectedExtension is not null && !string.Equals(
-            Path.GetExtension(fileName), expectedExtension, 
+            Path.GetExtension(fileName), expectedExtension,
             StringComparison.OrdinalIgnoreCase))
                 return new ValidationResult($"The filename must end in {expectedExtension}.");
 

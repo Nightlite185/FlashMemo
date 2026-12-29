@@ -135,7 +135,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             return null;
 
         var (rows, totalRows, invalidColumn) = parsed;
-        
+
         if (invalidColumn is not null)
         {
             string message = $"The CSV has an invalid value in the '{invalidColumn}' column.";
@@ -462,7 +462,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         {
             deck.Id = 0;
             deck.UserId = 0;
-            
+
             if (deck.ParentDeck is not null && deck.ParentDeckId is not null)
                 deck.ParentDeckId = 0;
 
@@ -485,7 +485,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
             {
                 card.Id = 0;
                 card.UserId = 0;
-                card.DeckId = 0;   
+                card.DeckId = 0;
                 card.NoteId = 0;
                 card.Note.Id = 0;
             }
@@ -503,7 +503,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
                 opt.UserId = 0;
             }
         }
-    
+
         return true;
     }
     private async Task<bool> ValidateFlameAsync(UserEntity user)
@@ -548,7 +548,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     #region Shared private helpers
     private void NoCardsFoundDialog() => dialogs.ShowInfo(
         "File at given path doesn't have any cards to import.");
-    
+
     private bool AssertValidPath(string path, string format)
     {
         if (!Path.IsPathFullyQualified(path.AsSpan()))
@@ -573,10 +573,10 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
 
         return true;
     }
-    
+
     private static bool HasNoteContent(string? front, string? back)
         => !string.IsNullOrWhiteSpace(front) && !string.IsNullOrWhiteSpace(back);
-   
+
     private StandardNote CreateImportedNote(string front, string back)
     {
         var plainNote = StandardNote.CreateHashless(front, back);
@@ -586,11 +586,11 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         note.HashedContent = plainNote.HashedContent;
         return note;
     }
-    
+
     private async Task<string?> ReadImportText(string path)
     {
         byte[] bytes = await File.ReadAllBytesAsync(path);
-        
+
         // if the path was valid and we managed to read it, update it rn.
         // contents and validation dont matter.
         lastSession.UpdateLastImport(path);
@@ -602,13 +602,13 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
         }
 
         var bom = Encoding.UTF8.Preamble;
-        int start = bytes.AsSpan().StartsWith(bom) 
+        int start = bytes.AsSpan().StartsWith(bom)
             ? bom.Length : 0;
 
         return Encoding.UTF8.GetString(
             bytes.AsSpan(start));
     }
-    
+
     private async Task<bool> TryAddCards(AppDbContext db, IEnumerable<CardEntity> cards, bool retrySave)
     {
         var staged = await net.TryUnsafe(

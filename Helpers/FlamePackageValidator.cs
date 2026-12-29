@@ -46,7 +46,7 @@ internal static class FlamePackageValidator
             if (deck.UserId != user.Id || !ReferenceEquals(deck.User, user))
                 return "A deck belongs to a different profile.";
 
-            if (deck.ParentDeckId != deck.ParentDeck?.Id || 
+            if (deck.ParentDeckId != deck.ParentDeck?.Id ||
                 (deck.ParentDeck is not null &&
                 (!decks.Contains(deck.ParentDeck) || deck.ParentDeck.ChildrenDecks?.Contains(deck, comparer) != true)) ||
                 deck.ChildrenDecks.Any(child => !decks.Contains(child) || !ReferenceEquals(child.ParentDeck, deck)))

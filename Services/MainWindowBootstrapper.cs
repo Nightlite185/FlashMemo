@@ -39,7 +39,7 @@ public class MainWindowBootstrapper(IServiceProvider sp, ILastSessionService lss
             
             // Let the Closing event finish before saving and requesting application shutdown.
             await Task.Yield();
-            
+
             if (App.IsFatalShutdownStarted)
                 return;
 

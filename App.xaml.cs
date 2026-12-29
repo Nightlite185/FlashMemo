@@ -90,7 +90,7 @@ public partial class App : Application
     protected override async void OnStartup(StartupEventArgs e)
     {
         string? importPath = e.Args.FirstOrDefault();
-        
+
         if (importPath is not null && !Path.IsPathFullyQualified(importPath))
         {
             DialogService.ShowError("Open the package in File Explorer or give FlashMemo its full file path.");
@@ -158,7 +158,7 @@ public partial class App : Application
 
         catch (OperationCanceledException)
         when (stopping.IsCancellationRequested) { }
-        
+
         catch (Exception e)
         {
             new StartupLogger().LogError(e,
@@ -187,7 +187,7 @@ public partial class App : Application
         // A second launch can connect while the primary instance is still starting.
         try { await firstWindowLoaded.Task.WaitAsync(stoppingToken); }
 
-        catch (OperationCanceledException) 
+        catch (OperationCanceledException)
         when (stoppingToken.IsCancellationRequested)
         { return; }
 

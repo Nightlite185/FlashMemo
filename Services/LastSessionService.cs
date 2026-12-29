@@ -68,7 +68,7 @@ public class LastSessionService(IDbContextFactory<AppDbContext> factory, ILogger
     public async Task TryLoadUserCacheAsync(long userId)
     {
         UserSessionCache? loadedCache = null;
-        
+
         try
         {
             await using var db = GetDb;

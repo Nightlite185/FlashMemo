@@ -23,17 +23,17 @@ internal static class XamlValidator
         using var text = new StringReader(xaml);
         using var reader = XmlReader.Create(text, new XmlReaderSettings
         {
-            // rejects XML document type definitions (DTDs). 
-            // These can declare entities that expand into text, 
+            // rejects XML document type definitions (DTDs).
+            // These can declare entities that expand into text,
             // reference external files or consume excessive memory
             DtdProcessing = DtdProcessing.Prohibit,
 
-            // prevents the XML reader from accessing external resources, 
+            // prevents the XML reader from accessing external resources,
             // such as local files or network locations.
             XmlResolver = null
         });
-        
-        var doc = XDocument.Load(reader, 
+
+        var doc = XDocument.Load(reader,
             LoadOptions.PreserveWhitespace);
 
         if (doc.Root?.Name != XName.Get("FlowDocument", PresentationNamespace))

@@ -83,7 +83,7 @@ internal static class FileDialogFactory
         }
 
         string? directory = Path.GetDirectoryName(path);
-        
+
         if (Directory.Exists(directory))
             dialog.InitialDirectory = directory;
 

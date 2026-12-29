@@ -50,7 +50,7 @@ public class MainVMTests
     [Fact]
     public async Task PreparingCreateCard_BlocksNavigationWhileItsDeckIsStillLoading()
     {
-        var completion = new TaskCompletionSource<Deck>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var completion = new TaskCompletionSource<Deck?>(TaskCreationOptions.RunContinuationsAsynchronously);
         var decks = new Mock<IDeckRepo>();
         decks.Setup(repo => repo.GetFirst(7)).Returns(completion.Task);
         var vm = new MainVM(Mock.Of<ILastSessionService>(), decks.Object, Mock.Of<IVMEventBus>(), 7,

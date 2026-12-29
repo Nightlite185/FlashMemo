@@ -144,7 +144,7 @@ public partial class ReviewVM(ICardService cardService, ICardQueryService cardQu
 
         dialogs.ShowWarning(
             $"Skipped card {card.Id}. {reason}", "Card skipped");
-        
+
         if (CurrentCard == card)
             ShowNextCard();
     }
@@ -222,7 +222,7 @@ public partial class ReviewVM(ICardService cardService, ICardQueryService cardQu
                 return;
             }
         }
-        
+
         finally
         {
             IsSavingReview = false;
@@ -235,11 +235,11 @@ public partial class ReviewVM(ICardService cardService, ICardQueryService cardQu
         {
             var reviewed = result.Value.SavedCard
                 ?? throw new InvalidOperationException("The saved review did not return a card.");
-                
+
             UpdateOnReview(reviewed, current);
             ShowNextCard();
         }
-        
+
         catch (Exception exception)
         {
             //* The write already succeeded. End this session rather than offering another save.

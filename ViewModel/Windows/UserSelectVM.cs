@@ -154,7 +154,7 @@ public partial class UserSelectVM(IUserRepo userRepo, IUserVMBuilder userVMBuild
     private async Task CreateUser()
     {
         string name = NewUsernameField;
-        
+
         if (!CanCreateUser || !ValidateName(name))
             return;
 

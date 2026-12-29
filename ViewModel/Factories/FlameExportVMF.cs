@@ -12,7 +12,7 @@ public class FlameExportVMF(IExportService expService, ILastSessionService lastS
     {
         string dir = TransferPath.GetDefaultDirectory(
             lastSession.LastExportDir);
-            
+
         const char fullwidthSlash = '\uFF0F';
 
         string filenamePart = user.Name
@@ -24,8 +24,8 @@ public class FlameExportVMF(IExportService expService, ILastSessionService lastS
 
         string fileName = $"'{filenamePart}' export.flamepkg";
         string initialPath = Path.Combine(dir, fileName);
-        
+
         return new(expService, cancel,
             user, initialPath);
     }
-} 
+}

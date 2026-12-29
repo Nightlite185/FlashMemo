@@ -28,7 +28,7 @@ public class Card: ICard
     #endregion
 
     #region Methods
-    /// <returns><see langword="true"/> if the schedule was applied in memory; 
+    /// <returns><see langword="true"/> if the schedule was applied in memory;
     /// <see langword="false"/> if the card is due on a future day.</returns>
     public bool Review(ScheduleInfo s)
     {

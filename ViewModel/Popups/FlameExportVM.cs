@@ -16,7 +16,7 @@ public partial class FlameExportVM(IExportService expService, Action cancel, Use
 
         bool success = await expService
             .TryExportFlame(user.Id, path);
-        
+
         if (success) Close(
             $"Successfully exported {user.Name}'s whole collection to a .flamePKG file!");
     }

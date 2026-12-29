@@ -43,7 +43,7 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
         );
 
         if (!written) return false;
-        
+
         lastSession.UpdateLastExport(path);
         return true;
     }
@@ -74,7 +74,7 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
         return TryExportAsync(path, userId, deckIds, FileFormat.txt,
             cards => PrepareTxt(cards, fieldSeparator, noteSeparator));
     }
-    
+
     private string? PrepareTxt(IEnumerable<CardEntity> cards, string fieldSeparator, char noteSeparator)
     {
         var content = new StringBuilder();
@@ -106,7 +106,7 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
 
         return content.ToString();
     }
-    
+
     private static bool HasTxtSeparatorConflict(string record, StandardNote note, string fieldSeparator, char noteSeparator)
     {
         if (noteSeparator == '\n')
@@ -118,7 +118,7 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
             || note.BackContent.Contains(fieldSeparator, StringComparison.Ordinal);
     }
     #endregion
-    
+
     #region .CSV export methods
     /// <inheritdoc/>
     public Task<int?> TryExportCsvAsync(string path, long userId, ICollection<long> deckIds,
@@ -135,7 +135,7 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
         return TryExportAsync(path, userId, deckIds, FileFormat.csv,
             cards => PrepareCsv(cards, paths, columns));
     }
-    
+
     private string PrepareCsv(IEnumerable<CardEntity> cards, IReadOnlyDictionary<long, string> deckPaths,
         IEnumerable<CsvExportColumn> columns)
     {

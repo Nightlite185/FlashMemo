@@ -81,7 +81,7 @@ public class WindowService(IServiceProvider sp, BrowseVMF browseVMF, CardEditorV
                 DialogService.ShowInfo(
                     "Finish what you're doing in the profile chooser, then open the package file again.");
             }
-            
+
             return;
         }
 
@@ -112,13 +112,13 @@ public class WindowService(IServiceProvider sp, BrowseVMF browseVMF, CardEditorV
         var windows = GetOtherWindows().ToArray();
         if (windows.Length == 0) return false;
 
-        BringForward(windows.FirstOrDefault(w => w.IsActive) 
+        BringForward(windows.FirstOrDefault(w => w.IsActive)
             ?? windows.LastOrDefault(w => w.IsVisible));
-        
+
         DialogService.ShowWarning(
             title: "Close other windows",
             message: "Save your changes and close the other FlashMemo windows, then open the package file again.");
-        
+
         return true;
     }
 

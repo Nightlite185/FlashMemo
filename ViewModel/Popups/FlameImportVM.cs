@@ -8,7 +8,7 @@ using Microsoft.Extensions.Logging;
 namespace FlashMemo.ViewModel.Popups;
 
 public partial class FlameImportVM(IImportService importServ, Action cancel, IDialogService dialogs,
-                                    IUserVMBuilder userBuilder, ILogger<FlameImportVM> logger, 
+                                    IUserVMBuilder userBuilder, ILogger<FlameImportVM> logger,
                                     Func<string, bool> isUnique,
                                     Action<UserVM>? onSuccess = null, string path = "")
                                     : FlamePackageVMBase(cancel, path)
@@ -34,7 +34,7 @@ public partial class FlameImportVM(IImportService importServ, Action cancel, IDi
         string path = MyPath;
 
         var user = await importServ.TryReadFlameAsync(path);
-        
+
         if (user is null || !ValidateApplyName(user))
             return;
 

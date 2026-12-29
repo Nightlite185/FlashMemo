@@ -383,7 +383,7 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     {
         return await net.TryUnsafe(async () =>
         {
-            if (!ValidateFlame(user))
+            if (!await ValidateFlameAsync(user))
                 return false;
 
             await using var db = GetDb;
@@ -506,10 +506,10 @@ public class ImportService(IDbContextFactory<AppDbContext> dbFactory, IDialogSer
     
         return true;
     }
-    private bool ValidateFlame(UserEntity user)
+    private async Task<bool> ValidateFlameAsync(UserEntity user)
     {
-        string? error = FlamePackageValidator
-            .GetValidationError(user, logger);
+        string? error = await FlamePackageValidator
+            .GetValidationErrorAsync(user, logger);
 
         if (error is null) return true;
 

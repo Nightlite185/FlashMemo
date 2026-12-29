@@ -33,7 +33,7 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
 
         if (!userLoad.Success) return false;
 
-        if (!ValidateFlame(userLoad.Value))
+        if (!await ValidateFlameAsync(userLoad.Value))
             return false;
 
         bool written = await net.TryUnsafe(
@@ -48,10 +48,10 @@ public class ExportService(INoteSerializer serializer, ICardQueryService cardQSe
         return true;
     }
 
-    private bool ValidateFlame(UserEntity user)
+    private async Task<bool> ValidateFlameAsync(UserEntity user)
     {
-        var validation = net.TryUnsafeSync(
-            () => FlamePackageValidator.GetValidationError(user),
+        var validation = await net.TryUnsafe(
+            () => FlamePackageValidator.GetValidationErrorAsync(user),
             actionTried: "check that the profile can be restored",
             retry: false);
 

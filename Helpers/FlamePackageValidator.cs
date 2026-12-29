@@ -12,7 +12,10 @@ internal static class FlamePackageValidator
     private static readonly ReferenceEqualityComparer comparer
         = ReferenceEqualityComparer.Instance;
 
-    public static string? GetValidationError(UserEntity user, ILogger? logger = null)
+    public static Task<string?> GetValidationErrorAsync(UserEntity user, ILogger? logger = null)
+        => Task.Run(() => GetValidationError(user, logger));
+
+    private static string? GetValidationError(UserEntity user, ILogger? logger)
     {
         if (user.Id <= 0 || string.IsNullOrWhiteSpace(user.Name) || user.Options is null ||
             user.Decks is null || user.Tags is null || user.CardLogs is null || user.DeckOptionPresets is null)

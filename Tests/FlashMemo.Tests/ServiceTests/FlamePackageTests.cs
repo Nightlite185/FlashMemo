@@ -3,6 +3,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Windows.Controls;
 using System.Windows.Documents;
+using System.Windows.Threading;
 using FlashMemo.Helpers;
 using FlashMemo.Model;
 using FlashMemo.Model.Domain;
@@ -27,6 +28,60 @@ public sealed class FlamePackageTests : IDisposable
     private readonly Mock<IUserRepo> users = new(MockBehavior.Strict);
     private readonly Mock<ILastSessionService> session = new();
     private string PackagePath => Path.Combine(directory.FullName, "profile.flamePKG");
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task Transfer_ValidatesOffDispatcherAndShowsErrorsOnDispatcher(bool export) => Helpers.RunOnSta(async () =>
+    {
+        var dispatcher = Dispatcher.CurrentDispatcher;
+        var validationStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseValidation = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var profile = CreateProfile("Invalid profile");
+        profile.Id = 1;
+
+        var logs = new Mock<ICollection<CardLog>>(MockBehavior.Strict);
+        IEnumerable<CardLog> invalidLogs = [new CardLog()];
+        logs.Setup(collection => collection.GetEnumerator()).Returns(() =>
+        {
+            bool isBackground = !dispatcher.CheckAccess();
+            validationStarted.TrySetResult(isBackground);
+            // Let inline validation finish so a regression fails the assertion below.
+            if (isBackground)
+                releaseValidation.Task.GetAwaiter().GetResult();
+
+            return invalidLogs.GetEnumerator();
+        });
+        profile.CardLogs = logs.Object;
+
+        const string error = "The profile contains missing or duplicate entity IDs.";
+        dialogs.Setup(service => service.ShowError(error, "Error", DialogButtons.OK))
+            .Callback(() => dispatcher.VerifyAccess())
+            .Returns(DialogResult.OK);
+        users.Setup(service => service.GetWithEverything(profile.Id)).ReturnsAsync(profile);
+        var database = new Mock<IDbContextFactory<AppDbContext>>(MockBehavior.Strict);
+        var importer = Helpers.CreateImportService(database.Object, dialogs.Object);
+        var exporter = CreateExporter(users.Object);
+
+        Task<bool> transfer = export
+            ? exporter.TryExportFlame(profile.Id, PackagePath)
+            : importer.TryImportUserAsync(profile);
+        try
+        {
+            (await validationStarted.Task.WaitAsync(TimeSpan.FromSeconds(10))).Should().BeTrue();
+            await dispatcher.InvokeAsync(() => transfer.IsCompleted.Should().BeFalse());
+        }
+        finally
+        {
+            releaseValidation.TrySetResult();
+        }
+
+        (await transfer).Should().BeFalse();
+        dialogs.VerifyAll();
+        dialogs.VerifyNoOtherCalls();
+        database.VerifyNoOtherCalls();
+        File.Exists(PackagePath).Should().BeFalse();
+    });
 
     [Fact]
     public async Task ExportThenImport_PreservesSharedReferencesAndCycles()

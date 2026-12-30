@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using FlashMemo.ViewModel.Wrappers;
 using FlashMemo.ViewModel.Windows;
 
@@ -25,6 +26,17 @@ public partial class BrowseWindow : Window, IViewFor<BrowseVM>
 
     private readonly List<BrowseColumnSpec> columnSpecs = [];
     private readonly Dictionary<DataGridColumn, BrowseColumnSpec> specByColumn = [];
+    private readonly ToolTip statusFilterToolTip = new()
+    {
+        Placement = PlacementMode.Right,
+        HorizontalOffset = 8,
+        VerticalOffset = -8,
+        IsHitTestVisible = false
+    };
+    private readonly DispatcherTimer statusFilterToolTipTimer = new()
+    {
+        Interval = TimeSpan.FromSeconds(3)
+    };
 
     private IValueConverter? xamlToTextConverter;
     private IValueConverter? enumToReadableConverter;
@@ -38,6 +50,8 @@ public partial class BrowseWindow : Window, IViewFor<BrowseVM>
         InitializeComponent();
 
         Loaded += OnLoaded;
+        Closed += (_, _) => CloseStatusFilterToolTip();
+        statusFilterToolTipTimer.Tick += (_, _) => CloseStatusFilterToolTip();
         CardsGrid.Sorting += CardsGrid_Sorting;
         CardsGrid.ColumnReordered += CardsGrid_ColumnReordered;
         CardsGrid.SelectionChanged += CardsGrid_SelectionChanged;
@@ -431,8 +445,34 @@ public partial class BrowseWindow : Window, IViewFor<BrowseVM>
         return null;
     }
 
+    private void StatusFilterCheckBox_Click(object sender, RoutedEventArgs e)
+    {
+        var checkBox = (CheckBox)sender;
+        var label = (TextBlock)checkBox.Content;
+        var status = label.Text.ToLowerInvariant();
+
+        CloseStatusFilterToolTip();
+        statusFilterToolTip.PlacementTarget = label;
+        statusFilterToolTip.Content = checkBox.IsChecked switch
+        {
+            true => $"matching only {status} cards",
+            false => $"matching only not-{status} cards",
+            null => "matching any cards"
+        };
+        statusFilterToolTip.IsOpen = true;
+        statusFilterToolTipTimer.Start();
+    }
+
+    private void CloseStatusFilterToolTip()
+    {
+        statusFilterToolTipTimer.Stop();
+        statusFilterToolTip.IsOpen = false;
+        statusFilterToolTip.PlacementTarget = null;
+    }
+
     private async void ResetFiltersButton_Click(object sender, RoutedEventArgs e)
     {
+        CloseStatusFilterToolTip();
         var fVM = VM.FiltersVM;
 
         fVM.ResetFiltersCommand.Execute(null);

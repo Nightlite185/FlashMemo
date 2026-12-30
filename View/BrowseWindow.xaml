@@ -281,20 +281,26 @@
                                   IsExpanded="True"
                                   Style="{StaticResource BrowseFilterExpanderStyle}">
                             <StackPanel Margin="0,8,0,0">
-                                <CheckBox Content="Due"
-                                          IsThreeState="True"
+                                <CheckBox IsThreeState="True"
                                           IsChecked="{Binding IsDue, Mode=TwoWay}"
-                                          Style="{StaticResource BrowseFilterCheckBoxStyle}"/>
+                                          Click="StatusFilterCheckBox_Click"
+                                          Style="{StaticResource BrowseFilterCheckBoxStyle}">
+                                    <TextBlock Text="Due" HorizontalAlignment="Left"/>
+                                </CheckBox>
 
-                                <CheckBox Content="Buried"
-                                          IsThreeState="True"
+                                <CheckBox IsThreeState="True"
                                           IsChecked="{Binding IsBuried, Mode=TwoWay}"
-                                          Style="{StaticResource BrowseFilterCheckBoxStyle}"/>
+                                          Click="StatusFilterCheckBox_Click"
+                                          Style="{StaticResource BrowseFilterCheckBoxStyle}">
+                                    <TextBlock Text="Buried" HorizontalAlignment="Left"/>
+                                </CheckBox>
 
-                                <CheckBox Content="Suspended"
-                                          IsThreeState="True"
+                                <CheckBox IsThreeState="True"
                                           IsChecked="{Binding IsSuspended, Mode=TwoWay}"
-                                          Style="{StaticResource BrowseFilterCheckBoxStyle}"/>
+                                          Click="StatusFilterCheckBox_Click"
+                                          Style="{StaticResource BrowseFilterCheckBoxStyle}">
+                                    <TextBlock Text="Suspended" HorizontalAlignment="Left"/>
+                                </CheckBox>
                             </StackPanel>
                         </Expander>
 

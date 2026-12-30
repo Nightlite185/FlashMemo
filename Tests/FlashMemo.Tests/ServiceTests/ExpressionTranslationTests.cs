@@ -10,6 +10,11 @@ namespace FlashMemo.Tests.ServiceTests;
 
 public class ExpressionTranslationTests : IDisposable
 {
+    private const long DueReviewCardId = 2001;
+    private const long FutureReviewCardId = 2002;
+    private const long NewCardId = 2003;
+    private const long UndatedReviewCardId = 2004;
+
     private readonly FakeDbFactory factory = new();
 
     [Fact]
@@ -26,6 +31,43 @@ public class ExpressionTranslationTests : IDisposable
 
         result.Should().ContainSingle();
         result[0].Id.Should().Be(data.MatchingCardId);
+    }
+
+    [Theory]
+    [InlineData(true, DueReviewCardId)]
+    [InlineData(false, FutureReviewCardId, NewCardId)]
+    [InlineData(null, DueReviewCardId, FutureReviewCardId, NewCardId, UndatedReviewCardId)]
+    public async Task DueStatusFilter_ReturnsCardsForTheSelectedState(bool? isDue, params long[] expectedIds)
+    {
+        var seeder = new TestsDbSeeder(factory);
+        await seeder.SeedDefault();
+        var user = seeder.SeedUser();
+        var deck = seeder.SeedDeck();
+        var today = DateTime.Today;
+
+        CardEntity CreateCard(long id, CardState state, DateTime? due) => new()
+        {
+            Id = id,
+            UserId = user.Id,
+            DeckId = deck.Id,
+            Note = new StandardNote { FrontContent = "front", BackContent = "back" },
+            Created = today.AddDays(-7),
+            State = state,
+            Due = due
+        };
+
+        using var db = factory.CreateDbContext();
+        db.Cards.AddRange(
+            CreateCard(DueReviewCardId, CardState.Review, today.AddDays(-2)),
+            CreateCard(FutureReviewCardId, CardState.Review, today.AddDays(2)),
+            CreateCard(NewCardId, CardState.New, due: null),
+            CreateCard(UndatedReviewCardId, CardState.Review, due: null));
+        await db.SaveChangesAsync();
+
+        var query = new Filters { UserId = user.Id, IsDue = isDue }.ToExpression(offset: 0);
+        var result = await db.Cards.Where(query).Select(card => card.Id).ToListAsync();
+
+        result.Should().BeEquivalentTo(expectedIds);
     }
 
     private async Task<SeedData> SeedCardsAsync()

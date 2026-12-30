@@ -21,7 +21,7 @@ namespace FlashMemo.Model
                     c.IsBuried == this.IsBuried);
 
             if (IsSuspended is not null)
-                query = query.Combine(c => 
+                query = query.Combine(c =>
                     c.IsSuspended == this.IsSuspended);
 
             if (IsDue is not null)
@@ -29,9 +29,19 @@ namespace FlashMemo.Model
                 var adjustedNow = DateTime.Now
                     .AddHours(-offset);
 
-                query = query.Combine(c =>
-                    c.Due.HasValue && 
-                    c.Due.Value.Date <= adjustedNow);
+                if (IsDue == true)
+                {
+                    query = query.Combine(c =>
+                        c.Due.HasValue &&
+                        c.Due.Value.Date <= adjustedNow);
+                }
+
+                else
+                {
+                    query = query.Combine(c =>
+                        (!c.Due.HasValue && c.State == CardState.New) ||
+                        (c.Due.HasValue && c.Due.Value.Date > adjustedNow));
+                }
             }
 
             if (!DeckIds.IsEmpty)

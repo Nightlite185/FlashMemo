@@ -644,6 +644,30 @@ public class UserSelectWindowTests(WpfTestHost host)
     });
 
     [Fact]
+    public Task UserList_ShowsPromptOnlyWhileEmpty() => host.Run(() =>
+    {
+        var vm = CreateVM(Mock.Of<IUserRepo>(), Mock.Of<IUserOptionsService>(), Mock.Of<IDialogService>());
+        var user = vm.Users[0];
+        vm.Users.Clear();
+        var window = new UserSelectWindow { VM = vm, DataContext = vm };
+
+        try
+        {
+            ArrangeUserList(window);
+            var message = (TextBlock)window.FindName("EmptyUserMessage");
+            message.Text.Should().Be("No users yet. Create one!");
+            message.Visibility.Should().Be(Visibility.Visible);
+
+            vm.Users.Add(user);
+            message.Visibility.Should().Be(Visibility.Collapsed);
+
+            vm.Users.Remove(user);
+            message.Visibility.Should().Be(Visibility.Visible);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
     public Task UserList_KeepsTransparentBackgroundWhenDisabled() => host.Run(() =>
     {
         Application.Current.Resources["NavTextBrush"] = Brushes.White;

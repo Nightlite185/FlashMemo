@@ -216,6 +216,11 @@
             </ListBox.ItemTemplate>
         </ListBox>
 
+        <TextBlock x:Name="EmptyUserMessage" Grid.Row="1"
+                   Text="No users yet. Create one!"
+                   FontSize="26" FontWeight="SemiBold" Foreground="White" Opacity="0.7"
+                   HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False"
+                   Visibility="{Binding HasItems, ElementName=UsersList, Converter={StaticResource InverseBoolToVisConverter}}"/>
 
         <!-- FOOTER -->
         <Button Grid.Row="2" HorizontalAlignment="Left" VerticalAlignment="Center"

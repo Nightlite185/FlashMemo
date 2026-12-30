@@ -439,10 +439,34 @@ public partial class BrowseWindow : Window, IViewFor<BrowseVM>
             if (current is T found)
                 return found;
 
-            current = VisualTreeHelper.GetParent(current);
+            current = current is ContentElement content
+                ? ContentOperations.GetParent(content) ?? LogicalTreeHelper.GetParent(content)
+                : VisualTreeHelper.GetParent(current);
         }
 
         return null;
+    }
+
+    private void FiltersScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        var child = FindAncestor<ScrollViewer>(e.OriginalSource as DependencyObject);
+
+        if (child is null || ReferenceEquals(child, sender) || e.Delta == 0)
+            return;
+
+        bool atEdge = e.Delta > 0
+            ? child.VerticalOffset <= 0
+            : child.VerticalOffset >= child.ScrollableHeight;
+
+        if (!atEdge || FindAncestor<ScrollViewer>(VisualTreeHelper.GetParent(child)) is not { } parent)
+            return;
+
+        e.Handled = true;
+
+        parent.RaiseEvent(new MouseWheelEventArgs(e.MouseDevice, e.Timestamp, e.Delta)
+        {
+            RoutedEvent = Mouse.MouseWheelEvent
+        });
     }
 
     private void StatusFilterCheckBox_Click(object sender, RoutedEventArgs e)

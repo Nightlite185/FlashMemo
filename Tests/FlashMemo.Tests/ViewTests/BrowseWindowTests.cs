@@ -1,13 +1,14 @@
+using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 using FlashMemo.Model;
 using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.View;
-using FlashMemo.ViewModel;
 using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Other;
 using FlashMemo.ViewModel.Windows;
@@ -115,6 +116,72 @@ public class BrowseWindowTests(WpfTestHost host)
                 var drawing = image.Source.Should().BeOfType<DrawingImage>().Subject;
                 drawing.Drawing.Bounds.IsEmpty.Should().BeFalse($"the {item.Header} icon should contain SVG geometry");
             }
+        }
+        finally { window.Close(); }
+    });
+
+    [Theory]
+    [InlineData(2, false, 120, true)]
+    [InlineData(2, false, -120, true)]
+    [InlineData(40, false, 120, true)]
+    [InlineData(40, false, -120, false)]
+    [InlineData(40, true, 120, false)]
+    [InlineData(40, true, -120, true)]
+    public Task TagWheel_ScrollsTheSidebarOnlyAtTheTagListEdge(
+        int tagCount, bool startsAtBottom, int delta, bool forwardsToSidebar) => host.Run(() =>
+    {
+        var window = new BrowseWindow();
+        try
+        {
+            var sidebar = (ScrollViewer)window.FindName("FiltersScrollViewer");
+            var tags = (ItemsControl)window.FindName("TagsFilterItems");
+            tags.Should().BeOfType<ItemsControl>();
+            tags.ItemsSource = Enumerable.Range(1, tagCount)
+                .Select(index => new TagVM(new Tag { Name = $"Tag {index}" })).ToArray();
+
+            var root = (FrameworkElement)window.Content;
+            root.Measure(new Size(900, 280));
+            root.Arrange(new Rect(0, 0, 900, 280));
+            var tagScroll = (ScrollViewer)tags.Template.FindName("TagsFilterScrollViewer", tags);
+
+            void FlushLayout()
+            {
+                window.Dispatcher.Invoke(() => { }, DispatcherPriority.ApplicationIdle);
+                root.UpdateLayout();
+            }
+
+            FlushLayout();
+            (tagScroll.ScrollableHeight == 0).Should().Be(tagCount == 2);
+            var sidebarMiddle = sidebar.ScrollableHeight / 2;
+            sidebarMiddle.Should().BeGreaterThan(0);
+            sidebar.ScrollToVerticalOffset(sidebarMiddle);
+            if (startsAtBottom)
+                tagScroll.ScrollToEnd();
+            FlushLayout();
+
+            var sidebarBefore = sidebar.VerticalOffset;
+            var tagsBefore = tagScroll.VerticalOffset;
+            sidebarBefore.Should().BeApproximately(sidebarMiddle, 0.1);
+            tagsBefore.Should().Be(startsAtBottom ? tagScroll.ScrollableHeight : 0);
+            var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, delta)
+            {
+                RoutedEvent = Mouse.PreviewMouseWheelEvent
+            };
+            tagScroll.RaiseEvent(wheel);
+
+            wheel.Handled.Should().Be(forwardsToSidebar);
+            if (!wheel.Handled)
+            {
+                wheel.RoutedEvent = Mouse.MouseWheelEvent;
+                tagScroll.RaiseEvent(wheel);
+            }
+            FlushLayout();
+
+            var sidebarMovement = sidebar.VerticalOffset - sidebarBefore;
+            var tagMovement = tagScroll.VerticalOffset - tagsBefore;
+            var expectedDirection = -Math.Sign(delta);
+            Math.Sign(sidebarMovement).Should().Be(forwardsToSidebar ? expectedDirection : 0);
+            Math.Sign(tagMovement).Should().Be(forwardsToSidebar ? 0 : expectedDirection);
         }
         finally { window.Close(); }
     });

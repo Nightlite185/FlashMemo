@@ -1,4 +1,4 @@
-﻿<Application x:Class="FlashMemo.App"
+<Application x:Class="FlashMemo.App"
             xmlns:vm="clr-namespace:FlashMemo.ViewModel.Windows"
             xmlns:view="clr-namespace:FlashMemo.View"
             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -377,58 +377,41 @@
             <Setter Property="Margin" Value="0,0,4,0"/>
             <Setter Property="HorizontalAlignment" Value="Center"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
-            <Setter Property="Foreground" Value="White"/>
+            <Setter Property="Foreground" Value="#FF9AA5B1"/>
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="BorderBrush" Value="Transparent"/>
-            <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="AutomationProperties.Name" Value="Toggle deck expansion"/>
             <Setter Property="Visibility" Value="Visible"/>
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="ToggleButton">
-                        <Border
-                            Background="Transparent"
-                            BorderBrush="Transparent"
-                            BorderThickness="0">
-                            <Grid
-                                Width="14"
-                                Height="14"
+                        <Border Background="{TemplateBinding Background}">
+                            <Rectangle
+                                x:Name="Chevron"
+                                Width="10"
+                                Height="10"
                                 HorizontalAlignment="Center"
-                                VerticalAlignment="Center">
-
-                                <Border
-                                    x:Name="MinusBar"
-                                    Width="14"
-                                    Height="2"
-                                    Background="{TemplateBinding Foreground}"
-                                    CornerRadius="1"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"/>
-
-                                <Border
-                                    x:Name="PlusVerticalBar"
-                                    Width="2"
-                                    Height="14"
-                                    Background="{TemplateBinding Foreground}"
-                                    CornerRadius="1"
-                                    HorizontalAlignment="Center"
-                                    VerticalAlignment="Center"/>
-                            </Grid>
+                                VerticalAlignment="Center"
+                                Fill="{TemplateBinding Foreground}"
+                                RenderTransformOrigin="0.5,0.5">
+                                <Rectangle.OpacityMask>
+                                    <ImageBrush Stretch="Uniform"
+                                                ImageSource="{svgc:SvgImage Source=/Assets/Icons/down.svg, AppName=FlashMemo}"/>
+                                </Rectangle.OpacityMask>
+                            </Rectangle>
                         </Border>
 
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter Property="Background" Value="Transparent"/>
-                                <Setter Property="Foreground" Value="Aquamarine"/>
+                                <Setter Property="Foreground" Value="#FFE6EDF3"/>
                             </Trigger>
 
-                            <Trigger Property="IsPressed" Value="True">
-                                <Setter Property="Background" Value="Transparent"/>
-                            </Trigger>
-
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter Property="Background" Value="Transparent"/>
-                                <Setter TargetName="PlusVerticalBar" Property="Visibility" Value="Collapsed"/>
+                            <Trigger Property="IsChecked" Value="False">
+                                <Setter TargetName="Chevron" Property="RenderTransform">
+                                    <Setter.Value>
+                                        <RotateTransform Angle="-90"/>
+                                    </Setter.Value>
+                                </Setter>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -455,7 +438,7 @@
             Value="{Binding IsExpanded, Mode=TwoWay}" />
 
             <Setter Property="Background" Value="Transparent"/>
-            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Padding" Value="8"/>
 
             <Setter Property="Template">
                 <Setter.Value>
@@ -465,10 +448,10 @@
                             <!-- Row -->
                             <Border
                                 x:Name="Row"
-                                Padding="8"
+                                Padding="{TemplateBinding Padding}"
                                 CornerRadius="8"
                                 Background="Transparent"
-                                MinHeight="36">
+                                MinHeight="{TemplateBinding MinHeight}">
 
                                 <ContentPresenter
                                     ContentSource="Header"

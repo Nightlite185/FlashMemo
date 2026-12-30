@@ -103,6 +103,11 @@
             <Setter Property="FontSize" Value="13.5"/>
             <Setter Property="Margin" Value="0,0,0,4"/>
             <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="LayoutTransform">
+                <Setter.Value>
+                    <ScaleTransform ScaleX="1.05" ScaleY="1.05"/>
+                </Setter.Value>
+            </Setter>
         </Style>
 
         <Style x:Key="BrowseFilterDatePickerStyle" TargetType="DatePicker">
@@ -150,6 +155,14 @@
             <Setter Property="FontWeight" Value="SemiBold"/>
             <Setter Property="Margin" Value="0,0,0,10"/>
             <Setter Property="Background" Value="#00000000"/>
+            <Setter Property="HeaderTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" FontSize="18" FontWeight="Bold"
+                                   Foreground="#FF8EC9FF"/>
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
         </Style>
 
     </Window.Resources>
@@ -187,9 +200,11 @@
                     </StackPanel>
                 </Border>
 
-                <ScrollViewer Grid.Row="1"
+                <ScrollViewer x:Name="FiltersScrollViewer"
+                              Grid.Row="1"
                               VerticalScrollBarVisibility="Auto"
                               HorizontalScrollBarVisibility="Disabled"
+                              PreviewMouseWheel="FiltersScrollViewer_PreviewMouseWheel"
                               Padding="12,10,12,10">
                     <StackPanel>
                         <Expander Header="Decks"
@@ -202,8 +217,8 @@
                                     <TreeView.ItemContainerStyle>
                                         <Style TargetType="TreeViewItem"
                                                BasedOn="{StaticResource DeckTreeItemStyle}">
-                                            <Setter Property="Padding"
-                                                    Value="0"/>
+                                            <Setter Property="MinHeight" Value="22"/>
+                                            <Setter Property="Padding" Value="4,1"/>
                                         </Style>
                                     </TreeView.ItemContainerStyle>
 
@@ -211,17 +226,19 @@
                                         <HierarchicalDataTemplate ItemsSource="{Binding Children}">
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
-                                                    <ColumnDefinition Width="30"/>
+                                                    <ColumnDefinition Width="24"/>
                                                     <ColumnDefinition Width="*"/>
                                                 </Grid.ColumnDefinitions>
 
                                                 <ToggleButton Grid.Column="0"
                                                               Style="{StaticResource DeckExpandToggleStyle}"
+                                                              Width="20" Height="20" Margin="0"
                                                               IsChecked="{Binding IsExpanded, Mode=TwoWay}"/>
 
                                                 <CheckBox Grid.Column="1"
                                                           IsChecked="{Binding IsSelected, Mode=TwoWay}"
                                                           Content="{Binding Name}"
+                                                          Margin="0"
                                                           VerticalAlignment="Center"
                                                           Style="{StaticResource BrowseFilterCheckBoxStyle}"/>
                                             </Grid>
@@ -239,28 +256,34 @@
                         <Expander Header="Tags"
                                   IsExpanded="True"
                                   Style="{StaticResource BrowseFilterExpanderStyle}">
-                            <ListBox ItemsSource="{Binding Tags}"
-                                     Background="Transparent"
-                                     BorderThickness="0"
-                                     Foreground="#FFE6E6E6"
-                                     MaxHeight="200"
-                                     ScrollViewer.VerticalScrollBarVisibility="Auto">
-                                <ListBox.ItemTemplate>
+                            <ItemsControl x:Name="TagsFilterItems"
+                                          ItemsSource="{Binding Tags}"
+                                          MaxHeight="200"
+                                          VirtualizingPanel.VirtualizationMode="Recycling">
+                                <ItemsControl.Template>
+                                    <ControlTemplate TargetType="ItemsControl">
+                                        <ScrollViewer x:Name="TagsFilterScrollViewer"
+                                                      CanContentScroll="True"
+                                                      VerticalScrollBarVisibility="Auto"
+                                                      HorizontalScrollBarVisibility="Disabled">
+                                            <ItemsPresenter/>
+                                        </ScrollViewer>
+                                    </ControlTemplate>
+                                </ItemsControl.Template>
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <VirtualizingStackPanel/>
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
                                     <DataTemplate>
                                         <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                                  Style="{StaticResource BrowseFilterCheckBoxStyle}">
-                                            <StackPanel Orientation="Horizontal">
-                                                <Ellipse Width="10"
-                                                         Height="10"
-                                                         Margin="0,0,7,0"
-                                                         VerticalAlignment="Center" />
-                                                <TextBlock Text="{Binding Name}"
-                                                           Foreground="#FFE6E6E6"/>
-                                            </StackPanel>
-                                        </CheckBox>
+                                                  Content="{Binding Name}"
+                                                  HorizontalAlignment="Left"
+                                                  Style="{StaticResource BrowseFilterCheckBoxStyle}"/>
                                     </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
                         </Expander>
 
                         <Expander Header="Card State"

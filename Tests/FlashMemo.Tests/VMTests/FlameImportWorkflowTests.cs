@@ -2,6 +2,7 @@ using FlashMemo.Model.Persistence;
 using FlashMemo.Repositories;
 using FlashMemo.Services;
 using FlashMemo.Tests.Fakes.Model;
+using FlashMemo.ViewModel.Bases;
 using FlashMemo.ViewModel.Factories;
 using FlashMemo.ViewModel.Popups;
 using FlashMemo.ViewModel.Windows;
@@ -21,15 +22,19 @@ public class FlameImportWorkflowTests
     private readonly Mock<IDialogService> dialogs = new(MockBehavior.Strict);
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void ImportFactories_ShareTheLastDirectoryAndKeepExplicitPackagePaths(bool directoryExists)
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void ImportFactories_PrefillFolderWithOneTrailingBackslash(bool directoryExists, bool hasTrailingBackslash)
     {
         var temp = Directory.CreateTempSubdirectory("FlashMemo-ImportVMFTests-");
         try
         {
             string remembered = directoryExists ? temp.FullName : Path.Combine(temp.FullName, "removed");
-            string expected = directoryExists ? remembered : SpecialDirectories.MyDocuments;
+            if (hasTrailingBackslash)
+                remembered += '\\';
+
+            string expected = (directoryExists ? temp.FullName : SpecialDirectories.MyDocuments).TrimEnd('\\') + '\\';
             var session = new Mock<ILastSessionService>(MockBehavior.Strict);
             session.SetupGet(service => service.LastImportDir).Returns(remembered);
             var factory = new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance,
@@ -37,20 +42,47 @@ public class FlameImportWorkflowTests
 
             var cards = new ImportVMF(imports.Object, new VMEventBus(), session.Object).Create(new Deck(), () => { });
             var manual = factory.Create(() => { }, _ => true);
-            const string explicitPath = @"C:\Shared packages\Profile.flamePKG";
-            var quiet = factory.Create(() => { }, _ => true, path: explicitPath, isVisible: false);
 
             cards.MyPath.Should().Be(expected);
             manual.MyPath.Should().Be(expected);
             manual.ConfirmCommand.CanExecute(null).Should().BeFalse();
-            quiet.MyPath.Should().Be(explicitPath);
-            quiet.IsVisible.Should().BeFalse();
-            quiet.ConfirmCommand.CanExecute(null).Should().BeTrue();
             session.VerifyGet(service => service.LastImportDir, Times.Exactly(2));
             session.VerifyNoOtherCalls();
             imports.VerifyNoOtherCalls();
         }
         finally { temp.Delete(); }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PackageImportFactory_KeepsPrefilledFilePath(bool isVisible)
+    {
+        const string path = @"C:\Shared packages\Profile.flamePKG";
+        var session = new Mock<ILastSessionService>(MockBehavior.Strict);
+        var factory = new FlameImportVMF(imports.Object, builder.Object, NullLogger<FlameImportVM>.Instance,
+            dialogs.Object, session.Object);
+
+        var popup = factory.Create(() => { }, _ => true, path: path, isVisible: isVisible);
+
+        popup.MyPath.Should().Be(path);
+        popup.IsVisible.Should().Be(isVisible);
+        popup.ConfirmCommand.CanExecute(null).Should().BeTrue();
+        session.VerifyNoOtherCalls();
+    }
+
+    [Theory]
+    [InlineData(@"C:\Shared cards\Cards.txt", FileFormat.txt)]
+    [InlineData(@"C:\Shared cards\Cards.CSV", FileFormat.csv)]
+    public void CardImport_KeepsPrefilledFilePath(string path, FileFormat format)
+    {
+        var popup = new ImportVM(() => { }, imports.Object, new Deck(), new VMEventBus(), path)
+        {
+            Format = format
+        };
+
+        popup.MyPath.Should().Be(path);
+        popup.ConfirmCommand.CanExecute(null).Should().BeTrue();
     }
 
     [Fact]

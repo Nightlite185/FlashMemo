@@ -12,7 +12,13 @@ public class FlameImportVMF(IImportService importServ, IUserVMBuilder userBuilde
     public FlameImportVM Create(Action cancel, Func<string, bool> validateName,
                                 Action<UserVM>? onSuccess = null, string? path = null, bool isVisible = true)
     {
-        path ??= TransferPath.GetDefaultDirectory(lastSession.LastImportDir);
+        bool pathGiven = path is not null;
+
+        path ??= TransferPath.GetDefaultDirectory(
+            lastSession.LastImportDir);
+
+        if (!pathGiven && !path.EndsWith('\\'))
+            path += '\\';
 
         return new FlameImportVM(importServ, cancel, dialogs,
                     userBuilder, logger, validateName, onSuccess, path)

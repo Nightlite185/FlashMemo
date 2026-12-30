@@ -9,7 +9,11 @@ public class ImportVMF(IImportService importer, IVMEventBus bus, ILastSessionSer
 {
     public ImportVM Create(IDeckMeta targetDeck, Action cancel)
     {
-        string dir = TransferPath.GetDefaultDirectory(lastSession.LastImportDir);
+        string dir = TransferPath.GetDefaultDirectory(
+            lastSession.LastImportDir);
+
+        if (!dir.EndsWith('\\'))
+            dir += '\\';
 
         return new ImportVM(
             cancel, importer, targetDeck,

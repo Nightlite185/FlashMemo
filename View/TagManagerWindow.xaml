@@ -1,6 +1,7 @@
 <Window x:Class="FlashMemo.View.TagManagerWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:smooth="https://schemas.elecho.dev/wpfsuite"
         xmlns:svgc="clr-namespace:SharpVectors.Converters;assembly=SharpVectors.Converters.Wpf"
         Title="Tag Manager"
         Width="600"
@@ -74,9 +75,18 @@
                 BorderBrush="#FF444444" BorderThickness="1" Padding="8">
             <Grid>
                 <ListBox x:Name="TagList" ItemsSource="{Binding Tags}" SelectionMode="Extended"
+                         VirtualizingPanel.ScrollUnit="Pixel"
                          Background="Transparent" BorderThickness="0" Foreground="White" FontSize="17"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                          PreviewKeyDown="TagList_PreviewKeyDown">
+                    <ListBox.Template>
+                        <ControlTemplate TargetType="ListBox">
+                            <smooth:ScrollViewer CanContentScroll="True" Focusable="False"
+                                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <ItemsPresenter/>
+                            </smooth:ScrollViewer>
+                        </ControlTemplate>
+                    </ListBox.Template>
                     <ListBox.ItemContainerStyle>
                         <Style TargetType="ListBoxItem">
                             <Setter Property="HorizontalContentAlignment" Value="Stretch"/>

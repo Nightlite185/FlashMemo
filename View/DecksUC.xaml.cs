@@ -4,6 +4,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Media.Animation;
+using EleCho.WpfSuite.Media.Animation;
 using Syncfusion.UI.Xaml.SfToastNotification;
 using Syncfusion.UI.Xaml.TreeView;
 using Syncfusion.UI.Xaml.TreeView.Engine;
@@ -15,6 +16,9 @@ using System.Collections.ObjectModel;
 namespace FlashMemo.View;
 public partial class DecksUC: UserControl
 {
+    private readonly ValueAnimator<double> deckWheelOffset = new() { Frequency = 4 };
+    private ScrollViewer? deckScroller;
+
     internal PopupToastController ToastController { get; }
 
     public DecksUC() : this(SfToastNotification.Show, SfToastNotification.Close) { }
@@ -23,6 +27,9 @@ public partial class DecksUC: UserControl
     {
         InitializeComponent();
         ToastController = new(this, showToast, closeToast);
+        deckWheelOffset.AnimatedValueChanged += (_, _) => deckScroller?.ScrollToVerticalOffset(deckWheelOffset.AnimatedValue);
+        DeckTree.PreviewMouseDown += (_, _) => StopDeckWheelScroll();
+        Unloaded += (_, _) => StopDeckWheelScroll();
     }
 
     private void DeckTreeItem_Loaded(object sender, RoutedEventArgs e)
@@ -134,8 +141,36 @@ public partial class DecksUC: UserControl
         });
     }
 
+    private void DeckTree_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (!SystemParameters.ClientAreaAnimation || Keyboard.Modifiers != ModifierKeys.None || e.Delta == 0 ||
+            e.OriginalSource is not DependencyObject source || FindAncestor<TextBox>(source) is not null ||
+            FindAncestor<ScrollViewer>(source) is not { ScrollableHeight: > 0 } viewer)
+            return;
+
+        if (!ReferenceEquals(deckScroller, viewer))
+        {
+            StopDeckWheelScroll();
+            deckScroller = viewer;
+        }
+
+        if (!deckWheelOffset.IsRunning)
+            deckWheelOffset.UpdateValueDirectly(viewer.VerticalOffset);
+
+        // Use the same wheel distance as the smooth scroll viewers in App.xaml.
+        deckWheelOffset.Value = Math.Clamp(deckWheelOffset.Value - e.Delta * 0.4, 0, viewer.ScrollableHeight);
+        e.Handled = true;
+    }
+
+    private void StopDeckWheelScroll()
+    {
+        if (deckWheelOffset.IsRunning && deckScroller is not null)
+            deckWheelOffset.StopImmediately(deckScroller.VerticalOffset);
+    }
+
     private void DeckTree_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        StopDeckWheelScroll();
         if (e.Key is not (Key.Enter or Key.Space or Key.Delete) ||
             e.KeyboardDevice.Modifiers != ModifierKeys.None ||
             e.OriginalSource is not Visual source ||
@@ -199,7 +234,9 @@ public partial class DecksUC: UserControl
             if (current is T match)
                 return match;
 
-            current = VisualTreeHelper.GetParent(current);
+            current = current is ContentElement content
+                ? ContentOperations.GetParent(content) ?? LogicalTreeHelper.GetParent(content)
+                : VisualTreeHelper.GetParent(current);
         }
 
         return null;

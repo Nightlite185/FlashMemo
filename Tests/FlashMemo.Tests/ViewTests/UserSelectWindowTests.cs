@@ -19,6 +19,7 @@ using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 using Syncfusion.UI.Xaml.SfToastNotification;
+using SmoothScrollViewer = EleCho.WpfSuite.Controls.ScrollViewer;
 
 namespace FlashMemo.Tests.ViewTests;
 
@@ -656,6 +657,38 @@ public class UserSelectWindowTests(WpfTestHost host)
             list.IsEnabled.Should().BeFalse();
             var border = (Border)VisualTreeHelper.GetChild(list, 0);
             border.Background.Should().BeOfType<SolidColorBrush>().Which.Color.Should().Be(Colors.Transparent);
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task UserList_MouseWheelScrollsTheProfilesSmoothly() => host.Run(() =>
+    {
+        var vm = CreateVM(Mock.Of<IUserRepo>(), Mock.Of<IUserOptionsService>(), Mock.Of<IDialogService>());
+        for (int id = 3; id <= 24; id++)
+            vm.Users.Add(new UserVM(new UserEntity { Id = id, Name = $"Profile {id}" }, default));
+
+        var window = new UserSelectWindow { VM = vm, DataContext = vm };
+        try
+        {
+            var list = ArrangeUserList(window);
+            var viewer = Descendants(list).OfType<SmoothScrollViewer>().Single();
+            var row = (ListBoxItem)list.ItemContainerGenerator.ContainerFromIndex(0);
+            var offsets = new List<double>();
+            viewer.ScrollChanged += (_, e) =>
+            {
+                if (e.VerticalChange != 0)
+                    offsets.Add(e.VerticalOffset);
+            };
+
+            row.RaiseEvent(new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120)
+            {
+                RoutedEvent = Mouse.MouseWheelEvent
+            });
+            WpfTestHost.WaitForScrollAnimation();
+
+            offsets.Count.Should().BeGreaterThan(1);
+            viewer.VerticalOffset.Should().BeGreaterThan(0);
         }
         finally { window.Close(); }
     });

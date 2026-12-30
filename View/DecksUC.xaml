@@ -1,6 +1,7 @@
 <UserControl x:Class="FlashMemo.View.DecksUC"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:smooth="https://schemas.elecho.dev/wpfsuite"
              xmlns:svgc="clr-namespace:SharpVectors.Converters;assembly=SharpVectors.Converters.Wpf"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" 
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008" 
@@ -164,6 +165,7 @@
                 ExpanderWidth="34"
                 SelectionBackgroundColor="#402A82DA"
                 FocusBorderColor="Transparent"
+                PreviewMouseWheel="DeckTree_PreviewMouseWheel"
                 PreviewKeyDown="DeckTree_PreviewKeyDown"
                 KeyDown="DeckTree_KeyDown"
                 AllowDragging="True"
@@ -562,7 +564,7 @@
                                    Foreground="#B6C7D9" VerticalAlignment="Center" Margin="10,0,0,0"/>
                     </StackPanel>
 
-                    <ScrollViewer
+                    <smooth:ScrollViewer
                         HorizontalScrollBarVisibility="Auto"
                         VerticalScrollBarVisibility="Disabled">
 
@@ -664,7 +666,7 @@
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
-                    </ScrollViewer>
+                    </smooth:ScrollViewer>
                 </StackPanel>
 
                 <Button

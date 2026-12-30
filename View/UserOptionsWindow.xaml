@@ -1,6 +1,7 @@
 <Window x:Class="FlashMemo.View.UserOptionsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:smooth="https://schemas.elecho.dev/wpfsuite"
         xmlns:svgc="clr-namespace:SharpVectors.Converters;assembly=SharpVectors.Converters.Wpf"
         xmlns:xceed="http://schemas.xceed.com/wpf/xaml/toolkit"
         Title="User Options"
@@ -42,7 +43,7 @@
 
         <!-- ================= CONTENT ================= -->
 
-        <ScrollViewer Grid.Row="1"
+        <smooth:ScrollViewer Grid.Row="1"
                       VerticalScrollBarVisibility="Auto">
 
             <Border Style="{StaticResource OptionsCardStyle}">
@@ -298,7 +299,7 @@
                 </Grid>
             </Border>
 
-        </ScrollViewer>
+        </smooth:ScrollViewer>
 
         <!-- ================= BOTTOM ACTIONS ================= -->
 

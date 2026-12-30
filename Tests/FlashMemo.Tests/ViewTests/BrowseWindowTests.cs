@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -16,6 +18,7 @@ using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using SmoothScrollViewer = EleCho.WpfSuite.Controls.ScrollViewer;
 
 namespace FlashMemo.Tests.ViewTests;
 
@@ -133,7 +136,7 @@ public class BrowseWindowTests(WpfTestHost host)
         var window = new BrowseWindow();
         try
         {
-            var sidebar = (ScrollViewer)window.FindName("FiltersScrollViewer");
+            var sidebar = (SmoothScrollViewer)window.FindName("FiltersScrollViewer");
             var tags = (ItemsControl)window.FindName("TagsFilterItems");
             tags.Should().BeOfType<ItemsControl>();
             tags.ItemsSource = Enumerable.Range(1, tagCount)
@@ -142,7 +145,7 @@ public class BrowseWindowTests(WpfTestHost host)
             var root = (FrameworkElement)window.Content;
             root.Measure(new Size(900, 280));
             root.Arrange(new Rect(0, 0, 900, 280));
-            var tagScroll = (ScrollViewer)tags.Template.FindName("TagsFilterScrollViewer", tags);
+            var tagScroll = (SmoothScrollViewer)tags.Template.FindName("TagsFilterScrollViewer", tags);
 
             void FlushLayout()
             {
@@ -165,16 +168,11 @@ public class BrowseWindowTests(WpfTestHost host)
             tagsBefore.Should().Be(startsAtBottom ? tagScroll.ScrollableHeight : 0);
             var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, delta)
             {
-                RoutedEvent = Mouse.PreviewMouseWheelEvent
+                RoutedEvent = Mouse.MouseWheelEvent
             };
             tagScroll.RaiseEvent(wheel);
-
-            wheel.Handled.Should().Be(forwardsToSidebar);
-            if (!wheel.Handled)
-            {
-                wheel.RoutedEvent = Mouse.MouseWheelEvent;
-                tagScroll.RaiseEvent(wheel);
-            }
+            wheel.Handled.Should().BeTrue();
+            WpfTestHost.WaitForScrollAnimation();
             FlushLayout();
 
             var sidebarMovement = sidebar.VerticalOffset - sidebarBefore;
@@ -182,6 +180,50 @@ public class BrowseWindowTests(WpfTestHost host)
             var expectedDirection = -Math.Sign(delta);
             Math.Sign(sidebarMovement).Should().Be(forwardsToSidebar ? expectedDirection : 0);
             Math.Sign(tagMovement).Should().Be(forwardsToSidebar ? 0 : expectedDirection);
+
+        }
+        finally { window.Close(); }
+    });
+
+    [Fact]
+    public Task CardGridWheel_AnimatesByPixelsAndKeepsRowsVirtualized() => host.Run(() =>
+    {
+        var window = new BrowseWindow();
+        try
+        {
+            var grid = (DataGrid)window.FindName("CardsGrid");
+            grid.Columns.Add(new DataGridTextColumn { Binding = new Binding() });
+            grid.ItemsSource = Enumerable.Range(1, 256).ToArray();
+
+            var root = (FrameworkElement)window.Content;
+            root.Measure(new Size(900, 280));
+            root.Arrange(new Rect(0, 0, 900, 280));
+            root.UpdateLayout();
+
+            var viewer = (SmoothScrollViewer)grid.Template.FindName("DG_ScrollViewer", grid);
+            var headers = (DataGridColumnHeadersPresenter)viewer.Template.FindName("PART_ColumnHeadersPresenter", viewer);
+            headers.ActualHeight.Should().BeGreaterThan(0);
+            viewer.ExtentHeight.Should().BeGreaterThan(256);
+            grid.ItemContainerGenerator.ContainerFromIndex(255).Should().BeNull();
+
+            var offsets = new List<double>();
+            viewer.ScrollChanged += (_, e) =>
+            {
+                if (e.VerticalChange != 0)
+                    offsets.Add(e.VerticalOffset);
+            };
+            var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120)
+            {
+                RoutedEvent = Mouse.MouseWheelEvent
+            };
+            viewer.RaiseEvent(wheel);
+
+            wheel.Handled.Should().BeTrue();
+            WpfTestHost.WaitForScrollAnimation();
+            offsets.Count.Should().BeGreaterThan(1);
+
+            viewer.VerticalOffset.Should().BeGreaterThan(0);
+            grid.ItemContainerGenerator.ContainerFromIndex(255).Should().BeNull();
         }
         finally { window.Close(); }
     });

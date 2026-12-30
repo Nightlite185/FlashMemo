@@ -21,6 +21,7 @@ using FlashMemo.ViewModel.Wrappers;
 using FluentAssertions;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Syncfusion.Licensing;
 using Syncfusion.UI.Xaml.SfToastNotification;
 using Syncfusion.UI.Xaml.TreeView;
 using Syncfusion.UI.Xaml.TreeView.Engine;
@@ -31,6 +32,55 @@ namespace FlashMemo.Tests.ViewTests;
 [Collection("WPF")]
 public class DecksUCTests(WpfTestHost host)
 {
+    private const string SyncfusionLicenseResource = "FlashMemo.SyncfusionLicense";
+
+    [DeckScrollFact]
+    public Task DeckTree_MouseWheelAnimatesTheExistingScrollViewer() => host.Run(() =>
+    {
+        using var license = typeof(App).Assembly.GetManifestResourceStream(SyncfusionLicenseResource)!;
+        using var reader = new StreamReader(license);
+        SyncfusionLicenseProvider.RegisterLicense(reader.ReadToEnd().Trim());
+
+        var (view, vm, _) = CreateView();
+        for (int id = 3; id <= 60; id++)
+            vm.DeckTree.Add(new DeckNode(new Deck { Id = id, UserId = 1, Name = $"Deck {id}" }, []));
+
+        Layout(view);
+        var viewer = Descendants(Tree(view)).OfType<ScrollViewer>().First(candidate => candidate.ScrollableHeight > 0);
+        var row = Descendants(viewer).OfType<SfTreeViewItem>().First();
+        var offsets = new List<double>();
+        viewer.ScrollChanged += (_, e) =>
+        {
+            if (e.VerticalChange != 0)
+                offsets.Add(e.VerticalOffset);
+        };
+
+        for (int i = 0; i < 2; i++)
+        {
+            var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice, Environment.TickCount, -120)
+            {
+                RoutedEvent = Mouse.PreviewMouseWheelEvent
+            };
+            row.RaiseEvent(wheel);
+            wheel.Handled.Should().BeTrue();
+        }
+        WpfTestHost.WaitForScrollAnimation();
+
+        offsets.Count.Should().BeGreaterThan(1);
+        viewer.VerticalOffset.Should().BeApproximately(96, 1);
+    });
+
+    private sealed class DeckScrollFactAttribute : FactAttribute
+    {
+        public DeckScrollFactAttribute()
+        {
+            if (typeof(App).Assembly.GetManifestResourceInfo(SyncfusionLicenseResource) is null)
+                Skip = "The animated tree requires a Syncfusion license to run headlessly.";
+            else if (!SystemParameters.ClientAreaAnimation)
+                Skip = "Windows animations are disabled.";
+        }
+    }
+
     [Theory]
     [InlineData(null, 2, 0, "Successfully exported 2 cards.")]
     [InlineData(FileFormat.csv, 1, 1, "Imported 1 out of 1 card.")]

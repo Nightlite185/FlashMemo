@@ -110,7 +110,7 @@ public partial class ReviewUC : UserControl
 
     // ================= ZOOM =================
 
-    private void Root_MouseWheel(object sender, MouseWheelEventArgs e)
+    private void Root_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
         if (!Keyboard.IsKeyDown(Key.LeftCtrl))
             return;
@@ -119,6 +119,7 @@ public partial class ReviewUC : UserControl
         zoom = Math.Clamp(zoom, 0.5, 3.0);
 
         ApplyZoom();
+        e.Handled = true;
     }
 
     private void ApplyZoom()

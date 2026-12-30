@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Media;
+using System.Windows.Threading;
 using FlashMemo.Helpers;
 using Xceed.Wpf.Toolkit;
 
@@ -61,6 +62,15 @@ public sealed class WpfTestHost : IDisposable
             catch (Exception e) { result.SetException(e); }
         });
         return result.Task;
+    }
+
+    internal static void WaitForScrollAnimation()
+    {
+        var frame = new DispatcherFrame();
+        var timer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background,
+            (_, _) => frame.Continue = false, Dispatcher.CurrentDispatcher);
+        try { Dispatcher.PushFrame(frame); }
+        finally { timer.Stop(); }
     }
 
     public void Dispose()

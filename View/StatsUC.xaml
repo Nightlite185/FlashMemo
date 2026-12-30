@@ -1,6 +1,7 @@
 <UserControl x:Class="FlashMemo.View.StatsUC"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:smooth="https://schemas.elecho.dev/wpfsuite"
              xmlns:svgc="clr-namespace:SharpVectors.Converters;assembly=SharpVectors.Converters.Wpf"
              xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
              xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -142,7 +143,7 @@
                      Canvas.Bottom="-120"/>
         </Canvas>
 
-        <ScrollViewer VerticalScrollBarVisibility="Auto"
+        <smooth:ScrollViewer VerticalScrollBarVisibility="Auto"
                       HorizontalScrollBarVisibility="Disabled">
             <Grid Margin="28,24,28,32"
                   MaxWidth="1180">
@@ -607,6 +608,6 @@
                     </StackPanel>
                 </Grid>
             </Grid>
-        </ScrollViewer>
+        </smooth:ScrollViewer>
     </Grid>
 </UserControl>

@@ -1,6 +1,7 @@
 <Window x:Class="FlashMemo.View.UserSelectWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:smooth="https://schemas.elecho.dev/wpfsuite"
         xmlns:svgc="clr-namespace:SharpVectors.Converters;assembly=SharpVectors.Converters.Wpf"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -53,6 +54,7 @@
             IsEnabled="{Binding IsVisible, ElementName=PopupOverlay, Converter={StaticResource InverseBoolConverter}}"
             Background="Transparent"
             BorderThickness="0"
+            VirtualizingPanel.ScrollUnit="Pixel"
             HorizontalContentAlignment="Stretch" 
             d:ItemsSource="{d:SampleData ItemCount=3}">
 
@@ -62,9 +64,11 @@
                             BorderBrush="{TemplateBinding BorderBrush}"
                             BorderThickness="{TemplateBinding BorderThickness}"
                             Padding="1" SnapsToDevicePixels="True">
-                        <ScrollViewer Padding="{TemplateBinding Padding}" Focusable="False">
+                        <smooth:ScrollViewer Padding="{TemplateBinding Padding}" Focusable="False"
+                                             CanContentScroll="True" VerticalScrollBarVisibility="Auto"
+                                             HorizontalScrollBarVisibility="Disabled">
                             <ItemsPresenter SnapsToDevicePixels="{TemplateBinding SnapsToDevicePixels}"/>
-                        </ScrollViewer>
+                        </smooth:ScrollViewer>
                     </Border>
                 </ControlTemplate>
             </ListBox.Template>

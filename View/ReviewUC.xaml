@@ -64,7 +64,7 @@
     </UserControl.Resources>
 
     <Grid Background="#FF2A2A2A"
-          MouseWheel="Root_MouseWheel">
+          PreviewMouseWheel="Root_PreviewMouseWheel">
         
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto"/>

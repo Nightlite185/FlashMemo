@@ -1,8 +1,6 @@
 # FlashMemo
 
-FlashMemo is an offline Windows desktop application for creating and reviewing flashcards with a configurable spaced-repetition system.
-
-The project explores the engineering behind a complete desktop product: domain-focused scheduling logic, persistent local data, multi-user state, responsive MVVM navigation, and automated tests around the most important workflows.
+FlashMemo is an offline Windows app for creating and reviewing front/back flashcards with configurable spaced repetition. It's designed for use on a single device.
 
 ![Review workflow](Assets/Screenshots/review.png)
 
@@ -33,7 +31,6 @@ FlashMemo is inspired by Anki's approach to spaced repetition. Its scheduling im
 - Back up and restore complete profiles using versioned **FlamePKG** files.
 - Track study activity through a yearly heatmap, review streaks, answer ratios, average answer time, and review-volume statistics.
 - Maintain independent local profiles, preferences, and session state for multiple users.
-- Store all data locally in SQLite and apply EF Core migrations automatically on startup.
 
 ## Interface
 
@@ -45,13 +42,13 @@ Group cards into nested decks and use parent decks to study an entire subject at
 
 ### Find and manage cards
 
-Search, sort, and filter cards by deck, tag, state, status, dates, and interval. Browse also supports bulk operations such as moving, rescheduling, burying, suspending, and deleting cards. Columns can be shown, hidden, resized, reordered, and sorted.
+In Browse, you can show, hide, resize, or reorder columns and sort cards by column.
+
+The **Due**, **Buried**, and **Suspended** filters each have three states. A check mark shows cards with that status, an empty box shows cards without it, and the mixed state leaves that status unfiltered.
 
 ![Card browser with filters](Assets/Screenshots/browse.png)
 
 ### Create and edit formatted cards
-
-Create rich front-and-back notes, organize them with reusable tags, and choose their destination deck.
 
 While typing a tag, press `Tab` to cycle through visible suggestions and `Enter` to select one. The suggestions skip tags already assigned to the card.
 
@@ -61,7 +58,7 @@ While typing a tag, press `Tab` to cycle through visible suggestions and `Enter`
 
 FlashMemo warns before saving a new or edited card when both sides match an existing note anywhere in the current profile. Matching uses plain text, so changes to rich-text formatting alone still produce a match. Letter case and spaces count. You can save the card after reviewing the warning or turn off **Check for duplicate cards** in **User Options**.
 
-When you sign in after updating, FlashMemo prepares your existing notes for duplicate checks. Cards imported from CSV or TXT are included in future checks.
+Duplicate checks also include cards imported from CSV or TXT.
 
 ### Use keyboard shortcuts
 
@@ -110,13 +107,21 @@ Front content,Back content,Tags,State,Due date,Interval days
 Capital of Poland?,Warsaw,"geography,Europe",Review,12/05/2026,14
 ```
 
-### Transfer an entire profile
+FlashMemo remembers separate import and export folders. Those folders are shared by all profiles and apply to CSV, TXT, and FlamePKG transfers.
 
-Open the **Choose user** window at startup or through the **Switch user** button. To export a profile, use its **Export user** button and choose a destination ending in `.flamepkg`. To restore a package, select **Import** at the bottom of the chooser, choose the file, and optionally enter a different profile name. The imported profile is added as a new local user. If its name already exists, choose a unique name before confirming.
+### Back up and restore a profile
 
-A FlamePKG file includes the profile's deck hierarchy, cards with rich-text formatting, tags, scheduling state, review history, deck presets, and user preferences. The last session and its saved Browse filters are excluded. Export writes a temporary package before replacing an existing backup, and import validates the package before saving the restored profile.
+A FlamePKG backup includes your deck hierarchy, cards with rich-text formatting, tags, scheduling state, review history, deck presets, and preferences. Session state such as saved Browse filters stays on the original installation.
 
-The package format starts with the eight UTF-8 bytes `FLAMEPKG`, followed by one format-version byte and a reference-preserving JSON payload. FlashMemo currently supports format version `1` and reports unsupported versions or invalid headers before reading the collection. The format version identifies the package structure independently of the application release version.
+Open **Choose user** at startup or via **Switch user**. To back up a profile, use its **Export user** button and choose where to save the `.flamepkg` file. To restore it, select **Import** at the bottom of the chooser and select the package. You can enter a different name before confirming. Each restore creates a new local profile with a unique name.
+
+FlashMemo validates profile data and card formatting before saving an export or a restore. When replacing an existing backup, it writes the new package to a temporary file first.
+
+#### Open a backup from File Explorer
+
+Run the downloaded FlashMemo executable once to register the file type in Windows. Then double-click a `.flamepkg` file, or right-click it and choose **Open with → FlashMemo**. FlashMemo opens **Choose user** and tries to import the package as a new profile automatically, even if the app is already running.
+
+If the automatic import needs attention, the import dialog opens with the package path filled in. If the name is already in use, enter a unique name and confirm. If the chooser is busy, finish the current action and try again. If a separate window such as the card editor is open, save your work and close it before opening the package again.
 
 ### Track study progress
 
@@ -125,8 +130,6 @@ Review lifetime activity, answer behavior, study pace, peak hours, and streaks f
 ![Study statistics dashboard](Assets/Screenshots/stats.png)
 
 ### Configure the scheduler
-
-Each deck can use a reusable preset controlling daily limits, learning stages, interval multipliers, and card ordering.
 
 <details>
 <summary>View deck scheduling options</summary>
@@ -200,18 +203,14 @@ No account, cloud service, or external database is required.
 
 ## Running the tests
 
+[![Tests](https://github.com/Nightlite185/FlashMemo/actions/workflows/tests.yml/badge.svg)](https://github.com/Nightlite185/FlashMemo/actions/workflows/tests.yml)
+
+GitHub Actions runs model, service, and view-model tests on Windows with .NET 10 for pushes and pull requests. Run the full suite locally on Windows to include the WPF view tests. Some of those tests need the Syncfusion key described above.
+
+From the repository root, run the following command in PowerShell.
+
 ```powershell
 dotnet test FlashMemo.sln --configuration Release
 ```
 
-The test suite covers scheduling behavior, EF Core query translation, daily review limits, statistics, database initialization, session isolation, card creation and review workflows, filtering, and TXT/CSV and FlamePKG transfers. Transfer tests exercise rich-text conversion, CSV dates across locales, TXT separators, profile round trips with shared references, package-version validation, export overwrite confirmation, and import rollback. Tag Manager tests cover duplicate names and sign-in cleanup. Regression tests cover duplicate matching, backfilling existing notes, and closing an untouched editor.
-
-## Current scope
-
-FlashMemo supports standard front/back notes and is designed for offline, single-device use.
-
-## What this project demonstrates
-
-FlashMemo was built as a portfolio project to demonstrate more than UI implementation. Its core challenge is coordinating time-dependent scheduling rules, hierarchical data, user-specific configuration, and EF Core persistence without coupling those concerns to the WPF interface.
-
-The result is a testable desktop application with clear architectural boundaries and realistic product concerns such as migrations, destructive-action safeguards, cached session state, validation, and empty-state handling.
+The suite covers scheduling, uses SQLite to test EF Core queries, and exercises profile round trips with shared references and import rollback.

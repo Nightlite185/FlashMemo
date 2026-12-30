@@ -1,0 +1,31 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up .NET 10
+        id: dotnet
+        uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Select the .NET 10 SDK
+        env:
+          FLASHMEMO_DOTNET_SDK: ${{ steps.dotnet.outputs.dotnet-version }}
+        run: dotnet new globaljson --sdk-version $env:FLASHMEMO_DOTNET_SDK
+
+      - name: Run model, service, and view-model tests
+        run: dotnet test FlashMemo.sln --configuration Release --filter "FullyQualifiedName!~FlashMemo.Tests.ViewTests."
